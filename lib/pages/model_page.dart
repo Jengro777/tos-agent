@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/model_capabilities.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
@@ -1330,47 +1331,41 @@ List<_ModelCapability> _modelCapabilities(
   _ModelSupplier supplier,
   String modelName,
 ) {
-  if (supplier == _ModelSupplier.deepSeek) {
-    final isFlash = modelName == 'DeepSeek Flash';
-    return [
-      _ModelCapability(
-        label: '图片理解',
-        statusLabel: isFlash ? '支持' : '该模型不支持',
-        isSupported: isFlash,
-      ),
-      _ModelCapability(
-        label: '视频理解',
-        statusLabel: isFlash ? '支持' : '待确认',
-        isSupported: isFlash,
-      ),
-      const _ModelCapability(
-        label: '图片生成',
-        statusLabel: 'DeepSeek 不支持',
-        isSupported: false,
-      ),
-      const _ModelCapability(
-        label: '视频生成',
-        statusLabel: 'DeepSeek 不支持',
-        isSupported: false,
-      ),
-    ];
+  final capabilities = ModelCapabilities.resolve(
+    provider: supplier.label,
+    model: modelName,
+  );
+  String status(bool supported, String label) {
+    if (supported) return '支持';
+    if (supplier == _ModelSupplier.deepSeek) {
+      if (label == '图片理解') return '该模型不支持';
+      if (label.contains('生成')) return 'DeepSeek 不支持';
+    }
+    return '待确认';
   }
 
-  return switch (supplier) {
-    _ModelSupplier.openAi => const [
-      _ModelCapability(label: '图片理解', statusLabel: '支持', isSupported: true),
-      _ModelCapability(label: '视频理解', statusLabel: '支持', isSupported: true),
-      _ModelCapability(label: '图片生成', statusLabel: '支持', isSupported: true),
-      _ModelCapability(label: '视频生成', statusLabel: '支持', isSupported: true),
-    ],
-    _ModelSupplier.compatible => const [
-      _ModelCapability(label: '图片理解', statusLabel: '待确认', isSupported: false),
-      _ModelCapability(label: '视频理解', statusLabel: '待确认', isSupported: false),
-      _ModelCapability(label: '图片生成', statusLabel: '待确认', isSupported: false),
-      _ModelCapability(label: '视频生成', statusLabel: '待确认', isSupported: false),
-    ],
-    _ModelSupplier.deepSeek => const [],
-  };
+  return [
+    _ModelCapability(
+      label: '图片理解',
+      statusLabel: status(capabilities.imageUnderstanding, '图片理解'),
+      isSupported: capabilities.imageUnderstanding,
+    ),
+    _ModelCapability(
+      label: '视频理解',
+      statusLabel: status(capabilities.videoUnderstanding, '视频理解'),
+      isSupported: capabilities.videoUnderstanding,
+    ),
+    _ModelCapability(
+      label: '图片生成',
+      statusLabel: status(capabilities.imageGeneration, '图片生成'),
+      isSupported: capabilities.imageGeneration,
+    ),
+    _ModelCapability(
+      label: '视频生成',
+      statusLabel: status(capabilities.videoGeneration, '视频生成'),
+      isSupported: capabilities.videoGeneration,
+    ),
+  ];
 }
 
 class _ModelCapability {

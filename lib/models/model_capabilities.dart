@@ -1,0 +1,60 @@
+class ModelCapabilities {
+  const ModelCapabilities({
+    required this.provider,
+    required this.model,
+    required this.imageUnderstanding,
+    required this.videoUnderstanding,
+    required this.imageGeneration,
+    required this.videoGeneration,
+  });
+
+  final String provider;
+  final String model;
+  final bool imageUnderstanding;
+  final bool videoUnderstanding;
+  final bool imageGeneration;
+  final bool videoGeneration;
+
+  bool get supportsGeneration => imageGeneration && videoGeneration;
+
+  List<String> get unsupportedGenerationCapabilities {
+    return [if (!imageGeneration) '图片生成', if (!videoGeneration) '视频生成'];
+  }
+
+  static ModelCapabilities resolve({
+    required String provider,
+    required String model,
+  }) {
+    if (provider == 'OpenAI') {
+      return ModelCapabilities(
+        provider: provider,
+        model: model,
+        imageUnderstanding: true,
+        videoUnderstanding: true,
+        imageGeneration: true,
+        videoGeneration: true,
+      );
+    }
+
+    if (provider == '深度求索') {
+      final isFlash = model == 'DeepSeek Flash';
+      return ModelCapabilities(
+        provider: provider,
+        model: model,
+        imageUnderstanding: isFlash,
+        videoUnderstanding: isFlash,
+        imageGeneration: false,
+        videoGeneration: false,
+      );
+    }
+
+    return ModelCapabilities(
+      provider: provider,
+      model: model,
+      imageUnderstanding: false,
+      videoUnderstanding: false,
+      imageGeneration: false,
+      videoGeneration: false,
+    );
+  }
+}

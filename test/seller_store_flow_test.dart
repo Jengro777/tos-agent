@@ -70,6 +70,8 @@ void main() {
     expect(find.text('store-b'), findsOneWidget);
 
     await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model-capability-confirm')));
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('publisher-publish')));

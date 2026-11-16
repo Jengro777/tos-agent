@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/ai_chat_controller.dart';
 import '../models/ai_optimization.dart';
+import '../models/model_capabilities.dart';
 import '../models/seller_account.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ai_chat_panel.dart';
@@ -84,6 +85,24 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
 
   Future<void> _startAnalysis() async {
     if (_isAnalyzing) return;
+    final modelOption = _modelOptions.firstWhere(
+      (option) => option.model == _defaultModel,
+      orElse: () =>
+          _PublisherModelOption(model: _defaultModel, provider: '兼容服务'),
+    );
+    final capabilities = ModelCapabilities.resolve(
+      provider: modelOption.provider,
+      model: modelOption.model,
+    );
+    if (!capabilities.supportsGeneration) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.44),
+        builder: (context) =>
+            _GenerationCapabilityDialog(capabilities: capabilities),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     setState(() {
       _isAnalyzing = true;
       _isAnalysisComplete = false;
@@ -686,4 +705,124 @@ class _PublisherModelOption {
 
   final String model;
   final String provider;
+}
+
+class _GenerationCapabilityDialog extends StatelessWidget {
+  const _GenerationCapabilityDialog({required this.capabilities});
+
+  final ModelCapabilities capabilities;
+
+  @override
+  Widget build(BuildContext context) {
+    final unsupported = capabilities.unsupportedGenerationCapabilities;
+    final unsupportedText = unsupported.join('、');
+    return Dialog(
+      key: const Key('model-capability-confirm-dialog'),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: AppColors.amber50,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: AppColors.amber700,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          unsupported.length == 2
+                              ? '当前模型不支持图片和视频生成'
+                              : '当前模型不支持$unsupportedText',
+                          style: const TextStyle(
+                            color: AppColors.textStrong,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${capabilities.model} · ${capabilities.provider}',
+                          style: const TextStyle(
+                            color: AppColors.textFaint,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.amber50,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.amber200),
+                ),
+                child: Text(
+                  '当前模型无法生成$unsupportedText。继续后仍可生成商品文案、结构化数据和图片 brief，但不会直接生成对应图片或视频。',
+                  style: const TextStyle(
+                    color: AppColors.amber700,
+                    fontSize: 11,
+                    height: 1.55,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                '你可以取消并切换支持生成能力的模型，或确认继续当前流程。',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 11,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  AppButton(
+                    key: const Key('model-capability-cancel'),
+                    label: '取消',
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  const SizedBox(width: 10),
+                  AppButton(
+                    key: const Key('model-capability-confirm'),
+                    label: '仍然继续',
+                    icon: Icons.arrow_forward_rounded,
+                    variant: AppButtonVariant.primary,
+                    onPressed: () => Navigator.of(context).pop(true),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -79,6 +79,20 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('model-capability-confirm-dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('当前模型不支持图片和视频生成'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('model-capability-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('正在分析素材...'), findsNothing);
+
+    await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model-capability-confirm')));
     await tester.pump();
     expect(find.text('正在分析素材...'), findsOneWidget);
 
@@ -252,6 +266,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model-capability-confirm')));
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
