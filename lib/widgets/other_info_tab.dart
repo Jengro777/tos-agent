@@ -293,6 +293,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
         _buildUnitCard(),
         _buildWeightCard(),
         _buildServiceCard(),
+        _buildTransportSettingsCard(),
         _buildTransportCards(),
         _buildAfterSaleCard(),
         _buildComplianceCard(),
@@ -646,6 +647,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
 
   Widget _buildServiceCard() {
     return TinyCard(
+      key: const Key('other-services-card'),
       selected: _isAiTarget(AiEditTarget.services),
       onTap: () => _selectAiTarget(AiEditTarget.services),
       child: Column(
@@ -713,59 +715,90 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransportSettingsCard() {
+    final target = _domestic
+        ? AiEditTarget.domesticTransport
+        : AiEditTarget.crossBorderTransport;
+    return TinyCard(
+      key: const Key('other-transport-settings-card'),
+      selected: _isAiTarget(target),
+      onTap: () => _selectAiTarget(target),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle('运输与支付', icon: Icons.route_outlined, small: true),
+          ResponsiveFieldGrid(
+            spacing: 20,
+            runSpacing: 10,
+            breakpoint: 620,
             children: [
-              const Text(
-                '运输类型',
-                style: TextStyle(
-                  color: AppColors.gray600,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FieldLabel('运输类型', small: true),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 5,
+                    children: [
+                      _ChoiceCircle<bool>(
+                        key: const Key('transport-type-domestic'),
+                        label: '国内',
+                        value: true,
+                        selected: _domestic,
+                        onTap: () {
+                          setState(() => _domestic = true);
+                          _selectAiTarget(AiEditTarget.domesticTransport);
+                        },
+                      ),
+                      _ChoiceCircle<bool>(
+                        key: const Key('transport-type-cross-border'),
+                        label: '跨境',
+                        value: false,
+                        selected: !_domestic,
+                        onTap: () {
+                          setState(() => _domestic = false);
+                          _selectAiTarget(AiEditTarget.crossBorderTransport);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 16),
-              _ChoiceCircle<bool>(
-                label: '国内',
-                value: true,
-                selected: _domestic,
-                onTap: () => setState(() => _domestic = true),
-              ),
-              const SizedBox(width: 12),
-              _ChoiceCircle<bool>(
-                label: '跨境',
-                value: false,
-                selected: !_domestic,
-                onTap: () => setState(() => _domestic = false),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Row(
-            children: [
-              Text(
-                '付款方式 ${_domestic ? '(国内)' : '(跨境)'}',
-                style: const TextStyle(
-                  color: AppColors.gray600,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(width: 16),
-              _ChoiceSquare(
-                label: '线上支付',
-                selected: _onlinePayment,
-                onTap: () {
-                  setState(() => _onlinePayment = !_onlinePayment);
-                },
-              ),
-              const SizedBox(width: 12),
-              _ChoiceSquare(
-                label: '货到付款',
-                selected: _cashOnDelivery,
-                onTap: () {
-                  setState(() => _cashOnDelivery = !_cashOnDelivery);
-                },
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FieldLabel(
+                    '付款方式 ${_domestic ? '(国内)' : '(跨境)'}',
+                    small: true,
+                  ),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 5,
+                    children: [
+                      _ChoiceSquare(
+                        key: const Key('payment-online'),
+                        label: '线上支付',
+                        selected: _onlinePayment,
+                        onTap: () {
+                          setState(() => _onlinePayment = !_onlinePayment);
+                        },
+                      ),
+                      _ChoiceSquare(
+                        key: const Key('payment-cash-on-delivery'),
+                        label: '货到付款',
+                        selected: _cashOnDelivery,
+                        onTap: () {
+                          setState(() => _cashOnDelivery = !_cashOnDelivery);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
@@ -776,6 +809,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
 
   Widget _buildTransportCards() {
     final domestic = _DomesticTransportCard(
+      key: const Key('other-domestic-transport-card'),
       enabled: _domestic,
       selected: _isAiTarget(AiEditTarget.domesticTransport),
       onTap: () => _selectAiTarget(AiEditTarget.domesticTransport),
@@ -789,6 +823,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       },
     );
     final crossBorder = _CrossBorderTransportCard(
+      key: const Key('other-cross-border-transport-card'),
       enabled: !_domestic,
       selected: _isAiTarget(AiEditTarget.crossBorderTransport),
       onTap: () => _selectAiTarget(AiEditTarget.crossBorderTransport),
@@ -1326,6 +1361,7 @@ class _UnitEditor extends StatelessWidget {
 
 class _DomesticTransportCard extends StatelessWidget {
   const _DomesticTransportCard({
+    super.key,
     required this.enabled,
     required this.selected,
     required this.onTap,
@@ -1434,6 +1470,7 @@ class _DomesticTransportCard extends StatelessWidget {
 
 class _CrossBorderTransportCard extends StatelessWidget {
   const _CrossBorderTransportCard({
+    super.key,
     required this.enabled,
     required this.selected,
     required this.onTap,
@@ -1649,6 +1686,7 @@ class _CrossLeg extends StatelessWidget {
 
 class _ChoiceCircle<T> extends StatelessWidget {
   const _ChoiceCircle({
+    super.key,
     required this.label,
     required this.value,
     required this.selected,
@@ -1707,6 +1745,7 @@ class _ChoiceCircle<T> extends StatelessWidget {
 
 class _ChoiceSquare extends StatelessWidget {
   const _ChoiceSquare({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
