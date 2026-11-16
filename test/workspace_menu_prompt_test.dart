@@ -30,7 +30,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('prompt-page')), findsOneWidget);
     expect(find.text('系统 Prompt'), findsWidgets);
-    expect(find.text('System Prompt'), findsOneWidget);
+    expect(find.byKey(const Key('prompt-kind-publish')), findsOneWidget);
+    expect(find.byKey(const Key('prompt-kind-assistant')), findsOneWidget);
+    expect(find.text('发布商品系统 Prompt'), findsOneWidget);
     expect(find.byKey(const Key('prompt-page-preview')), findsOneWidget);
     expect(find.text('核心任务'), findsOneWidget);
     expect(find.byKey(const Key('prompt-page-editor')), findsNothing);
@@ -40,7 +42,10 @@ void main() {
     final systemPromptField = tester.widget<TextField>(
       find.byKey(const Key('prompt-page-editor')),
     );
-    expect(systemPromptField.controller?.text, defaultSystemPrompt);
+    expect(
+      systemPromptField.controller?.text,
+      defaultPublishProductSystemPrompt,
+    );
     final editorSize = tester.getSize(
       find.byKey(const Key('prompt-page-editor')),
     );
@@ -56,6 +61,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('已同步'), findsOneWidget);
     await tester.tap(find.byKey(const Key('prompt-page-preview-tab')));
+    await tester.pumpAndSettle();
+    expect(find.text(customPrompt), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('prompt-kind-assistant')));
+    await tester.pumpAndSettle();
+    expect(find.text('AI 优化助手系统 Prompt'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prompt-page-edit-tab')));
+    await tester.pumpAndSettle();
+    final assistantPromptField = tester.widget<TextField>(
+      find.byKey(const Key('prompt-page-editor')),
+    );
+    expect(assistantPromptField.controller?.text, defaultAssistantSystemPrompt);
+
+    const customAssistantPrompt = '只修改当前选中的具体商品字段。';
+    await tester.enterText(
+      find.byKey(const Key('prompt-page-editor')),
+      customAssistantPrompt,
+    );
+    await tester.tap(find.byKey(const Key('prompt-page-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('prompt-page-preview-tab')));
+    await tester.pumpAndSettle();
+    expect(find.text(customAssistantPrompt), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('prompt-kind-publish')));
     await tester.pumpAndSettle();
     expect(find.text(customPrompt), findsOneWidget);
 

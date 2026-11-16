@@ -47,15 +47,17 @@ class AiChatController extends ChangeNotifier {
     AiOptimizeCallback onOptimize, {
     AiEditTarget? target,
     String? targetLabel,
+    List<AiChatAttachment> attachments = const [],
   }) async {
     final text = rawText.trim();
-    if (text.isEmpty || _isSending) return;
+    if ((text.isEmpty && attachments.isEmpty) || _isSending) return;
 
     _messages.add(
       AiChatMessage(
         role: AiChatRole.user,
-        text: text,
+        text: text.isEmpty ? '请分析我上传的附件。' : text,
         targetLabel: targetLabel ?? target?.label,
+        attachments: List.unmodifiable(attachments),
       ),
     );
     _isSending = true;
@@ -68,7 +70,9 @@ class AiChatController extends ChangeNotifier {
     _messages.add(
       AiChatMessage(
         role: AiChatRole.assistant,
-        text: _responseFor(kind, target, targetLabel),
+        text:
+            '${attachments.isEmpty ? '' : '已接收 ${attachments.length} 个附件。'}'
+            '${_responseFor(kind, target, targetLabel)}',
         changes: _changesFor(kind),
       ),
     );
@@ -91,10 +95,13 @@ class AiChatController extends ChangeNotifier {
       case AiEditTarget.allImages:
         return AiOptimizationKind.optimizeAllImages;
       case AiEditTarget.productCategory:
+        return AiOptimizationKind.optimizeProductCategory;
       case AiEditTarget.productName:
+        return AiOptimizationKind.optimizeProductName;
       case AiEditTarget.keywords:
+        return AiOptimizationKind.optimizeKeywords;
       case AiEditTarget.bullets:
-        return AiOptimizationKind.improveProductCopy;
+        return AiOptimizationKind.optimizeBullets;
       case AiEditTarget.essentials:
       case AiEditTarget.codes:
       case AiEditTarget.skus:
@@ -102,10 +109,10 @@ class AiChatController extends ChangeNotifier {
         return AiOptimizationKind.completeProductAttributes;
       case AiEditTarget.units:
       case AiEditTarget.weightDimensions:
-      case AiEditTarget.services:
       case AiEditTarget.linkedCodes:
       case AiEditTarget.sourcesAndPricing:
         return AiOptimizationKind.completeProductAttributes;
+      case AiEditTarget.services:
       case AiEditTarget.domesticTransport:
       case AiEditTarget.crossBorderTransport:
       case AiEditTarget.afterSale:
@@ -164,6 +171,10 @@ class AiChatController extends ChangeNotifier {
     final response = switch (kind) {
       AiOptimizationKind.improveProductCopy =>
         '已优化产品标题、搜索关键词和五点描述，并保留你已填写的有效信息。',
+      AiOptimizationKind.optimizeProductCategory => '已仅优化商品分类，未修改产品标题或其他产品信息。',
+      AiOptimizationKind.optimizeProductName => '已仅优化产品名称和标题，未修改关键词、五点描述或其他字段。',
+      AiOptimizationKind.optimizeKeywords => '已仅优化搜索关键字，未修改标题、分类或五点描述。',
+      AiOptimizationKind.optimizeBullets => '已仅优化五点描述，未修改标题、分类或搜索关键字。',
       AiOptimizationKind.completeProductAttributes =>
         '已补齐产品属性，并检查规格模式与 SKU 组合。',
       AiOptimizationKind.optimizeProductImages =>
@@ -191,6 +202,10 @@ class AiChatController extends ChangeNotifier {
         '关键词覆盖核心卖点',
         '五点描述结构更清晰',
       ],
+      AiOptimizationKind.optimizeProductCategory => const ['校准商品分类匹配'],
+      AiOptimizationKind.optimizeProductName => const ['优化产品名称与标题'],
+      AiOptimizationKind.optimizeKeywords => const ['优化搜索关键字覆盖'],
+      AiOptimizationKind.optimizeBullets => const ['优化五点描述结构'],
       AiOptimizationKind.completeProductAttributes => const [
         '补齐关键产品属性',
         '检查规格与 SKU',

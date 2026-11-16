@@ -7,7 +7,6 @@ import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
 const _otherInfoTargets = [
-  AiEditTarget.otherInfo,
   AiEditTarget.units,
   AiEditTarget.weightDimensions,
   AiEditTarget.services,
@@ -199,6 +198,10 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
           _heightController.text = '8';
         }
       case AiOptimizationKind.improveProductCopy:
+      case AiOptimizationKind.optimizeProductCategory:
+      case AiOptimizationKind.optimizeProductName:
+      case AiOptimizationKind.optimizeKeywords:
+      case AiOptimizationKind.optimizeBullets:
       case AiOptimizationKind.completeProductAttributes:
       case AiOptimizationKind.optimizeProductImages:
       case AiOptimizationKind.optimizeDetailImages:
@@ -310,7 +313,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
         border: Border.all(color: const Color(0xFFE9D5FF)),
       ),
       child: LayoutBuilder(
-        builder: (context, constraints) {
+        builder: (context, _) {
           final info = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -385,48 +388,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               ),
             ],
           );
-          final wholeSection = InkWell(
-            onTap: () =>
-                widget.onAiTargetSelected(AiEditTarget.otherInfo, const {}),
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: target == AiEditTarget.otherInfo
-                    ? Colors.white
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: target == AiEditTarget.otherInfo
-                      ? const Color(0xFFC4B5FD)
-                      : AppColors.gray200,
-                ),
-              ),
-              child: Text(
-                '整个其它信息',
-                style: TextStyle(
-                  color: target == AiEditTarget.otherInfo
-                      ? AppColors.purple700
-                      : AppColors.textMuted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          );
-          if (constraints.maxWidth < 560) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [info, const SizedBox(height: 8), wholeSection],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: info),
-              const SizedBox(width: 12),
-              wholeSection,
-            ],
-          );
+          return info;
         },
       ),
     );

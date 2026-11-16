@@ -1,7 +1,13 @@
+import 'dart:typed_data';
+
 enum AiChatContext { product, other }
 
 enum AiOptimizationKind {
   improveProductCopy,
+  optimizeProductCategory,
+  optimizeProductName,
+  optimizeKeywords,
+  optimizeBullets,
   completeProductAttributes,
   optimizeProductImages,
   optimizeDetailImages,
@@ -51,13 +57,35 @@ class AiChatMessage {
     required this.text,
     this.changes = const [],
     this.targetLabel,
+    this.attachments = const [],
   });
 
   final AiChatRole role;
   final String text;
   final List<String> changes;
   final String? targetLabel;
+  final List<AiChatAttachment> attachments;
 }
+
+class AiChatAttachment {
+  const AiChatAttachment({
+    required this.name,
+    required this.size,
+    required this.kind,
+    this.previewUrl,
+    this.bytes,
+  });
+
+  final String name;
+  final int size;
+  final AiChatAttachmentKind kind;
+  final String? previewUrl;
+  final Uint8List? bytes;
+
+  bool get isImage => kind == AiChatAttachmentKind.image;
+}
+
+enum AiChatAttachmentKind { image, file }
 
 typedef AiOptimizeCallback =
     void Function(AiOptimizationKind kind, AiChatContext context);

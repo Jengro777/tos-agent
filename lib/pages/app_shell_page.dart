@@ -24,7 +24,8 @@ class _AppShellPageState extends State<AppShellPage> {
   int _selectedIndex = 0;
   String? _editingDraftName;
   String _defaultModel = 'DeepSeek Flash';
-  String _systemPrompt = defaultSystemPrompt;
+  String _publishProductSystemPrompt = defaultPublishProductSystemPrompt;
+  String _assistantSystemPrompt = defaultAssistantSystemPrompt;
   final Map<String, SellerSession> _stores = {};
   final List<String> _storeOrder = [];
   String? _activeStoreKey;
@@ -104,7 +105,12 @@ class _AppShellPageState extends State<AppShellPage> {
             ),
       const PendingReviewPage(),
       const ModelPage(),
-      PromptPage(initialPrompt: _systemPrompt, onSaved: _changeSystemPrompt),
+      PromptPage(
+        publishProductPrompt: _publishProductSystemPrompt,
+        assistantPrompt: _assistantSystemPrompt,
+        onPublishProductSaved: _changePublishProductSystemPrompt,
+        onAssistantSaved: _changeAssistantSystemPrompt,
+      ),
     ];
 
     return Scaffold(
@@ -176,8 +182,12 @@ class _AppShellPageState extends State<AppShellPage> {
     setState(() => _defaultModel = model);
   }
 
-  void _changeSystemPrompt(String prompt) {
-    setState(() => _systemPrompt = prompt);
+  void _changePublishProductSystemPrompt(String prompt) {
+    setState(() => _publishProductSystemPrompt = prompt);
+  }
+
+  void _changeAssistantSystemPrompt(String prompt) {
+    setState(() => _assistantSystemPrompt = prompt);
   }
 
   Future<void> _openStoreSwitcher() async {

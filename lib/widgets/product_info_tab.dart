@@ -213,6 +213,14 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
     switch (kind) {
       case AiOptimizationKind.improveProductCopy:
         _optimizeProductCopy();
+      case AiOptimizationKind.optimizeProductCategory:
+        _optimizeProductCategory();
+      case AiOptimizationKind.optimizeProductName:
+        _optimizeProductName();
+      case AiOptimizationKind.optimizeKeywords:
+        _optimizeKeywords();
+      case AiOptimizationKind.optimizeBullets:
+        _optimizeBullets();
       case AiOptimizationKind.completeProductAttributes:
         _optimizeProductAttributes();
       case AiOptimizationKind.optimizeProductImages:
@@ -230,6 +238,17 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   void _optimizeProductCopy() {
+    _optimizeProductCategory();
+    _optimizeProductName();
+    _optimizeKeywords();
+    _optimizeBullets();
+  }
+
+  void _optimizeProductCategory() {
+    _category ??= _categoryOptions.first;
+  }
+
+  void _optimizeProductName() {
     if (_nameController.text.trim().isEmpty) {
       _nameController.text = 'SoundMax 无线蓝牙耳机';
     }
@@ -241,6 +260,11 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       _titleController.text =
           '${_titleController.text.trim()} | Premium Everyday Performance';
     }
+    _nameLength = _nameController.text.length;
+    _titleLength = _titleController.text.length;
+  }
+
+  void _optimizeKeywords() {
     final currentKeywords = _keywordsController.text.trim();
     final optimizedKeywords =
         'wireless headphones, noise cancelling, Bluetooth 5.3, '
@@ -250,6 +274,9 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
     } else if (!currentKeywords.contains('long battery life')) {
       _keywordsController.text = '$currentKeywords, long battery life';
     }
+  }
+
+  void _optimizeBullets() {
     if (_bulletsController.text.trim().isEmpty) {
       _bulletsController.text =
           '• Active noise cancelling removes distracting background sound.\n'
@@ -262,8 +289,6 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
           '${_bulletsController.text.trim()}\n'
           '• Foldable design and travel case make storage easy.';
     }
-    _nameLength = _nameController.text.length;
-    _titleLength = _titleController.text.length;
   }
 
   void _optimizeProductAttributes() {
@@ -534,21 +559,23 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
                   surfaceTintColor: Colors.white,
                   itemBuilder: (context) => [
                     for (final option in AiEditTarget.values)
-                      PopupMenuItem(
-                        key: Key('ai-target-option-${option.name}'),
-                        value: option,
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(option.label)),
-                            if (option == target)
-                              const Icon(
-                                Icons.check_rounded,
-                                size: 16,
-                                color: AppColors.purple600,
-                              ),
-                          ],
+                      if (option != AiEditTarget.productInfo &&
+                          option != AiEditTarget.otherInfo)
+                        PopupMenuItem(
+                          key: Key('ai-target-option-${option.name}'),
+                          value: option,
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(option.label)),
+                              if (option == target)
+                                const Icon(
+                                  Icons.check_rounded,
+                                  size: 16,
+                                  color: AppColors.purple600,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
                   ],
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -582,14 +609,6 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _TargetShortcut(
-                label: '整个产品信息',
-                selected: target == AiEditTarget.productInfo,
-                onTap: () => widget.onAiTargetSelected(
-                  AiEditTarget.productInfo,
-                  const {},
-                ),
-              ),
               _TargetShortcut(
                 label: '所有图片',
                 selected: target == AiEditTarget.allImages,

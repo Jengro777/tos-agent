@@ -17,7 +17,7 @@ class MaterialPanel extends StatefulWidget {
     required this.isAnalysisComplete,
     required this.onAnalyze,
     required this.onOpenPrompt,
-    required this.onReset,
+    required this.onMaterialAvailabilityChanged,
   });
 
   final bool desktop;
@@ -26,7 +26,7 @@ class MaterialPanel extends StatefulWidget {
   final bool isAnalysisComplete;
   final VoidCallback onAnalyze;
   final VoidCallback onOpenPrompt;
-  final VoidCallback onReset;
+  final ValueChanged<bool> onMaterialAvailabilityChanged;
 
   @override
   State<MaterialPanel> createState() => _MaterialPanelState();
@@ -36,6 +36,7 @@ class _MaterialPanelState extends State<MaterialPanel> {
   final List<PickedUpload> _uploads = [];
   final TextEditingController _productInfoController = TextEditingController();
   bool _isPicking = false;
+  bool _lastMaterialAvailability = false;
   StreamSubscription<List<PickedUpload>>? _dropSubscription;
 
   @override
@@ -44,6 +45,7 @@ class _MaterialPanelState extends State<MaterialPanel> {
     _dropSubscription = watchMaterialDropOrPaste().listen((files) {
       if (!mounted || files.isEmpty) return;
       setState(() => _uploads.addAll(files));
+      _syncMaterialAvailability();
       widget.onMessage('已添加 ${files.length} 个素材');
     });
   }
@@ -64,6 +66,7 @@ class _MaterialPanelState extends State<MaterialPanel> {
       _isPicking = false;
       _uploads.addAll(files);
     });
+    _syncMaterialAvailability();
     if (files.isNotEmpty) {
       widget.onMessage('已添加 ${files.length} 个素材');
     }
@@ -71,6 +74,24 @@ class _MaterialPanelState extends State<MaterialPanel> {
 
   void _removeUpload(PickedUpload upload) {
     setState(() => _uploads.remove(upload));
+    _syncMaterialAvailability();
+  }
+
+  void _resetMaterials() {
+    setState(() {
+      _uploads.clear();
+      _productInfoController.clear();
+    });
+    _syncMaterialAvailability();
+    widget.onMessage('产品素材已重置');
+  }
+
+  void _syncMaterialAvailability() {
+    final available =
+        _uploads.isNotEmpty || _productInfoController.text.trim().isNotEmpty;
+    if (available == _lastMaterialAvailability) return;
+    _lastMaterialAvailability = available;
+    widget.onMaterialAvailabilityChanged(available);
   }
 
   @override
@@ -126,7 +147,7 @@ class _MaterialPanelState extends State<MaterialPanel> {
               isAnalysisComplete: widget.isAnalysisComplete,
               onAnalyze: widget.onAnalyze,
               onOpenPrompt: widget.onOpenPrompt,
-              onReset: widget.onReset,
+              onReset: _resetMaterials,
             ),
           ),
           const SizedBox(height: 16),
@@ -260,12 +281,14 @@ class _MaterialPanelState extends State<MaterialPanel> {
                 const SizedBox(height: 5),
                 Expanded(
                   child: TextField(
+                    key: const Key('material-product-info-input'),
                     controller: _productInfoController,
                     expands: true,
                     minLines: null,
                     maxLines: null,
                     textAlignVertical: TextAlignVertical.top,
                     cursorColor: AppColors.purple,
+                    onChanged: (_) => _syncMaterialAvailability(),
                     style: const TextStyle(
                       color: AppColors.textStrong,
                       fontSize: 14,
@@ -391,7 +414,12 @@ class _MaterialActions extends StatelessWidget {
           onPressed: onOpenPrompt,
           variant: AppButtonVariant.outline,
         ),
-        AppButton(label: '重置', icon: Icons.undo_rounded, onPressed: onReset),
+        AppButton(
+          key: const Key('material-reset'),
+          label: '重置',
+          icon: Icons.undo_rounded,
+          onPressed: onReset,
+        ),
       ],
     );
   }

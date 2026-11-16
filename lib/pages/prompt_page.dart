@@ -8,55 +8,107 @@ import '../widgets/ui_kit.dart';
 class PromptPage extends StatefulWidget {
   const PromptPage({
     super.key,
-    required this.initialPrompt,
-    required this.onSaved,
+    required this.publishProductPrompt,
+    required this.assistantPrompt,
+    required this.onPublishProductSaved,
+    required this.onAssistantSaved,
   });
 
-  final String initialPrompt;
-  final ValueChanged<String> onSaved;
+  final String publishProductPrompt;
+  final String assistantPrompt;
+  final ValueChanged<String> onPublishProductSaved;
+  final ValueChanged<String> onAssistantSaved;
 
   @override
   State<PromptPage> createState() => _PromptPageState();
 }
 
+enum _SystemPromptKind { publishProduct, assistant }
+
 class _PromptPageState extends State<PromptPage> {
-  late final TextEditingController _controller;
-  bool _dirty = false;
+  late final TextEditingController _publishProductController;
+  late final TextEditingController _assistantController;
+  final Set<_SystemPromptKind> _dirtyKinds = {};
+  _SystemPromptKind _activeKind = _SystemPromptKind.publishProduct;
   bool _previewMode = true;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialPrompt);
+    _publishProductController = TextEditingController(
+      text: widget.publishProductPrompt,
+    );
+    _assistantController = TextEditingController(text: widget.assistantPrompt);
   }
 
   @override
   void didUpdateWidget(covariant PromptPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialPrompt != oldWidget.initialPrompt &&
-        _controller.text != widget.initialPrompt) {
-      _controller.text = widget.initialPrompt;
-      _dirty = false;
+    if (widget.publishProductPrompt != oldWidget.publishProductPrompt &&
+        _publishProductController.text != widget.publishProductPrompt) {
+      _publishProductController.text = widget.publishProductPrompt;
+      _dirtyKinds.remove(_SystemPromptKind.publishProduct);
+    }
+    if (widget.assistantPrompt != oldWidget.assistantPrompt &&
+        _assistantController.text != widget.assistantPrompt) {
+      _assistantController.text = widget.assistantPrompt;
+      _dirtyKinds.remove(_SystemPromptKind.assistant);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _publishProductController.dispose();
+    _assistantController.dispose();
     super.dispose();
   }
 
+  TextEditingController get _controller {
+    return _activeKind == _SystemPromptKind.publishProduct
+        ? _publishProductController
+        : _assistantController;
+  }
+
+  bool get _dirty => _dirtyKinds.contains(_activeKind);
+
+  String get _defaultPrompt {
+    return _activeKind == _SystemPromptKind.publishProduct
+        ? defaultPublishProductSystemPrompt
+        : defaultAssistantSystemPrompt;
+  }
+
+  String get _promptName {
+    return _activeKind == _SystemPromptKind.publishProduct
+        ? '发布商品系统 Prompt'
+        : 'AI 优化助手系统 Prompt';
+  }
+
+  String get _promptSubtitle {
+    return _activeKind == _SystemPromptKind.publishProduct
+        ? '商品识别、SKU 安全、图片 brief 与结构化输出规则'
+        : 'AI 优化助手的作用范围、修改边界与回复规则';
+  }
+
   void _save() {
-    widget.onSaved(_controller.text);
-    setState(() => _dirty = false);
-    _showMessage('Prompt 已保存，将用于后续 AI 分析');
+    if (_activeKind == _SystemPromptKind.publishProduct) {
+      widget.onPublishProductSaved(_controller.text);
+    } else {
+      widget.onAssistantSaved(_controller.text);
+    }
+    setState(() => _dirtyKinds.remove(_activeKind));
+    _showMessage('$_promptName 已保存');
   }
 
   void _restoreDefault() {
     setState(() {
-      _controller.text = defaultSystemPrompt;
-      _dirty = true;
+      _controller.text = _defaultPrompt;
+      _dirtyKinds.add(_activeKind);
     });
+  }
+
+  void _selectKind(_SystemPromptKind kind) {
+    if (_activeKind == kind) return;
+    setState(() => _activeKind = kind);
   }
 
   void _showMessage(String message) {
@@ -155,9 +207,18 @@ class _PromptPageState extends State<PromptPage> {
           ],
         ),
         const SizedBox(height: 7),
-        const Text(
-          '维护全局 System Prompt，保存后自动应用于商品分析；发布页中的 Prompt 为用户级补充。',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+        Text(
+          _activeKind == _SystemPromptKind.publishProduct
+              ? '维护发布商品时使用的系统规则；与用户 Prompt 和 AI 优化助手 Prompt 相互独立。'
+              : '维护 AI 优化助手的行为边界，确保只修改用户选中的具体范围。',
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+        ),
+        const SizedBox(height: 14),
+        _SystemPromptTabs(
+          activeKind: _activeKind,
+          onSelected: _selectKind,
+          publishDirty: _dirtyKinds.contains(_SystemPromptKind.publishProduct),
+          assistantDirty: _dirtyKinds.contains(_SystemPromptKind.assistant),
         ),
       ],
     );
@@ -236,22 +297,22 @@ class _PromptPageState extends State<PromptPage> {
                     ),
                   ),
                   const SizedBox(width: 9),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'System Prompt',
-                          style: TextStyle(
+                          _promptName,
+                          style: const TextStyle(
                             color: AppColors.textStrong,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          '商品视觉分析与结构化输出规则',
-                          style: TextStyle(
+                          _promptSubtitle,
+                          style: const TextStyle(
                             color: AppColors.textFaint,
                             fontSize: 9,
                           ),
@@ -321,7 +382,9 @@ class _PromptPageState extends State<PromptPage> {
                     minLines: null,
                     maxLines: null,
                     onChanged: (_) {
-                      if (!_dirty) setState(() => _dirty = true);
+                      if (!_dirty) {
+                        setState(() => _dirtyKinds.add(_activeKind));
+                      }
                     },
                     textAlignVertical: TextAlignVertical.top,
                     style: const TextStyle(
@@ -358,6 +421,137 @@ class _PromptPageState extends State<PromptPage> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SystemPromptTabs extends StatelessWidget {
+  const _SystemPromptTabs({
+    required this.activeKind,
+    required this.onSelected,
+    required this.publishDirty,
+    required this.assistantDirty,
+  });
+
+  final _SystemPromptKind activeKind;
+  final ValueChanged<_SystemPromptKind> onSelected;
+  final bool publishDirty;
+  final bool assistantDirty;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 520),
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: AppColors.gray100,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.gray200),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _SystemPromptTab(
+                key: const Key('prompt-kind-publish'),
+                icon: Icons.inventory_2_outlined,
+                label: '发布商品',
+                dirty: publishDirty,
+                selected: activeKind == _SystemPromptKind.publishProduct,
+                onTap: () => onSelected(_SystemPromptKind.publishProduct),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Expanded(
+              child: _SystemPromptTab(
+                key: const Key('prompt-kind-assistant'),
+                icon: Icons.auto_awesome_outlined,
+                label: 'AI 优化助手',
+                dirty: assistantDirty,
+                selected: activeKind == _SystemPromptKind.assistant,
+                onTap: () => onSelected(_SystemPromptKind.assistant),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SystemPromptTab extends StatelessWidget {
+  const _SystemPromptTab({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.dirty,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool dirty;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(7),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(
+                    color: Color(0x10000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? AppColors.purple600 : AppColors.textFaint,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? AppColors.purple700 : AppColors.textMuted,
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+            if (dirty) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: AppColors.amber,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

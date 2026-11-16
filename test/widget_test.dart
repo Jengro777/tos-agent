@@ -62,7 +62,7 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-tab-other')));
       await tester.pumpAndSettle();
 
-      expect(find.text('单位设置'), findsOneWidget);
+      expect(find.text('单位设置'), findsWidgets);
       expect(find.text('跨境运输'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -455,7 +455,7 @@ void main() {
     await tester.tap(find.byKey(const Key('editor-tab-other')));
     await tester.pumpAndSettle();
 
-    expect(find.text('单位设置'), findsOneWidget);
+    expect(find.text('单位设置'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('ai-chat-open')));
     await tester.pumpAndSettle();
@@ -484,10 +484,29 @@ void main() {
       '帮我优化标题和五点描述',
     );
     await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump();
+    expect(find.text('请先添加产品素材，并选择一个具体的 AI 编辑范围'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ai-chat-close')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('material-product-info-input')),
+      'SoundMax 无线降噪耳机，40 小时续航',
+    );
+    await tester.ensureVisible(find.text('Title(销售标题)'));
+    await tester.tap(find.text('Title(销售标题)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('ai-chat-input')),
+      '帮我优化标题和五点描述',
+    );
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('已优化产品标题'), findsOneWidget);
+    expect(find.textContaining('已仅优化产品名称和标题'), findsOneWidget);
     final titleField = tester.widget<TextField>(
       find.descendant(
         of: find.byKey(const Key('product-title-input')),
@@ -499,14 +518,23 @@ void main() {
       contains('Premium Everyday Performance'),
     );
 
-    await tester.tap(find.byKey(const Key('ai-chat-context-other')));
-    await tester.pump();
+    await tester.tap(find.byKey(const Key('ai-chat-close')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
+    await tester.tap(find.byKey(const Key('editor-tab-other')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('other-ai-target-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('other-ai-target-option-services')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('ai-chat-input')), '优化跨境物流方案');
     await tester.tap(find.byKey(const Key('ai-chat-send')));
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('已整理发货时效'), findsOneWidget);
-    expect(find.text('单位设置'), findsOneWidget);
+    expect(find.text('单位设置'), findsWidgets);
   });
 }

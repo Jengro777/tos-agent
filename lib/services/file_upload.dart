@@ -24,7 +24,7 @@ Future<List<PickedUpload>> pickUploadFiles({
   final files = await openFiles(acceptedTypeGroups: typeGroups);
   final picked = <PickedUpload>[];
   for (final file in files) {
-    final kind = _kindFor(file.name);
+    final kind = uploadKindForName(file.name);
     picked.add(
       PickedUpload(
         name: file.name,
@@ -37,7 +37,7 @@ Future<List<PickedUpload>> pickUploadFiles({
   return picked;
 }
 
-UploadKind _kindFor(String name) {
+UploadKind uploadKindForName(String name) {
   final lower = name.toLowerCase();
   if (lower.endsWith('.jpg') ||
       lower.endsWith('.jpeg') ||

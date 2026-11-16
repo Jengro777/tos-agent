@@ -55,12 +55,15 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   int _optimizationRevision = 0;
   int _activeEditorTab = 0;
   AiOptimizationKind? _optimizationKind;
-  AiEditTarget _selectedAiTarget = AiEditTarget.productInfo;
+  AiEditTarget _selectedAiTarget = AiEditTarget.productCategory;
   Set<String> _selectedAiAssetLabels = const {};
-  AiEditTarget _selectedOtherAiTarget = AiEditTarget.otherInfo;
+  AiEditTarget _selectedOtherAiTarget = AiEditTarget.services;
   Set<String> _selectedOtherAiAssetLabels = const {};
   late String _defaultModel;
   String _userPrompt = defaultUserPrompt;
+  bool _hasProductMaterials = false;
+  bool _hasSelectedProductTarget = false;
+  bool _hasSelectedOtherTarget = false;
 
   @override
   void initState() {
@@ -116,14 +119,13 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     });
   }
 
-  void _reset() {
+  void _clearGeneratedInfo() {
     setState(() {
       _isAnalyzing = false;
       _isAnalysisComplete = false;
       _resetRun++;
-      _userPrompt = defaultUserPrompt;
     });
-    _showMessage('表单已重置');
+    _showMessage('已清除生成的产品信息');
   }
 
   void _saveDraft() {
@@ -191,18 +193,28 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   }
 
   void _selectProductAiTarget(AiEditTarget target, Set<String> assetLabels) {
+    if (target == AiEditTarget.productInfo ||
+        target == AiEditTarget.otherInfo) {
+      return;
+    }
     setState(() {
       _selectedAiTarget = target;
       _selectedAiAssetLabels = Set.unmodifiable(assetLabels);
+      _hasSelectedProductTarget = true;
     });
     _chatController.setContext(AiChatContext.product);
   }
 
   void _selectOtherAiTarget(AiEditTarget target, Set<String> assetLabels) {
+    if (target == AiEditTarget.productInfo ||
+        target == AiEditTarget.otherInfo) {
+      return;
+    }
     setState(() {
       _selectedOtherAiTarget = target;
       _selectedOtherAiAssetLabels = Set.unmodifiable(assetLabels);
       _activeEditorTab = 1;
+      _hasSelectedOtherTarget = true;
     });
     _chatController.setContext(AiChatContext.other);
   }
@@ -215,11 +227,22 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       selectedAssetLabels: _selectedAiAssetLabels,
       selectedOtherTarget: _selectedOtherAiTarget,
       selectedOtherAssetLabels: _selectedOtherAiAssetLabels,
+      hasProductMaterials:
+          _hasProductMaterials ||
+          _isAnalysisComplete ||
+          widget.draftName != null,
+      hasSelectedProductTarget: _hasSelectedProductTarget,
+      hasSelectedOtherTarget: _hasSelectedOtherTarget,
       drawer: drawer,
       onClose: drawer
           ? () => _scaffoldKey.currentState?.closeEndDrawer()
           : null,
     );
+  }
+
+  void _setMaterialAvailability(bool available) {
+    if (_hasProductMaterials == available) return;
+    setState(() => _hasProductMaterials = available);
   }
 
   @override
@@ -284,7 +307,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               isAnalysisComplete: _isAnalysisComplete,
                               onAnalyze: _startAnalysis,
                               onOpenPrompt: _openPromptDialog,
-                              onReset: _reset,
+                              onMaterialAvailabilityChanged:
+                                  _setMaterialAvailability,
                             ),
                           ),
                           const SizedBox(height: 20),
@@ -316,7 +340,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               resetRun: _resetRun,
                               optimizationRevision: _optimizationRevision,
                               optimizationKind: _optimizationKind,
-                              onReset: _reset,
+                              onClear: _clearGeneratedInfo,
                               onSaveDraft: _saveDraft,
                               onPublish: _publish,
                               onMessage: _showMessage,
@@ -363,7 +387,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   resetRun: _resetRun,
                   optimizationRevision: _optimizationRevision,
                   optimizationKind: _optimizationKind,
-                  onReset: _reset,
+                  onClear: _clearGeneratedInfo,
                   onSaveDraft: _saveDraft,
                   onPublish: _publish,
                   onMessage: _showMessage,
@@ -402,7 +426,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                                   isAnalysisComplete: _isAnalysisComplete,
                                   onAnalyze: _startAnalysis,
                                   onOpenPrompt: _openPromptDialog,
-                                  onReset: _reset,
+                                  onMaterialAvailabilityChanged:
+                                      _setMaterialAvailability,
                                 ),
                               ),
                               const SizedBox(width: 24),

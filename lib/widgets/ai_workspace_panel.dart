@@ -27,7 +27,7 @@ class AiWorkspacePanel extends StatefulWidget {
     required this.resetRun,
     required this.optimizationRevision,
     required this.optimizationKind,
-    required this.onReset,
+    required this.onClear,
     required this.onSaveDraft,
     required this.onPublish,
     required this.onMessage,
@@ -51,7 +51,7 @@ class AiWorkspacePanel extends StatefulWidget {
   final int resetRun;
   final int optimizationRevision;
   final AiOptimizationKind? optimizationKind;
-  final VoidCallback onReset;
+  final VoidCallback onClear;
   final VoidCallback onSaveDraft;
   final VoidCallback onPublish;
   final ValueChanged<String> onMessage;
@@ -61,6 +61,16 @@ class AiWorkspacePanel extends StatefulWidget {
 }
 
 class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
+  Future<void> _confirmClear() async {
+    if (widget.isAnalyzing) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.42),
+      builder: (context) => const _ClearGeneratedInfoDialog(),
+    );
+    if (confirmed == true && mounted) widget.onClear();
+  }
+
   @override
   Widget build(BuildContext context) {
     final content = Container(
@@ -191,7 +201,19 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
       ],
     );
 
-    return info;
+    return Row(
+      children: [
+        Expanded(child: info),
+        const SizedBox(width: 12),
+        AppButton(
+          key: const Key('generated-info-clear'),
+          label: '清除',
+          icon: Icons.delete_sweep_outlined,
+          onPressed: widget.isAnalyzing ? null : _confirmClear,
+          small: true,
+        ),
+      ],
+    );
   }
 
   Widget _buildAnalysisResult() {
@@ -392,7 +414,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
       runSpacing: 8,
       alignment: WrapAlignment.end,
       children: [
-        AppButton(label: '取消', onPressed: widget.onReset),
+        AppButton(label: '取消', onPressed: _confirmClear),
         AppButton(
           label: '保存草稿',
           onPressed: widget.onSaveDraft,
@@ -430,6 +452,95 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 ),
         );
       },
+    );
+  }
+}
+
+class _ClearGeneratedInfoDialog extends StatelessWidget {
+  const _ClearGeneratedInfoDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      key: const Key('generated-info-clear-dialog'),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.delete_sweep_outlined,
+                      size: 20,
+                      color: AppColors.red,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '确认清除生成的产品信息？',
+                          style: TextStyle(
+                            color: AppColors.textStrong,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          '产品信息与其它信息中的生成内容将被清空，此操作不会删除已上传的产品素材。',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 11,
+                            height: 1.55,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  AppButton(
+                    key: const Key('generated-info-clear-cancel'),
+                    label: '取消',
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  const SizedBox(width: 10),
+                  AppButton(
+                    key: const Key('generated-info-clear-confirm'),
+                    label: '确认清除',
+                    icon: Icons.delete_sweep_outlined,
+                    onPressed: () => Navigator.of(context).pop(true),
+                    variant: AppButtonVariant.primary,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,7 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/ai_chat_controller.dart';
 import '../models/ai_optimization.dart';
+import '../services/file_upload.dart';
+import '../services/folder_upload.dart';
+import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
@@ -10,12 +15,17 @@ class AiChatPanel extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOptimize,
-    this.selectedTarget = AiEditTarget.productInfo,
+    this.selectedTarget = AiEditTarget.productCategory,
     this.selectedAssetLabels = const {},
-    this.selectedOtherTarget = AiEditTarget.otherInfo,
+    this.selectedOtherTarget = AiEditTarget.services,
     this.selectedOtherAssetLabels = const {},
+    this.hasProductMaterials = false,
+    this.hasSelectedProductTarget = false,
+    this.hasSelectedOtherTarget = false,
     this.onClose,
     this.drawer = false,
+    this.pickFiles,
+    this.pickFolder,
   });
 
   final AiChatController controller;
@@ -24,8 +34,13 @@ class AiChatPanel extends StatefulWidget {
   final Set<String> selectedAssetLabels;
   final AiEditTarget selectedOtherTarget;
   final Set<String> selectedOtherAssetLabels;
+  final bool hasProductMaterials;
+  final bool hasSelectedProductTarget;
+  final bool hasSelectedOtherTarget;
   final VoidCallback? onClose;
   final bool drawer;
+  final Future<List<PickedUpload>> Function()? pickFiles;
+  final Future<List<PickedUpload>> Function()? pickFolder;
 
   @override
   State<AiChatPanel> createState() => _AiChatPanelState();
@@ -34,6 +49,7 @@ class AiChatPanel extends StatefulWidget {
 class _AiChatPanelState extends State<AiChatPanel> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final List<PickedUpload> _attachments = [];
 
   @override
   void initState() {
@@ -71,14 +87,83 @@ class _AiChatPanelState extends State<AiChatPanel> {
 
   Future<void> _send([String? preset]) async {
     final text = preset ?? _inputController.text;
-    if (text.trim().isEmpty || widget.controller.isSending) return;
+    if ((text.trim().isEmpty && _attachments.isEmpty) ||
+        widget.controller.isSending) {
+      return;
+    }
+    final hasSelectedTarget = widget.controller.context == AiChatContext.product
+        ? widget.hasSelectedProductTarget
+        : widget.hasSelectedOtherTarget;
+    final hasMaterial = widget.hasProductMaterials || _attachments.isNotEmpty;
+    if (!hasMaterial || !hasSelectedTarget) {
+      _showContextWarning(
+        hasMaterial: hasMaterial,
+        hasSelectedTarget: hasSelectedTarget,
+      );
+      return;
+    }
+    final attachments = [
+      for (final attachment in _attachments)
+        AiChatAttachment(
+          name: attachment.name,
+          size: attachment.size,
+          kind: attachment.isImage
+              ? AiChatAttachmentKind.image
+              : AiChatAttachmentKind.file,
+          previewUrl: attachment.previewUrl,
+          bytes: attachment.bytes,
+        ),
+    ];
     if (preset == null) _inputController.clear();
+    setState(() => _attachments.clear());
     await widget.controller.send(
       text,
       widget.onOptimize,
       target: _activeTarget,
       targetLabel: _activeTargetLabel,
+      attachments: attachments,
     );
+  }
+
+  void _showContextWarning({
+    required bool hasMaterial,
+    required bool hasSelectedTarget,
+  }) {
+    final message = !hasMaterial && !hasSelectedTarget
+        ? '请先添加产品素材，并选择一个具体的 AI 编辑范围'
+        : !hasMaterial
+        ? '请先添加产品素材、文件或说明文字'
+        : '请先选择一个具体的 AI 编辑范围';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('ai-chat-context-warning'),
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          width: 340,
+          duration: const Duration(seconds: 3),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+  }
+
+  Future<void> _pickAttachments({bool folder = false}) async {
+    if (widget.controller.isSending) return;
+    final files = folder
+        ? await (widget.pickFolder?.call() ?? pickUploadFolder())
+        : await (widget.pickFiles?.call() ?? pickUploadFiles());
+    if (!mounted || files.isEmpty) return;
+    setState(() => _attachments.addAll(files));
+  }
+
+  void _removeAttachment(PickedUpload attachment) {
+    setState(() => _attachments.remove(attachment));
+  }
+
+  void _clearConversation() {
+    setState(_attachments.clear);
+    widget.controller.clear();
   }
 
   AiEditTarget get _activeTarget {
@@ -206,7 +291,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
             ),
           ),
           IconButton(
-            onPressed: widget.controller.clear,
+            onPressed: _clearConversation,
             icon: const Icon(Icons.refresh_rounded, size: 17),
             color: AppColors.textFaint,
             tooltip: '清空对话',
@@ -214,6 +299,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
           ),
           if (widget.onClose != null)
             IconButton(
+              key: const Key('ai-chat-close'),
               onPressed: widget.onClose,
               icon: const Icon(Icons.close_rounded, size: 18),
               color: AppColors.textFaint,
@@ -282,75 +368,130 @@ class _AiChatPanelState extends State<AiChatPanel> {
       child: AnimatedBuilder(
         animation: widget.controller,
         builder: (context, _) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 96),
-                  child: TextField(
-                    key: const Key('ai-chat-input'),
-                    controller: _inputController,
-                    minLines: 1,
-                    maxLines: 3,
-                    cursorColor: AppColors.purple,
-                    style: const TextStyle(
-                      color: AppColors.textStrong,
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: '告诉 AI 还需要优化什么...',
-                      hintStyle: const TextStyle(
-                        color: AppColors.textFaint,
-                        fontSize: 12,
-                      ),
-                      filled: true,
-                      fillColor: AppColors.gray50,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.purple),
-                      ),
-                    ),
+              if (_attachments.isNotEmpty) ...[
+                SizedBox(
+                  height: 68,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _attachments.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      return _ComposerAttachment(
+                        key: Key('ai-chat-attachment-$index'),
+                        attachment: _attachments[index],
+                        onRemove: () => _removeAttachment(_attachments[index]),
+                      );
+                    },
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 38,
-                height: 38,
-                child: IconButton.filled(
-                  key: const Key('ai-chat-send'),
-                  onPressed: widget.controller.isSending ? null : _send,
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.purple600,
-                    disabledBackgroundColor: AppColors.gray300,
-                    foregroundColor: Colors.white,
+                const SizedBox(height: 8),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    key: const Key('ai-chat-add-attachment'),
+                    onPressed: widget.controller.isSending
+                        ? null
+                        : _pickAttachments,
+                    tooltip: '添加文件、图片或视频',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.add_rounded,
+                      size: 21,
+                      color: AppColors.textMuted,
+                    ),
                   ),
-                  icon: widget.controller.isSending
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                  IconButton(
+                    key: const Key('ai-chat-add-folder'),
+                    onPressed: widget.controller.isSending
+                        ? null
+                        : () => _pickAttachments(folder: true),
+                    tooltip: '添加文件夹',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.create_new_folder_outlined,
+                      size: 19,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 96),
+                      child: TextField(
+                        key: const Key('ai-chat-input'),
+                        controller: _inputController,
+                        minLines: 1,
+                        maxLines: 3,
+                        cursorColor: AppColors.purple,
+                        style: const TextStyle(
+                          color: AppColors.textStrong,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '告诉 AI 还需要优化什么...',
+                          hintStyle: const TextStyle(
+                            color: AppColors.textFaint,
+                            fontSize: 12,
                           ),
-                        )
-                      : const Icon(Icons.arrow_upward_rounded, size: 18),
-                  tooltip: '发送',
-                ),
+                          filled: true,
+                          fillColor: AppColors.gray50,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: AppColors.border,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: AppColors.border,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: AppColors.purple,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: IconButton.filled(
+                      key: const Key('ai-chat-send'),
+                      onPressed: widget.controller.isSending ? null : _send,
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.purple600,
+                        disabledBackgroundColor: AppColors.gray300,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: widget.controller.isSending
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.arrow_upward_rounded, size: 18),
+                      tooltip: '发送',
+                    ),
+                  ),
+                ],
               ),
             ],
           );
@@ -521,13 +662,29 @@ class _ChatBubble extends StatelessWidget {
                   ),
                   border: isUser ? null : Border.all(color: AppColors.gray100),
                 ),
-                child: Text(
-                  message.text,
-                  style: TextStyle(
-                    color: isUser ? Colors.white : AppColors.textSecondary,
-                    fontSize: 12,
-                    height: 1.55,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (message.attachments.isNotEmpty) ...[
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final attachment in message.attachments)
+                            _MessageAttachment(attachment: attachment),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Text(
+                      message.text,
+                      style: TextStyle(
+                        color: isUser ? Colors.white : AppColors.textSecondary,
+                        fontSize: 12,
+                        height: 1.55,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               if (message.changes.isNotEmpty) ...[
@@ -574,6 +731,243 @@ class _ChatBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ComposerAttachment extends StatelessWidget {
+  const _ComposerAttachment({
+    super.key,
+    required this.attachment,
+    required this.onRemove,
+  });
+
+  final PickedUpload attachment;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    if (attachment.isImage) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppColors.gray50,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: AppColors.gray200),
+            ),
+            child: _AttachmentImage(
+              bytes: attachment.bytes,
+              previewUrl: attachment.previewUrl,
+              fallbackSize: 20,
+            ),
+          ),
+          Positioned(
+            top: -5,
+            right: -5,
+            child: _RemoveAttachmentButton(
+              key: Key('ai-chat-remove-${attachment.name}'),
+              onTap: onRemove,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 230),
+      padding: const EdgeInsets.fromLTRB(9, 7, 5, 7),
+      decoration: BoxDecoration(
+        color: AppColors.gray50,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppColors.gray200),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.blue50,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: const Icon(
+              Icons.description_outlined,
+              size: 17,
+              color: AppColors.blue,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  attachment.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _formatFileSize(attachment.size),
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 8,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          _RemoveAttachmentButton(
+            key: Key('ai-chat-remove-${attachment.name}'),
+            onTap: onRemove,
+            compact: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RemoveAttachmentButton extends StatelessWidget {
+  const _RemoveAttachmentButton({
+    super.key,
+    required this.onTap,
+    this.compact = false,
+  });
+
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        width: compact ? 20 : 18,
+        height: compact ? 20 : 18,
+        decoration: BoxDecoration(
+          color: compact ? Colors.transparent : AppColors.gray700,
+          shape: BoxShape.circle,
+          border: compact ? null : Border.all(color: Colors.white, width: 1.5),
+        ),
+        child: Icon(
+          Icons.close_rounded,
+          size: compact ? 14 : 11,
+          color: compact ? AppColors.textFaint : Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageAttachment extends StatelessWidget {
+  const _MessageAttachment({required this.attachment});
+
+  final AiChatAttachment attachment;
+
+  @override
+  Widget build(BuildContext context) {
+    if (attachment.isImage) {
+      return Container(
+        width: 72,
+        height: 72,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+        ),
+        child: _AttachmentImage(
+          bytes: attachment.bytes,
+          previewUrl: attachment.previewUrl,
+          fallbackSize: 20,
+          light: true,
+        ),
+      );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 230),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.description_outlined, size: 14, color: Colors.white),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              attachment.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 9),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AttachmentImage extends StatelessWidget {
+  const _AttachmentImage({
+    required this.bytes,
+    required this.previewUrl,
+    required this.fallbackSize,
+    this.light = false,
+  });
+
+  final Uint8List? bytes;
+  final String? previewUrl;
+  final double fallbackSize;
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Icon(
+      Icons.image_outlined,
+      size: fallbackSize,
+      color: light ? Colors.white : AppColors.textFaint,
+    );
+    final imageBytes = bytes;
+    if (imageBytes != null) {
+      return Image.memory(
+        imageBytes,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(child: fallback),
+      );
+    }
+    if (previewUrl != null && previewUrl!.isNotEmpty) {
+      return Image.network(
+        previewUrl!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(child: fallback),
+      );
+    }
+    return Center(child: fallback);
+  }
+}
+
+String _formatFileSize(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 }
 
 class _SuggestionChip extends StatelessWidget {
