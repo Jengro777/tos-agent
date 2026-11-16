@@ -54,6 +54,7 @@ class ProductFormSnapshot {
   const ProductFormSnapshot({
     required this.productName,
     required this.title,
+    required this.deliveryType,
     required this.categoryPath,
     required this.brandName,
     required this.videoUrl,
@@ -67,6 +68,7 @@ class ProductFormSnapshot {
 
   final String productName;
   final String title;
+  final int deliveryType;
   final String categoryPath;
   final String brandName;
   final String videoUrl;

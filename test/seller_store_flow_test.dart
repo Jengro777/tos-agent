@@ -117,6 +117,11 @@ void main() {
     expect(find.text('store-a'), findsNothing);
     expect(find.text('store-b'), findsOneWidget);
 
+    await tester.enterText(
+      find.byKey(const Key('material-product-info-input')),
+      'SoundMax 无线蓝牙耳机产品素材',
+    );
+    await tester.pump();
     await tester.tap(find.text('开始生成'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('model-capability-confirm')));

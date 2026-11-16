@@ -50,6 +50,12 @@ void main() {
       expect(find.text('AI智能 生成产品信息'), findsOneWidget);
       expect(find.text('请上传素材后点击"开始生成"'), findsOneWidget);
       expect(find.textContaining('必填'), findsWidgets);
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('publisher-save-draft')))
+            .onPressed,
+        isNull,
+      );
       expect(find.byType(Scrollbar), findsOneWidget);
       expect(
         tester.getRect(find.byType(Scrollbar)).right,
@@ -86,6 +92,15 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('开始生成'));
+    await tester.pump();
+    expect(find.text('请先添加产品素材或填写商品信息后再开始生成'), findsOneWidget);
+    expect(
+      find.byKey(const Key('model-capability-confirm-dialog')),
+      findsNothing,
+    );
+
+    await _enterProductMaterial(tester);
+    await tester.tap(find.text('开始生成'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('model-capability-confirm-dialog')),
@@ -108,6 +123,12 @@ void main() {
 
     expect(find.text('AI 分析已完成'), findsOneWidget);
     expect(find.text('确认发布商品'), findsWidgets);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(const Key('publisher-save-draft')))
+          .onPressed,
+      isNotNull,
+    );
     expect(find.textContaining('SoundMax'), findsWidgets);
 
     await tester.ensureVisible(find.byKey(const Key('ai-media-image-1')));
@@ -272,6 +293,7 @@ void main() {
     await tester.pumpWidget(const AiProductPublisherApp());
     await tester.pumpAndSettle();
 
+    await _enterProductMaterial(tester);
     await tester.tap(find.text('开始生成'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('model-capability-confirm')));
@@ -602,6 +624,14 @@ void main() {
     expect(find.textContaining('已整理发货时效'), findsOneWidget);
     expect(find.text('单位设置'), findsWidgets);
   });
+}
+
+Future<void> _enterProductMaterial(WidgetTester tester) async {
+  await tester.enterText(
+    find.byKey(const Key('material-product-info-input')),
+    '无线蓝牙耳机产品素材',
+  );
+  await tester.pump();
 }
 
 Future<void> _loginTestStore(WidgetTester tester) async {

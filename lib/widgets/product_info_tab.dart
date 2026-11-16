@@ -23,6 +23,7 @@ class ProductInfoTab extends StatefulWidget {
     required this.onMessage,
     this.categories = const [],
     this.brands = const [],
+    this.onRequiredFieldsChanged,
   });
 
   final String? initialProductName;
@@ -37,6 +38,7 @@ class ProductInfoTab extends StatefulWidget {
   final ValueChanged<String> onMessage;
   final List<MerchantCategory> categories;
   final List<MerchantBrand> brands;
+  final ValueChanged<bool>? onRequiredFieldsChanged;
 
   @override
   State<ProductInfoTab> createState() => ProductInfoTabState();
@@ -71,6 +73,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   String? _brand;
   String? _origin;
   String? _salesUnit;
+  int _deliveryType = 2;
   int _specMode = 1;
   int _nameLength = 0;
   int _titleLength = 0;
@@ -88,6 +91,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _nameController.text = initialName;
       _nameLength = initialName.length;
     }
+    _scheduleRequiredFieldsNotification();
   }
 
   @override
@@ -95,12 +99,15 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     super.didUpdateWidget(oldWidget);
     if (widget.resetRun != oldWidget.resetRun) {
       _clearAll();
+      _scheduleRequiredFieldsNotification();
     }
     if (widget.analysisRun != oldWidget.analysisRun) {
       _clearAll();
+      _scheduleRequiredFieldsNotification();
     }
     if (widget.isAnalysisComplete && !oldWidget.isAnalysisComplete) {
       _applyDemoAnalysis();
+      _scheduleRequiredFieldsNotification();
     }
     if (widget.optimizationRevision != oldWidget.optimizationRevision &&
         widget.optimizationKind != null) {
@@ -171,6 +178,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _brand = null;
     _origin = null;
     _salesUnit = null;
+    _deliveryType = 2;
     _video = null;
     _specMode = 1;
     _nameLength = 0;
@@ -370,6 +378,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         );
     });
     widget.onMessage('已生成 ${combinations.length} 个 SKU');
+    _notifyRequiredFields();
   }
 
   List<String> _splitSpecs(String text) {
@@ -385,6 +394,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     return ProductFormSnapshot(
       productName: _nameController.text.trim(),
       title: _titleController.text.trim(),
+      deliveryType: _deliveryType,
       categoryPath: _category ?? '',
       brandName: _brand ?? '',
       videoUrl: _videoUrlController.text.trim(),
@@ -430,6 +440,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         ),
       );
     });
+    _notifyRequiredFields();
   }
 
   void _removeSkuRow(_SkuRow row) {
@@ -437,6 +448,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _skuRows.remove(row);
       row.dispose();
     });
+    _notifyRequiredFields();
   }
 
   void _addAttribute() {
@@ -462,6 +474,23 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       0,
       (total, row) => total + (double.tryParse(row.stockController.text) ?? 0),
     );
+  }
+
+  bool get _requiredFieldsComplete {
+    return _nameController.text.trim().isNotEmpty &&
+        _validPrices.isNotEmpty &&
+        _salesUnit != null;
+  }
+
+  void _notifyRequiredFields() {
+    if (!mounted) return;
+    widget.onRequiredFieldsChanged?.call(_requiredFieldsComplete);
+  }
+
+  void _scheduleRequiredFieldsNotification() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _notifyRequiredFields();
+    });
   }
 
   String get _priceText {
@@ -555,6 +584,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       children: [
         _buildAiTargetBar(),
         const SizedBox(height: 12),
+        _buildDeliveryTypeCard(),
         _buildCategoryCard(),
         _buildNameCard(),
         _buildEssentialsCard(),
@@ -706,6 +736,55 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     widget.onAiTargetSelected(target, labels);
   }
 
+  Widget _buildDeliveryTypeCard() {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.local_shipping_outlined,
+            size: 18,
+            color: AppColors.purple,
+          ),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '配送模式',
+                  style: TextStyle(
+                    color: AppColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  '选择该商品的履约方式，默认使用 FBT',
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+          _SpecModeButton(
+            key: const Key('delivery-type-fbt'),
+            label: 'FBT',
+            selected: _deliveryType == 2,
+            onTap: () => setState(() => _deliveryType = 2),
+          ),
+          const SizedBox(width: 8),
+          _SpecModeButton(
+            key: const Key('delivery-type-fbm'),
+            label: 'FBM',
+            selected: _deliveryType == 1,
+            onTap: () => setState(() => _deliveryType = 1),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCategoryCard() {
     return AppCard(
       selected: _isAiTarget(AiEditTarget.productCategory),
@@ -790,6 +869,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             suffixText: '$_nameLength/20',
             onChanged: (value) {
               setState(() => _nameLength = value.length);
+              _notifyRequiredFields();
             },
           ),
           const SizedBox(height: 16),
@@ -891,7 +971,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                     DropdownMenuItem(value: '件', child: Text('件')),
                     DropdownMenuItem(value: '套', child: Text('套')),
                   ],
-                  onChanged: (value) => setState(() => _salesUnit = value),
+                  onChanged: (value) {
+                    setState(() => _salesUnit = value);
+                    _notifyRequiredFields();
+                  },
                 ),
                 required: true,
               ),
@@ -1064,7 +1147,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 rows: _skuRows,
                 specMode: _specMode,
                 onRemove: _removeSkuRow,
-                onChanged: () => setState(() {}),
+                onChanged: () {
+                  setState(() {});
+                  _notifyRequiredFields();
+                },
               ),
               const SizedBox(height: 16),
               const AppDivider(color: AppColors.gray100),
@@ -1730,6 +1816,7 @@ class _ComputedField extends StatelessWidget {
 
 class _SpecModeButton extends StatelessWidget {
   const _SpecModeButton({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

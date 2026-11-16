@@ -65,6 +65,12 @@ class MerchantApiService {
     );
   }
 
+  Future<Map<String, dynamic>> loadExamineDetail(String id) async {
+    final payload = await _getJson('/product/goods/seller/get/examine/$id');
+    final data = _unwrap(payload);
+    return data is Map ? data.cast<String, dynamic>() : payload;
+  }
+
   Future<List<MerchantCategory>> loadCategories() async {
     final payload = await _postJson('/product/category/list/tree', {
       'keyword': '',

@@ -14,6 +14,11 @@ void main() {
       await tester.pumpWidget(const AiProductPublisherApp());
       await tester.pumpAndSettle();
 
+      await tester.enterText(
+        find.byKey(const Key('material-product-info-input')),
+        '生成前已有的产品素材',
+      );
+      await tester.pump();
       await tester.tap(find.text('开始生成'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('model-capability-confirm')));

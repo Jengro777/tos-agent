@@ -126,6 +126,7 @@ class _AppShellPageState extends State<AppShellPage> {
       PendingReviewPage(
         loadItems: _loadPendingReview,
         refreshRevision: _reviewRefreshRevision,
+        loadReviewDetail: _loadReviewDetail,
       ),
       const ModelPage(),
       PromptPage(
@@ -295,6 +296,33 @@ class _AppShellPageState extends State<AppShellPage> {
 
   Future<List<MerchantProductSummary>> _loadPendingReview() {
     return _loadQueue((service) => service.loadPendingReview());
+  }
+
+  Future<String> _loadReviewDetail(String id) async {
+    final store = await _ensureActiveStore();
+    final detail = await _createMerchantApi(store).loadExamineDetail(id);
+    final status = detail['examineStatus']?.toString() ?? '';
+    final reason = _firstMerchantText([
+      detail['auditReason'],
+      detail['reason'],
+      detail['msg'],
+    ]);
+    final stage = switch (status) {
+      '1' => '平台审核中',
+      '2' => '审核通过',
+      '3' => '审核未通过',
+      '4' => '已撤销审核',
+      _ => '等待审核',
+    };
+    return reason.isEmpty ? '当前审核状态：$stage' : '当前审核状态：$stage；$reason';
+  }
+
+  String _firstMerchantText(List<Object?> values) {
+    for (final value in values) {
+      final text = value?.toString().trim() ?? '';
+      if (text.isNotEmpty && text != 'null') return text;
+    }
+    return '';
   }
 
   Future<List<MerchantProductSummary>> _loadQueue(
@@ -542,7 +570,7 @@ class _WorkspaceAccountMenu extends StatelessWidget {
       color: Colors.white,
       surfaceTintColor: Colors.white,
       elevation: 8,
-      offset: const Offset(0, -330),
+      offset: const Offset(0, -8),
       constraints: const BoxConstraints(minWidth: 232, maxWidth: 258),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (action) {

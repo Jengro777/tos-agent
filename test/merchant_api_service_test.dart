@@ -82,6 +82,7 @@ void main() {
       product: const ProductFormSnapshot(
         productName: 'Wireless Headphones',
         title: 'Wireless Bluetooth Headphones with Noise Cancelling',
+        deliveryType: 2,
         categoryPath: 'Electronics > Audio > Headphones',
         brandName: 'SoundMax',
         videoUrl: '',
@@ -125,6 +126,8 @@ void main() {
     expect((payload['skus'] as List).single['price'], '29');
     expect((payload['attrs'] as List).single['attrValue'], 'ABS');
     expect(payload['isDraft'], 0);
+    expect(payload['deliveryType'], '2');
+    expect(payload['isCashDelivery'], 1);
   });
 }
 

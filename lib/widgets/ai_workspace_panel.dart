@@ -30,6 +30,8 @@ class AiWorkspacePanel extends StatefulWidget {
     required this.optimizationKind,
     required this.onClear,
     required this.onSaveDraft,
+    this.canSaveDraft = false,
+    this.onRequiredFieldsChanged,
     required this.onPublish,
     required this.onMessage,
     this.productFormKey,
@@ -57,6 +59,8 @@ class AiWorkspacePanel extends StatefulWidget {
   final AiOptimizationKind? optimizationKind;
   final VoidCallback onClear;
   final VoidCallback onSaveDraft;
+  final bool canSaveDraft;
+  final ValueChanged<bool>? onRequiredFieldsChanged;
   final VoidCallback onPublish;
   final ValueChanged<String> onMessage;
   final GlobalKey<ProductInfoTabState>? productFormKey;
@@ -111,6 +115,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 onMessage: widget.onMessage,
                 categories: widget.categories,
                 brands: widget.brands,
+                onRequiredFieldsChanged: widget.onRequiredFieldsChanged,
               ),
               OtherInfoTab(
                 selectedAiTarget: widget.selectedOtherAiTarget,
@@ -427,7 +432,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
         AppButton(label: '取消', onPressed: _confirmClear),
         AppButton(
           label: '保存草稿',
-          onPressed: widget.onSaveDraft,
+          onPressed: widget.canSaveDraft ? widget.onSaveDraft : null,
           variant: AppButtonVariant.outline,
         ),
         AppButton(

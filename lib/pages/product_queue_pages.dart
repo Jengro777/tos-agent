@@ -35,10 +35,12 @@ class PendingReviewPage extends StatelessWidget {
     super.key,
     required this.loadItems,
     required this.refreshRevision,
+    this.loadReviewDetail,
   });
 
   final Future<List<MerchantProductSummary>> Function() loadItems;
   final int refreshRevision;
+  final Future<String> Function(String id)? loadReviewDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +48,7 @@ class PendingReviewPage extends StatelessWidget {
       kind: _QueueKind.review,
       loadItems: loadItems,
       refreshRevision: refreshRevision,
+      loadReviewDetail: loadReviewDetail,
     );
   }
 }
@@ -59,6 +62,7 @@ class _ProductQueuePage extends StatefulWidget {
     required this.refreshRevision,
     this.onEditDraft,
     this.onCreateDraft,
+    this.loadReviewDetail,
   });
 
   final _QueueKind kind;
@@ -66,6 +70,7 @@ class _ProductQueuePage extends StatefulWidget {
   final int refreshRevision;
   final ValueChanged<MerchantProductSummary>? onEditDraft;
   final VoidCallback? onCreateDraft;
+  final Future<String> Function(String id)? loadReviewDetail;
 
   @override
   State<_ProductQueuePage> createState() => _ProductQueuePageState();
@@ -227,6 +232,10 @@ class _ProductQueuePageState extends State<_ProductQueuePage> {
                                   }
                                   return;
                                 }
+                                if (widget.loadReviewDetail != null) {
+                                  _showReviewDetail(_filteredItems[index].id);
+                                  return;
+                                }
                                 _showMessage(
                                   '${config.itemAction}：${_filteredItems[index].name}',
                                 );
@@ -243,6 +252,15 @@ class _ProductQueuePageState extends State<_ProductQueuePage> {
         ),
       ),
     );
+  }
+
+  Future<void> _showReviewDetail(String id) async {
+    try {
+      final message = await widget.loadReviewDetail!(id);
+      if (mounted) _showMessage(message);
+    } on Object catch (error) {
+      if (mounted) _showMessage(error.toString());
+    }
   }
 
   Widget _buildHeading(_QueueConfig config) {

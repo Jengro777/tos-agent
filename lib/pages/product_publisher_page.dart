@@ -79,6 +79,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   bool _hasSelectedProductTarget = false;
   bool _hasSelectedOtherTarget = false;
   bool _isSubmitting = false;
+  bool _requiredFieldsComplete = false;
   List<MerchantCategory> _categories = const [];
   List<MerchantBrand> _brands = const [];
 
@@ -111,6 +112,23 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
 
   Future<void> _startAnalysis() async {
     if (_isAnalyzing) return;
+    if (!_hasProductMaterials) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            key: const Key('generation-material-required'),
+            content: const Text('请先添加产品素材或填写商品信息后再开始生成'),
+            behavior: SnackBarBehavior.floating,
+            width: 340,
+            duration: const Duration(seconds: 3),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        );
+      return;
+    }
     final modelOption = _modelOptions.firstWhere(
       (option) => option.model == _defaultModel,
       orElse: () =>
@@ -368,6 +386,11 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     setState(() => _hasProductMaterials = available);
   }
 
+  void _setRequiredFieldsComplete(bool complete) {
+    if (_requiredFieldsComplete == complete) return;
+    setState(() => _requiredFieldsComplete = complete);
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -403,6 +426,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             isDraft: widget.draftName != null,
             isAnalysisComplete: _isAnalysisComplete,
             onSaveDraft: _saveDraft,
+            canSaveDraft: _requiredFieldsComplete,
             onPublish: _publish,
             activeStore: widget.activeStore,
             onOpenStoreSwitcher: widget.onOpenStoreSwitcher,
@@ -469,6 +493,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               optimizationKind: _optimizationKind,
                               onClear: _clearGeneratedInfo,
                               onSaveDraft: _saveDraft,
+                              canSaveDraft: _requiredFieldsComplete,
+                              onRequiredFieldsChanged:
+                                  _setRequiredFieldsComplete,
                               onPublish: _publish,
                               onMessage: _showMessage,
                             ),
@@ -519,6 +546,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   optimizationKind: _optimizationKind,
                   onClear: _clearGeneratedInfo,
                   onSaveDraft: _saveDraft,
+                  canSaveDraft: _requiredFieldsComplete,
+                  onRequiredFieldsChanged: _setRequiredFieldsComplete,
                   onPublish: _publish,
                   onMessage: _showMessage,
                 );
@@ -602,6 +631,7 @@ class _TopNavigation extends StatelessWidget {
     required this.isDraft,
     required this.isAnalysisComplete,
     required this.onSaveDraft,
+    required this.canSaveDraft,
     required this.onPublish,
     required this.activeStore,
     required this.onOpenStoreSwitcher,
@@ -617,6 +647,7 @@ class _TopNavigation extends StatelessWidget {
   final bool isDraft;
   final bool isAnalysisComplete;
   final VoidCallback onSaveDraft;
+  final bool canSaveDraft;
   final VoidCallback onPublish;
   final SellerSession? activeStore;
   final VoidCallback? onOpenStoreSwitcher;
@@ -733,7 +764,12 @@ class _TopNavigation extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             if (width >= 620) ...[
-              AppButton(label: '存草稿', onPressed: onSaveDraft, small: compact),
+              AppButton(
+                key: const Key('publisher-save-draft'),
+                label: '存草稿',
+                onPressed: canSaveDraft ? onSaveDraft : null,
+                small: compact,
+              ),
               const SizedBox(width: 12),
             ],
             AppButton(
