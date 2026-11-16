@@ -1,0 +1,289 @@
+import '../models/merchant_product.dart';
+
+class MerchantPublishMapper {
+  const MerchantPublishMapper._();
+
+  static Map<String, dynamic> build({
+    required ProductFormSnapshot product,
+    required List<MerchantCategory> categories,
+    required List<MerchantBrand> brands,
+    required List<String> carouselImages,
+    required List<String> detailImages,
+    required List<Map<String, dynamic>> services,
+    required List<Map<String, dynamic>> platformAttributes,
+    required bool isDraft,
+  }) {
+    if (product.title.isEmpty) {
+      throw const FormatException('销售标题不能为空');
+    }
+    final category = _matchCategory(categories, product.categoryPath);
+    if (category == null) {
+      throw const FormatException('请选择真实的平台商品分类');
+    }
+    final brand = _matchBrand(brands, product.brandName);
+    if (brand == null && product.brandName != '无品牌') {
+      throw const FormatException('请选择真实的平台品牌');
+    }
+    if (carouselImages.isEmpty) {
+      throw const FormatException('至少需要一张可上传的商品图片');
+    }
+
+    final skuDrafts = product.skus.isEmpty
+        ? [
+            MerchantSkuDraft(
+              combination: 'Default',
+              price: 0,
+              stock: 0,
+              code: product.productName,
+            ),
+          ]
+        : product.skus;
+    final values = <String>{};
+    for (final sku in skuDrafts) {
+      values.add(sku.combination.isEmpty ? 'Default' : sku.combination);
+    }
+    final specValues = [
+      for (final value in values)
+        {
+          'isCustom': true,
+          'isChecked': 1,
+          'cnName': value,
+          'enName': '',
+          'id': '',
+          'picture': '',
+          'remarks': '',
+          'sort': 0,
+          'specId': '',
+          'isDisabled': false,
+        },
+    ];
+    final specs = [
+      {
+        'id': '',
+        'cnSpecName': '规格',
+        'enSpecName': 'Specification',
+        'isEdit': 1,
+        'isPicture': 1,
+        'isPictureUpload': 0,
+        'isSellerUploadPicture': 1,
+        'remarks': '',
+        'sort': 0,
+        'specValues': specValues,
+      },
+    ];
+    final skus = [
+      for (final sku in skuDrafts)
+        {
+          'cleanVolumeHeight': 0,
+          'cleanVolumeLength': 0,
+          'cleanVolumeUnit': 'cm',
+          'cleanVolumeWidth': 0,
+          'cleanWeight': 0,
+          'cleanWeightUnit': 'kg',
+          'id': '',
+          'internationalCode': '',
+          'packingVolumeHeight': 0,
+          'packingVolumeLength': 0,
+          'packingVolumeUnit': 'cm',
+          'packingVolumeWidth': 0,
+          'packingWeight': 0,
+          'packingWeightUnit': 'kg',
+          'picture': carouselImages.first,
+          'price': _formatPrice(sku.price),
+          'sendVolumeHeight': 0,
+          'sendVolumeLength': 0,
+          'sendVolumeUnit': 'cm',
+          'sendVolumeWidth': 0,
+          'sendWeight': 0,
+          'sendWeightUnit': 'kg',
+          'skuCode': _truncate(sku.code, 30),
+          'stockNum': sku.stock.toInt().toString(),
+          'type': 1,
+          'goodsSkuSaleAttrValue': [
+            {
+              'attrId': '',
+              'attrName': '规格',
+              'attrValueId': '',
+              'attrValue': sku.combination.isEmpty
+                  ? 'Default'
+                  : sku.combination,
+              'picture': carouselImages.first,
+              'id': '',
+              'skuId': '',
+            },
+          ],
+        },
+    ];
+
+    final attrs = <Map<String, dynamic>>[];
+    for (final platformAttr in platformAttributes) {
+      final title = _firstText([platformAttr['title'], platformAttr['name']]);
+      final required =
+          _truthy(platformAttr['isRequired']) ||
+          _text(platformAttr['isRequired']) == '1';
+      final value = _attributeValue(product.attributes, title);
+      if (required && value.isEmpty) {
+        throw FormatException('缺少平台必填属性：$title');
+      }
+      if (value.isEmpty) continue;
+      final params = _text(platformAttr['paramValue'])
+          .split(',')
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
+      attrs.add({
+        'id': '',
+        'modelAttrId': _text(platformAttr['id']),
+        'attrName': title,
+        'attrValue': value,
+        'title': title,
+        'mode': int.tryParse(_text(platformAttr['mode'])) ?? 1,
+        'isRequired': required,
+        'isUnit': params.isNotEmpty,
+        'unit': params.isEmpty ? '' : params.first,
+        'paramValueArr': params,
+      });
+    }
+
+    final servicePayload = <Map<String, dynamic>>[];
+    final selectedServices = <String>[];
+    for (final service in services) {
+      final id = _firstText([service['id'], service['ruleId']]);
+      if (id.isEmpty) continue;
+      final title = _firstText([service['configTitle'], service['title'], id]);
+      final required =
+          _truthy(service['isRequired']) || _text(service['value']) == '1';
+      if (required) selectedServices.add(id);
+      servicePayload.add({
+        'id': id,
+        'ruleId': id,
+        'configTitle': title,
+        'title': title,
+        'isRequired': required ? 1 : 0,
+      });
+    }
+
+    final goodCode = skuDrafts.first.code.trim().isEmpty
+        ? product.productName
+        : skuDrafts.first.code.trim();
+    return {
+      'id': '',
+      'categoryId': _idValue(category.id),
+      'goodTitle': product.title,
+      'shortTitle': _truncate(product.productName, 30),
+      'goodCode': goodCode,
+      'brandId': brand == null ? '' : _idValue(brand.id),
+      'videoUrl': product.videoUrl,
+      'carouselMapUrls': carouselImages,
+      'mainPictureUrl': carouselImages.first,
+      'specs': specs,
+      'skus': skus,
+      'description': _descriptionHtml(product.bullets),
+      'detailsPics': detailImages,
+      'isCharge': 0,
+      'isContainsPowder': 0,
+      'isFluid': 0,
+      'isHazardousArticle': 0,
+      'isPorcelain': 0,
+      'maxBuy': 0,
+      'maxBuyCount': '',
+      'countryId': '',
+      'keyword': product.keywords,
+      'specialPurpose': '',
+      'forPeople': '1',
+      'goodsType': '1',
+      'deliveryType': '1',
+      'isOpenPresell': '0',
+      'promisedDeliveryTime': '24',
+      'stockDeductType': 1,
+      'isCashDelivery': 0,
+      'transportMode': 3,
+      'isFreePostage': 0,
+      'servicesSelected': selectedServices,
+      'services': servicePayload,
+      'shippingFeeId': '',
+      'attrs': attrs,
+      'isDraft': isDraft ? 1 : 0,
+    };
+  }
+
+  static MerchantCategory? _matchCategory(
+    List<MerchantCategory> categories,
+    String selected,
+  ) {
+    final normalized = selected.trim().toLowerCase();
+    for (final category in categories) {
+      if (category.path.trim().toLowerCase() == normalized) return category;
+    }
+    for (final category in categories) {
+      final leaf = category.path.split('>').last.trim().toLowerCase();
+      if (leaf.isNotEmpty && normalized.endsWith(leaf)) return category;
+    }
+    return null;
+  }
+
+  static MerchantBrand? _matchBrand(
+    List<MerchantBrand> brands,
+    String selected,
+  ) {
+    final normalized = selected.trim().toLowerCase();
+    for (final brand in brands) {
+      if (brand.name.trim().toLowerCase() == normalized) return brand;
+    }
+    return null;
+  }
+
+  static String _attributeValue(Map<String, String> attributes, String name) {
+    final normalized = name.trim().toLowerCase();
+    for (final entry in attributes.entries) {
+      if (entry.key.trim().toLowerCase() == normalized) return entry.value;
+    }
+    return '';
+  }
+
+  static String _descriptionHtml(String bullets) {
+    final lines = bullets
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty);
+    return lines.map((line) => '<p>${_escape(line)}</p>').join();
+  }
+
+  static String _escape(String value) {
+    return value
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+  }
+
+  static bool _truthy(Object? value) {
+    return value == true || _text(value) == 'true';
+  }
+
+  static Object _idValue(String value) {
+    return int.tryParse(value) ?? value;
+  }
+
+  static String _formatPrice(double value) {
+    return value == value.roundToDouble()
+        ? value.toInt().toString()
+        : value.toStringAsFixed(2);
+  }
+
+  static String _truncate(String value, int max) {
+    final runes = value.runes.toList();
+    if (runes.length <= max) return value;
+    return String.fromCharCodes(runes.take(max));
+  }
+
+  static String _firstText(List<Object?> values) {
+    for (final value in values) {
+      final text = _text(value).trim();
+      if (text.isNotEmpty && text != 'null') return text;
+    }
+    return '';
+  }
+
+  static String _text(Object? value) => value?.toString() ?? '';
+}
