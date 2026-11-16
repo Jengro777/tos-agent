@@ -1,0 +1,99 @@
+# Flutter development tasks for AI 智能商品生成与发布.
+
+run_device := if os() == "windows" { "windows" } else { if os() == "macos" { "macos" } else { "linux" } }
+web_port := "8080"
+
+# List available recipes.
+default:
+    @just --list
+
+# Install or refresh Flutter dependencies.
+deps:
+    flutter pub get
+
+# Run the desktop app for the current host OS, or pass another Flutter device.
+run device=run_device:
+    flutter run -d {{ device }}
+
+# Run the Linux desktop app.
+linux:
+    flutter run -d linux
+
+# Run the macOS desktop app.
+macos:
+    flutter run -d macos
+
+# Run the Windows desktop app.
+windows:
+    flutter run -d windows
+
+# Install Debian/Ubuntu/Deepin Linux build dependencies.
+linux-deps:
+    sudo apt-get update
+    sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+# Run the app through Flutter's web server.
+web port=web_port:
+    flutter run -d web-server --web-hostname 0.0.0.0 --web-port {{ port }}
+
+# Format Dart source and tests.
+format:
+    dart format lib test
+
+# Verify Dart formatting without modifying files.
+format-check:
+    dart format --output=none --set-exit-if-changed lib test
+
+# Run Flutter static analysis.
+analyze: deps
+    flutter analyze
+
+# Run all Flutter tests.
+test: deps
+    flutter test
+
+# Run formatting, analysis, and tests.
+check: format-check analyze test
+
+# Build the desktop bundle for the current host OS.
+build: deps
+    flutter build {{ run_device }} --release
+
+# Build the Linux desktop bundle.
+build-linux: deps
+    flutter build linux --release
+
+# Build the macOS desktop bundle.
+build-macos: deps
+    flutter build macos --release
+
+# Build the Windows desktop bundle.
+build-windows: deps
+    flutter build windows --release
+
+# Build the production Web bundle.
+build-web: deps
+    flutter build web --release
+
+# Build and serve the production bundle locally.
+preview port=web_port: build-web
+    cd build/web && python3 -m http.server {{ port }}
+
+# Run the full local CI pipeline.
+ci: check build-web
+
+# Show the installed Flutter environment.
+doctor:
+    flutter doctor -v
+
+# Check for outdated dependencies.
+outdated:
+    flutter pub outdated
+
+# Upgrade dependencies within the declared constraints.
+upgrade:
+    flutter pub upgrade
+
+# Remove generated Flutter build artifacts.
+clean:
+    flutter clean

@@ -1,0 +1,494 @@
+import 'package:ai_product_publisher/app.dart';
+import 'package:ai_product_publisher/widgets/ai_chat_panel.dart';
+import 'package:ai_product_publisher/widgets/ai_workspace_panel.dart';
+import 'package:ai_product_publisher/widgets/material_panel.dart';
+import 'package:ai_product_publisher/widgets/ui_kit.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('renders the publisher workspace and switches tabs', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+
+    try {
+      await tester.pumpWidget(const AiProductPublisherApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text('发布商品'), findsWidgets);
+      expect(find.text('模型'), findsOneWidget);
+      expect(find.text('AI 智能商品生成'), findsOneWidget);
+      expect(find.text('默认模型'), findsOneWidget);
+      expect(find.text('产品素材'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MaterialPanel),
+          matching: find.text('开始生成'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AiWorkspacePanel),
+          matching: find.text('Prompt'),
+        ),
+        findsNothing,
+      );
+      expect(find.text('AI智能 生成产品信息'), findsOneWidget);
+      expect(find.text('请上传素材后点击"开始生成"'), findsOneWidget);
+      expect(find.textContaining('必填'), findsWidgets);
+      expect(find.byType(Scrollbar), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(Scrollbar)).right,
+        closeTo(tester.view.physicalSize.width, 0.5),
+      );
+
+      await tester.tap(find.byKey(const Key('publisher-default-model-select')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GPT-6.1 Terra · OpenAI'));
+      await tester.pumpAndSettle();
+      final modelSelector = tester.widget<AppSelect<String>>(
+        find.byKey(const Key('publisher-default-model-select')),
+      );
+      expect(modelSelector.value, 'GPT-6.1 Terra');
+      expect(find.text('GPT-6.1 Terra · OpenAI'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('editor-tab-other')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('单位设置'), findsOneWidget);
+      expect(find.text('跨境运输'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('local AI flow fills the product fields', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('开始生成'));
+    await tester.pump();
+    expect(find.text('正在分析素材...'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 分析已完成'), findsOneWidget);
+    expect(find.text('确认发布商品'), findsWidgets);
+    expect(find.textContaining('SoundMax'), findsWidgets);
+
+    await tester.ensureVisible(find.byKey(const Key('ai-media-image-1')));
+    await tester.tap(find.byKey(const Key('ai-media-image-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-media-image-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<Text>(find.byKey(const Key('ai-current-target'))).data,
+      '商品图片 · 已选择 2 张：'
+      '第 1 张（AI 白底主图）、第 2 张（AI 侧面展示）',
+    );
+  });
+
+  testWidgets('opens the model page and adds a compatible model', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('sidebar-nav-3')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('模型设置'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-0')),
+        matching: find.text('DeepSeek Flash'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.text('GPT-6.1 Terra'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.text('支持'),
+      ),
+      findsNWidgets(4),
+    );
+    expect(find.text('已连接'), findsNWidgets(2));
+    expect(find.text('模型能力'), findsNWidgets(2));
+    expect(find.text('图片理解'), findsNWidgets(2));
+    expect(find.text('视频理解'), findsNWidgets(2));
+    expect(find.text('图片生成'), findsNWidgets(2));
+    expect(find.text('视频生成'), findsNWidgets(2));
+    expect(find.text('DeepSeek 不支持'), findsNWidgets(2));
+
+    await tester.tap(find.byKey(const Key('test-connected-model-model-0')));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+
+    expect(find.text('连接成功 · 响应正常'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('model-selector-model-1')));
+    await tester.tap(find.byKey(const Key('model-selector-model-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model-choice-model-1-1')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.text('GPT-6.1 Sol'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.text('支持'),
+      ),
+      findsNWidgets(4),
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('add-model-button')));
+    await tester.tap(find.byKey(const Key('add-model-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('添加模型'), findsWidgets);
+    expect(find.text('供应商（仅支持 OpenAI 兼容协议 API）'), findsOneWidget);
+    expect(find.byKey(const Key('model-api-key-input')), findsOneWidget);
+    expect(find.byKey(const Key('model-name-select')), findsOneWidget);
+    expect(find.text('保存后可在“已连接模型”区域切换默认模型。'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('model-name-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('DeepSeek Flash'), findsWidgets);
+    expect(find.text('DeepSeek V4 Pro'), findsOneWidget);
+    await tester.tap(find.text('DeepSeek V4 Pro'));
+    await tester.pumpAndSettle();
+    expect(find.text('该模型不支持'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('model-api-key-input')),
+      'sk-test-model-key',
+    );
+    await tester.tap(find.byKey(const Key('save-model-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('model-card-2')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-2')),
+        matching: find.text('DeepSeek V4 Pro'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('3 个模型'), findsOneWidget);
+    expect(find.text('DeepSeek 不支持'), findsNWidgets(4));
+
+    expect(find.byKey(const Key('default-model-select')), findsNothing);
+
+    await tester.ensureVisible(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.byKey(const Key('model-card-actions')),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.byKey(const Key('model-card-actions')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设为默认模型'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.text('默认'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('selects specific detail image previews for AI editing', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('开始生成'));
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('ai-detail-preview-0')));
+    await tester.tap(find.byKey(const Key('ai-detail-preview-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-detail-preview-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<Text>(find.byKey(const Key('ai-current-target'))).data,
+      '详情图 · 已选择 2 张：'
+      '第 1 张（AI 尺寸说明图）、第 2 张（AI 使用场景图）',
+    );
+  });
+
+  testWidgets('opens draft box and pending review pages', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1800, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('sidebar-nav-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('草稿箱'), findsWidgets);
+    expect(find.text('全部草稿'), findsOneWidget);
+    expect(find.text('SoundMax 无线降噪耳机'), findsOneWidget);
+    expect(find.text('继续编辑'), findsWidgets);
+
+    await tester.tap(find.text('继续编辑').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('编辑草稿'), findsOneWidget);
+    expect(find.byKey(const Key('draft-editor-back')), findsOneWidget);
+    expect(find.text('默认模型'), findsOneWidget);
+    expect(
+      find.byKey(const Key('publisher-default-model-select')),
+      findsOneWidget,
+    );
+    expect(find.text('产品素材'), findsNothing);
+    expect(find.text('AI智能 生成产品信息'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AiWorkspacePanel),
+        matching: find.text('开始生成'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AiWorkspacePanel),
+        matching: find.text('Prompt'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AiWorkspacePanel),
+        matching: find.text('重置'),
+      ),
+      findsNothing,
+    );
+    final draftWorkspaceWidth = tester
+        .getSize(find.byType(AiWorkspacePanel))
+        .width;
+    expect(draftWorkspaceWidth, greaterThan(700));
+    expect(draftWorkspaceWidth, lessThan(900));
+    final draftWorkspaceRect = tester.getRect(find.byType(AiWorkspacePanel));
+    final chatPanelRect = tester.getRect(find.byType(AiChatPanel));
+    expect(chatPanelRect.left - draftWorkspaceRect.right, closeTo(16, 0.5));
+
+    await tester.ensureVisible(find.text('Title(销售标题)'));
+    await tester.tap(find.text('Title(销售标题)'));
+    await tester.pumpAndSettle();
+
+    final nameCard = tester.widget<AppCard>(
+      find.byKey(const Key('ai-target-name-title')),
+    );
+    expect(nameCard.selected, isTrue);
+    final currentTarget = tester.widget<Text>(
+      find.byKey(const Key('ai-current-target')),
+    );
+    expect(currentTarget.data, '产品名称与标题');
+
+    await tester.enterText(find.byKey(const Key('ai-chat-input')), '重新优化这个标题');
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(find.text('目标：产品名称与标题'), findsOneWidget);
+
+    final draftNameField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('product-name-input')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(draftNameField.controller?.text, 'SoundMax 无线降噪耳机');
+
+    await tester.ensureVisible(
+      find.byKey(const Key('ai-select-product-video')),
+    );
+    await tester.tap(find.byKey(const Key('ai-select-product-video')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('ai-current-target'))).data,
+      '商品视频',
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const Key('ai-select-product-images')),
+    );
+    await tester.tap(find.byKey(const Key('ai-select-product-images')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('ai-current-target'))).data,
+      '商品图片',
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
+    await tester.tap(find.byKey(const Key('editor-tab-other')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('other-ai-target-toolbar')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('ai-target-after-sale')));
+    await tester.tap(find.text('售后服务承诺'));
+    await tester.pumpAndSettle();
+
+    final afterSaleCard = tester.widget<TinyCard>(
+      find.byKey(const Key('ai-target-after-sale')),
+    );
+    expect(afterSaleCard.selected, isTrue);
+    final otherTarget = tester.widget<Text>(
+      find.byKey(const Key('ai-current-target')),
+    );
+    expect(otherTarget.data, '售后承诺');
+
+    await tester.tap(find.byKey(const Key('publisher-default-model-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GPT-6.1 Sol · OpenAI'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('draft-editor-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('全部草稿'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sidebar-nav-0')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AppSelect<String>>(
+            find.byKey(const Key('publisher-default-model-select')),
+          )
+          .value,
+      'GPT-6.1 Sol',
+    );
+
+    await tester.tap(find.byKey(const Key('sidebar-nav-2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('等待审核'), findsWidgets);
+    expect(find.text('审核队列'), findsOneWidget);
+    expect(find.text('Smart Fitness Watch S8'), findsOneWidget);
+    expect(find.text('查看进度'), findsWidgets);
+  });
+
+  testWidgets('keeps the editor usable on a narrow viewport', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 智能商品生成'), findsOneWidget);
+    expect(find.text('产品素材'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
+    await tester.tap(find.byKey(const Key('editor-tab-other')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('单位设置'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 优化助手'), findsOneWidget);
+    expect(find.byKey(const Key('ai-chat-input')), findsOneWidget);
+  });
+
+  testWidgets('AI conversation updates product and logistics fields', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 优化助手'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('ai-chat-input')),
+      '帮我优化标题和五点描述',
+    );
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('已优化产品标题'), findsOneWidget);
+    final titleField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('product-title-input')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(
+      titleField.controller?.text,
+      contains('Premium Everyday Performance'),
+    );
+
+    await tester.tap(find.byKey(const Key('ai-chat-context-other')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('ai-chat-input')), '优化跨境物流方案');
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('已整理发货时效'), findsOneWidget);
+    expect(find.text('单位设置'), findsOneWidget);
+  });
+}

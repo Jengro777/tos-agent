@@ -1,0 +1,1429 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+import '../widgets/ui_kit.dart';
+
+class ModelPage extends StatefulWidget {
+  const ModelPage({super.key});
+
+  @override
+  State<ModelPage> createState() => _ModelPageState();
+}
+
+class _ModelPageState extends State<ModelPage> {
+  final Set<int> _visibleApiKeys = {};
+  final Set<String> _testingModelIds = {};
+  final Map<String, String> _modelTestMessages = {};
+  int _nextModelId = 2;
+  final List<_ModelConfig> _models = [
+    const _ModelConfig(
+      id: 'model-0',
+      supplier: _ModelSupplier.deepSeek,
+      modelName: 'DeepSeek Flash',
+      apiKey: 'sk-local-demo-deepseek',
+      isDefault: true,
+    ),
+    const _ModelConfig(
+      id: 'model-1',
+      supplier: _ModelSupplier.openAi,
+      modelName: 'GPT-6.1 Terra',
+      apiKey: 'sk-local-demo-openai',
+      isDefault: false,
+    ),
+  ];
+
+  Future<void> _addModel() async {
+    final draft = await showDialog<_ModelDraft>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.46),
+      builder: (context) => const _AddModelDialog(),
+    );
+    if (draft == null || !mounted) return;
+    setState(() {
+      _models.add(
+        _ModelConfig(
+          id: 'model-${_nextModelId++}',
+          supplier: draft.supplier,
+          modelName: draft.modelName,
+          apiKey: draft.apiKey,
+          isDefault: _models.isEmpty,
+        ),
+      );
+    });
+    _showMessage('模型已添加');
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          width: 280,
+          duration: const Duration(seconds: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+  }
+
+  void _setDefault(int index) {
+    setState(() {
+      for (var i = 0; i < _models.length; i++) {
+        _models[i] = _models[i].copyWith(isDefault: i == index);
+      }
+    });
+    _showMessage('已将 ${_models[index].modelName} 设为默认模型');
+  }
+
+  void _changeModel(String modelId, String modelName) {
+    final index = _models.indexWhere((model) => model.id == modelId);
+    if (index < 0 || _models[index].modelName == modelName) return;
+    setState(() {
+      _models[index] = _models[index].copyWith(modelName: modelName);
+      _modelTestMessages.remove(modelId);
+    });
+    _showMessage('已切换为 $modelName');
+  }
+
+  void _removeModel(int index) {
+    final removed = _models[index];
+    setState(() {
+      _models.removeAt(index);
+      _visibleApiKeys.clear();
+      _testingModelIds.remove(removed.id);
+      _modelTestMessages.remove(removed.id);
+      if (removed.isDefault && _models.isNotEmpty) {
+        _models[0] = _models[0].copyWith(isDefault: true);
+      }
+    });
+    _showMessage('已移除 ${removed.modelName}');
+  }
+
+  Future<void> _testModelConnection(_ModelConfig model) async {
+    if (_testingModelIds.contains(model.id)) return;
+    setState(() {
+      _testingModelIds.add(model.id);
+      _modelTestMessages.remove(model.id);
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
+    final stillConnected = _models.any((item) => item.id == model.id);
+    setState(() {
+      _testingModelIds.remove(model.id);
+      if (stillConnected) {
+        _modelTestMessages[model.id] = '连接成功 · 响应正常';
+      }
+    });
+    if (stillConnected) {
+      _showMessage('${model.modelName} 连接成功');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const _ModelPageHeader(),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1080),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildPageHeading(),
+                        const SizedBox(height: 24),
+                        _CompatibilityNotice(onOpenDocs: _openDocs),
+                        const SizedBox(height: 24),
+                        _buildModelSection(),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageHeading() {
+    final title = const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '模型',
+          style: TextStyle(
+            color: AppColors.textStrong,
+            fontSize: 26,
+            height: 1.2,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+          ),
+        ),
+        SizedBox(height: 7),
+        Text(
+          '连接 OpenAI 兼容协议模型，为商品生成和优化提供能力。',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+        ),
+      ],
+    );
+    final action = AppButton(
+      key: const Key('add-model-button'),
+      label: '添加模型',
+      icon: Icons.add_rounded,
+      onPressed: _addModel,
+      variant: AppButtonVariant.primary,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 620) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [title, const SizedBox(height: 18), action],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: title),
+            action,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildModelSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                '已连接模型',
+                style: TextStyle(
+                  color: AppColors.textStrong,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              '${_models.length} 个模型',
+              style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_models.isEmpty)
+          _EmptyModelState(onAddModel: _addModel)
+        else
+          for (var index = 0; index < _models.length; index++) ...[
+            if (index > 0) const SizedBox(height: 12),
+            _ModelCard(
+              key: Key('model-card-$index'),
+              config: _models[index],
+              showApiKey: _visibleApiKeys.contains(index),
+              isTesting: _testingModelIds.contains(_models[index].id),
+              testMessage: _modelTestMessages[_models[index].id],
+              onToggleApiKey: () {
+                setState(() {
+                  if (!_visibleApiKeys.add(index)) {
+                    _visibleApiKeys.remove(index);
+                  }
+                });
+              },
+              onTest: () => _testModelConnection(_models[index]),
+              onModelChanged: (modelName) {
+                _changeModel(_models[index].id, modelName);
+              },
+              onSetDefault: () => _setDefault(index),
+              onRemove: () => _removeModel(index),
+            ),
+          ],
+      ],
+    );
+  }
+
+  void _openDocs() {
+    _showMessage('模型接入文档入口已打开');
+  }
+}
+
+class _ModelPageHeader extends StatelessWidget {
+  const _ModelPageHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 64,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: AppColors.gray200)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: const Row(
+        children: [
+          Icon(Icons.tune_rounded, size: 18, color: AppColors.textSecondary),
+          SizedBox(width: 9),
+          Text(
+            '模型设置',
+            style: TextStyle(
+              color: AppColors.textStrong,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Spacer(),
+          _HeaderEnvironment(),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderEnvironment extends StatelessWidget {
+  const _HeaderEnvironment();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: const BoxDecoration(
+            color: AppColors.green,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 7),
+        const Text(
+          '本地配置',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+        ),
+      ],
+    );
+  }
+}
+
+class _CompatibilityNotice extends StatelessWidget {
+  const _CompatibilityNotice({required this.onOpenDocs});
+
+  final VoidCallback onOpenDocs;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.gray200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: const BoxDecoration(
+              color: AppColors.blue50,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.info_outline_rounded,
+              size: 17,
+              color: AppColors.blue,
+            ),
+          ),
+          const SizedBox(width: 11),
+          const Expanded(
+            child: Text(
+              '供应商仅支持 OpenAI 兼容协议 API，API Key 仅用于当前会话中的本地演示配置。',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onOpenDocs,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textStrong,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('查看文档'),
+                SizedBox(width: 3),
+                Icon(Icons.north_east_rounded, size: 13),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModelCard extends StatelessWidget {
+  const _ModelCard({
+    super.key,
+    required this.config,
+    required this.showApiKey,
+    required this.isTesting,
+    required this.testMessage,
+    required this.onToggleApiKey,
+    required this.onTest,
+    required this.onModelChanged,
+    required this.onSetDefault,
+    required this.onRemove,
+  });
+
+  final _ModelConfig config;
+  final bool showApiKey;
+  final bool isTesting;
+  final String? testMessage;
+  final VoidCallback onToggleApiKey;
+  final VoidCallback onTest;
+  final ValueChanged<String> onModelChanged;
+  final VoidCallback onSetDefault;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: config.isDefault ? const Color(0xFFD8D4FE) : AppColors.gray200,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: config.supplier.iconBackground,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  config.supplier.icon,
+                  color: AppColors.textStrong,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: PopupMenuButton<String>(
+                            key: Key('model-selector-${config.id}'),
+                            tooltip: '切换模型',
+                            initialValue: config.modelName,
+                            onSelected: onModelChanged,
+                            color: Colors.white,
+                            surfaceTintColor: Colors.white,
+                            itemBuilder: (context) => [
+                              for (
+                                var index = 0;
+                                index < config.supplier.models.length;
+                                index++
+                              )
+                                PopupMenuItem(
+                                  key: Key('model-choice-${config.id}-$index'),
+                                  value: config.supplier.models[index],
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          config.supplier.models[index],
+                                        ),
+                                      ),
+                                      if (config.modelName ==
+                                          config.supplier.models[index])
+                                        const Icon(
+                                          Icons.check_rounded,
+                                          size: 16,
+                                          color: AppColors.purple600,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    config.modelName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.textStrong,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 17,
+                                  color: AppColors.textMuted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (config.isDefault) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.purple50,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              '默认',
+                              style: TextStyle(
+                                color: AppColors.purple700,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      config.supplier.label,
+                      style: const TextStyle(
+                        color: AppColors.textFaint,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const _ConnectedBadge(),
+              const SizedBox(width: 6),
+              PopupMenuButton<String>(
+                key: const Key('model-card-actions'),
+                tooltip: '模型操作',
+                color: Colors.white,
+                surfaceTintColor: Colors.white,
+                icon: const Icon(
+                  Icons.more_horiz_rounded,
+                  size: 20,
+                  color: AppColors.textMuted,
+                ),
+                onSelected: (value) {
+                  if (value == 'default') onSetDefault();
+                  if (value == 'remove') onRemove();
+                },
+                itemBuilder: (context) => [
+                  if (!config.isDefault)
+                    const PopupMenuItem(
+                      value: 'default',
+                      child: Text('设为默认模型'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: Text('移除模型', style: TextStyle(color: AppColors.red)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const AppDivider(color: AppColors.gray100),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final details = _ModelMetadata(
+                label: 'API Key',
+                value: showApiKey
+                    ? config.apiKey
+                    : _maskedApiKey(config.apiKey),
+                trailing: IconButton(
+                  key: const Key('toggle-model-api-key'),
+                  onPressed: onToggleApiKey,
+                  tooltip: showApiKey ? '隐藏 API Key' : '显示 API Key',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    showApiKey
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 17,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              );
+              final protocol = const _ModelMetadata(
+                label: '接口协议',
+                value: 'OpenAI Compatible',
+              );
+              if (constraints.maxWidth < 620) {
+                return Column(
+                  children: [details, const SizedBox(height: 14), protocol],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: details),
+                  const SizedBox(width: 32),
+                  Expanded(flex: 2, child: protocol),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          const AppDivider(color: AppColors.gray100),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '模型能力',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '能力以实际模型为准',
+                style: TextStyle(
+                  color: AppColors.textFaint.withValues(alpha: 0.9),
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _ModelCapabilityWrap(
+            capabilities: _modelCapabilities(config.supplier, config.modelName),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              if (testMessage != null) ...[
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 14,
+                  color: AppColors.green600,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    testMessage!,
+                    style: const TextStyle(
+                      color: AppColors.green600,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ] else
+                const Spacer(),
+              const SizedBox(width: 12),
+              AppButton(
+                key: Key('test-connected-model-${config.id}'),
+                label: isTesting ? '测试中...' : '测试连接',
+                icon: isTesting ? null : Icons.wifi_tethering_rounded,
+                onPressed: isTesting ? null : onTest,
+                variant: AppButtonVariant.secondary,
+                small: true,
+                trailing: isTesting
+                    ? const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: AppColors.textFaint,
+                        ),
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModelCapabilityWrap extends StatelessWidget {
+  const _ModelCapabilityWrap({required this.capabilities});
+
+  final List<_ModelCapability> capabilities;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final capability in capabilities)
+          _ModelCapabilityChip(capability: capability),
+      ],
+    );
+  }
+}
+
+class _ModelCapabilityChip extends StatelessWidget {
+  const _ModelCapabilityChip({required this.capability});
+
+  final _ModelCapability capability;
+
+  @override
+  Widget build(BuildContext context) {
+    final supported = capability.isSupported;
+    final foreground = supported ? AppColors.green600 : AppColors.textFaint;
+    final background = supported ? AppColors.green50 : AppColors.gray50;
+    final border = supported ? const Color(0xFFBBF7D0) : AppColors.gray200;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 7, 10, 7),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            supported ? Icons.check_circle_rounded : Icons.block_rounded,
+            size: 14,
+            color: foreground,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            capability.label,
+            style: TextStyle(
+              color: supported ? AppColors.textSecondary : AppColors.textMuted,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            capability.statusLabel,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModelMetadata extends StatelessWidget {
+  const _ModelMetadata({
+    required this.label,
+    required this.value,
+    this.trailing,
+  });
+
+  final String label;
+  final String value;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.textFaint,
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+            trailing ?? const SizedBox.shrink(),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ConnectedBadge extends StatelessWidget {
+  const _ConnectedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.green50,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_circle_rounded, size: 12, color: AppColors.green600),
+          SizedBox(width: 4),
+          Text(
+            '已连接',
+            style: TextStyle(
+              color: AppColors.green600,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyModelState extends StatelessWidget {
+  const _EmptyModelState({required this.onAddModel});
+
+  final VoidCallback onAddModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 42),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.gray200),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: const BoxDecoration(
+              color: AppColors.gray100,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.memory_outlined,
+              color: AppColors.textFaint,
+              size: 26,
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            '还没有连接模型',
+            style: TextStyle(
+              color: AppColors.textStrong,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            '添加一个兼容 OpenAI 协议的模型即可开始使用。',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 18),
+          AppButton(
+            label: '添加模型',
+            icon: Icons.add_rounded,
+            onPressed: onAddModel,
+            variant: AppButtonVariant.primary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddModelDialog extends StatefulWidget {
+  const _AddModelDialog();
+
+  @override
+  State<_AddModelDialog> createState() => _AddModelDialogState();
+}
+
+class _AddModelDialogState extends State<_AddModelDialog> {
+  final TextEditingController _apiKeyController = TextEditingController();
+  _ModelSupplier _supplier = _ModelSupplier.deepSeek;
+  String _modelName = _ModelSupplier.deepSeek.models.first;
+  bool _obscureApiKey = true;
+  bool _hasTriedSave = false;
+  bool _isTesting = false;
+  String? _testMessage;
+  bool _testSucceeded = false;
+
+  @override
+  void dispose() {
+    _apiKeyController.dispose();
+    super.dispose();
+  }
+
+  void _changeSupplier(_ModelSupplier? supplier) {
+    if (supplier == null) return;
+    setState(() {
+      _supplier = supplier;
+      _modelName = supplier.models.first;
+      _testMessage = null;
+      _testSucceeded = false;
+    });
+  }
+
+  Future<void> _testConnection() async {
+    if (_apiKeyController.text.trim().isEmpty) {
+      setState(() {
+        _hasTriedSave = true;
+        _testSucceeded = false;
+        _testMessage = '请先输入 API Key';
+      });
+      return;
+    }
+    setState(() {
+      _isTesting = true;
+      _testMessage = null;
+      _testSucceeded = false;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 750));
+    if (!mounted) return;
+    setState(() {
+      _isTesting = false;
+      _testSucceeded = true;
+      _testMessage = '连接成功，模型可用';
+    });
+  }
+
+  void _save() {
+    final apiKey = _apiKeyController.text.trim();
+    if (apiKey.isEmpty) {
+      setState(() {
+        _hasTriedSave = true;
+        _testMessage = null;
+      });
+      return;
+    }
+    Navigator.of(context).pop(
+      _ModelDraft(supplier: _supplier, apiKey: apiKey, modelName: _modelName),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalInset = screenWidth < 720 ? 16.0 : 32.0;
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: horizontalInset,
+        vertical: 24,
+      ),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 660,
+          maxHeight: MediaQuery.sizeOf(context).height - 48,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 20, 18, 10),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '添加模型',
+                      style: TextStyle(
+                        color: AppColors.textStrong,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('close-add-model-dialog'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: '关闭',
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppColors.textFaint,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const AppDivider(color: AppColors.gray100),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(26, 20, 26, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '供应商（仅支持 OpenAI 兼容协议 API）',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _showDialogMessage('模型接入文档入口已打开'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textSecondary,
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 4,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('查看文档', style: TextStyle(fontSize: 11)),
+                              SizedBox(width: 3),
+                              Icon(Icons.north_east_rounded, size: 12),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    AppSelect<_ModelSupplier>(
+                      key: const Key('model-supplier-select'),
+                      value: _supplier,
+                      items: [
+                        for (final supplier in _ModelSupplier.values)
+                          DropdownMenuItem(
+                            value: supplier,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  supplier.icon,
+                                  size: 17,
+                                  color: AppColors.textStrong,
+                                ),
+                                const SizedBox(width: 9),
+                                Text(supplier.label),
+                              ],
+                            ),
+                          ),
+                      ],
+                      onChanged: _changeSupplier,
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'API Key',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('model-api-key-input'),
+                            controller: _apiKeyController,
+                            obscureText: _obscureApiKey,
+                            onChanged: (_) {
+                              if (!_hasTriedSave) return;
+                              setState(() {
+                                _hasTriedSave = false;
+                                _testMessage = null;
+                              });
+                            },
+                            cursorColor: AppColors.textStrong,
+                            style: const TextStyle(
+                              color: AppColors.textStrong,
+                              fontSize: 13,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: '输入你的 API Key',
+                              errorText: _hasTriedSave ? '请输入 API Key' : null,
+                              suffixIcon: IconButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _obscureApiKey = !_obscureApiKey;
+                                  });
+                                },
+                                tooltip: _obscureApiKey
+                                    ? '显示 API Key'
+                                    : '隐藏 API Key',
+                                icon: Icon(
+                                  _obscureApiKey
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 17,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          height: 42,
+                          child: AppButton(
+                            key: const Key('test-model-connection'),
+                            label: _isTesting ? '测试中...' : '测试连接',
+                            onPressed: _isTesting ? null : _testConnection,
+                            variant: AppButtonVariant.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_testMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            _testSucceeded
+                                ? Icons.check_circle_rounded
+                                : Icons.error_outline_rounded,
+                            size: 14,
+                            color: _testSucceeded
+                                ? AppColors.green600
+                                : AppColors.red,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _testMessage!,
+                            style: TextStyle(
+                              color: _testSucceeded
+                                  ? AppColors.green600
+                                  : AppColors.red,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    const Text(
+                      '模型名称',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    AppSelect<String>(
+                      key: const Key('model-name-select'),
+                      value: _modelName,
+                      items: [
+                        for (
+                          var index = 0;
+                          index < _supplier.models.length;
+                          index++
+                        )
+                          DropdownMenuItem(
+                            key: Key('model-name-option-$index'),
+                            value: _supplier.models[index],
+                            child: Text(_supplier.models[index]),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _modelName = value);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 15,
+                          color: AppColors.textMuted,
+                        ),
+                        SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            '保存后可在“已连接模型”区域切换默认模型。',
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    const AppDivider(color: AppColors.gray100),
+                    const SizedBox(height: 16),
+                    const Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '模型能力',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '能力以实际模型为准',
+                          style: TextStyle(
+                            color: AppColors.textFaint,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _ModelCapabilityWrap(
+                      capabilities: _modelCapabilities(_supplier, _modelName),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const AppDivider(color: AppColors.gray100),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 14, 24, 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  AppButton(
+                    label: '取消',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 10),
+                  AppButton(
+                    key: const Key('save-model-button'),
+                    label: '保存',
+                    onPressed: _save,
+                    variant: AppButtonVariant.primary,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDialogMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          width: 280,
+          duration: const Duration(seconds: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+  }
+}
+
+enum _ModelSupplier {
+  deepSeek(
+    label: '深度求索',
+    icon: Icons.psychology_alt_outlined,
+    iconBackground: Color(0xFFF3F4F6),
+    models: ['DeepSeek Flash', 'DeepSeek V4 Pro'],
+  ),
+  openAi(
+    label: 'OpenAI',
+    icon: Icons.blur_circular_rounded,
+    iconBackground: Color(0xFFF0FDF4),
+    models: ['GPT-6.1 Terra', 'GPT-6.1 Sol', 'GPT-6 Astra', 'GPT-5.6'],
+  ),
+  compatible(
+    label: '兼容服务',
+    icon: Icons.hub_outlined,
+    iconBackground: Color(0xFFEFF6FF),
+    models: ['自定义模型'],
+  );
+
+  const _ModelSupplier({
+    required this.label,
+    required this.icon,
+    required this.iconBackground,
+    required this.models,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color iconBackground;
+  final List<String> models;
+}
+
+List<_ModelCapability> _modelCapabilities(
+  _ModelSupplier supplier,
+  String modelName,
+) {
+  if (supplier == _ModelSupplier.deepSeek) {
+    final isFlash = modelName == 'DeepSeek Flash';
+    return [
+      _ModelCapability(
+        label: '图片理解',
+        statusLabel: isFlash ? '支持' : '该模型不支持',
+        isSupported: isFlash,
+      ),
+      _ModelCapability(
+        label: '视频理解',
+        statusLabel: isFlash ? '支持' : '待确认',
+        isSupported: isFlash,
+      ),
+      const _ModelCapability(
+        label: '图片生成',
+        statusLabel: 'DeepSeek 不支持',
+        isSupported: false,
+      ),
+      const _ModelCapability(
+        label: '视频生成',
+        statusLabel: 'DeepSeek 不支持',
+        isSupported: false,
+      ),
+    ];
+  }
+
+  return switch (supplier) {
+    _ModelSupplier.openAi => const [
+      _ModelCapability(label: '图片理解', statusLabel: '支持', isSupported: true),
+      _ModelCapability(label: '视频理解', statusLabel: '支持', isSupported: true),
+      _ModelCapability(label: '图片生成', statusLabel: '支持', isSupported: true),
+      _ModelCapability(label: '视频生成', statusLabel: '支持', isSupported: true),
+    ],
+    _ModelSupplier.compatible => const [
+      _ModelCapability(label: '图片理解', statusLabel: '待确认', isSupported: false),
+      _ModelCapability(label: '视频理解', statusLabel: '待确认', isSupported: false),
+      _ModelCapability(label: '图片生成', statusLabel: '待确认', isSupported: false),
+      _ModelCapability(label: '视频生成', statusLabel: '待确认', isSupported: false),
+    ],
+    _ModelSupplier.deepSeek => const [],
+  };
+}
+
+class _ModelCapability {
+  const _ModelCapability({
+    required this.label,
+    required this.statusLabel,
+    required this.isSupported,
+  });
+
+  final String label;
+  final String statusLabel;
+  final bool isSupported;
+}
+
+class _ModelConfig {
+  const _ModelConfig({
+    required this.id,
+    required this.supplier,
+    required this.modelName,
+    required this.apiKey,
+    required this.isDefault,
+  });
+
+  final String id;
+  final _ModelSupplier supplier;
+  final String modelName;
+  final String apiKey;
+  final bool isDefault;
+
+  _ModelConfig copyWith({String? modelName, bool? isDefault}) {
+    return _ModelConfig(
+      id: id,
+      supplier: supplier,
+      modelName: modelName ?? this.modelName,
+      apiKey: apiKey,
+      isDefault: isDefault ?? this.isDefault,
+    );
+  }
+}
+
+class _ModelDraft {
+  const _ModelDraft({
+    required this.supplier,
+    required this.apiKey,
+    required this.modelName,
+  });
+
+  final _ModelSupplier supplier;
+  final String apiKey;
+  final String modelName;
+}
+
+String _maskedApiKey(String apiKey) {
+  if (apiKey.length <= 6) return '••••••';
+  return '${apiKey.substring(0, 3)}••••••••';
+}

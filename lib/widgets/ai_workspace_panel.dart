@@ -1,0 +1,542 @@
+import 'package:flutter/material.dart';
+
+import '../models/ai_optimization.dart';
+import '../theme/app_theme.dart';
+import 'other_info_tab.dart';
+import 'product_info_tab.dart';
+import 'ui_kit.dart';
+
+class AiWorkspacePanel extends StatefulWidget {
+  const AiWorkspacePanel({
+    super.key,
+    required this.desktop,
+    this.initialProductName,
+    this.publishLabel = '发布商品',
+    required this.selectedAiTarget,
+    required this.selectedAiAssetLabels,
+    required this.onAiTargetSelected,
+    required this.selectedOtherAiTarget,
+    required this.selectedOtherAiAssetLabels,
+    required this.onOtherAiTargetSelected,
+    required this.activeTab,
+    required this.onTabChanged,
+    this.scrollController,
+    required this.isAnalyzing,
+    required this.isAnalysisComplete,
+    required this.analysisRun,
+    required this.resetRun,
+    required this.optimizationRevision,
+    required this.optimizationKind,
+    required this.onReset,
+    required this.onSaveDraft,
+    required this.onPublish,
+    required this.onMessage,
+  });
+
+  final bool desktop;
+  final String? initialProductName;
+  final String publishLabel;
+  final AiEditTarget selectedAiTarget;
+  final Set<String> selectedAiAssetLabels;
+  final AiTargetSelected onAiTargetSelected;
+  final AiEditTarget selectedOtherAiTarget;
+  final Set<String> selectedOtherAiAssetLabels;
+  final AiTargetSelected onOtherAiTargetSelected;
+  final int activeTab;
+  final ValueChanged<int> onTabChanged;
+  final ScrollController? scrollController;
+  final bool isAnalyzing;
+  final bool isAnalysisComplete;
+  final int analysisRun;
+  final int resetRun;
+  final int optimizationRevision;
+  final AiOptimizationKind? optimizationKind;
+  final VoidCallback onReset;
+  final VoidCallback onSaveDraft;
+  final VoidCallback onPublish;
+  final ValueChanged<String> onMessage;
+
+  @override
+  State<AiWorkspacePanel> createState() => _AiWorkspacePanelState();
+}
+
+class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
+  @override
+  Widget build(BuildContext context) {
+    final content = Container(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildAiHeader(context),
+          const SizedBox(height: 14),
+          _buildAnalysisResult(),
+          const SizedBox(height: 16),
+          const AppDivider(),
+          const SizedBox(height: 16),
+          _buildTabs(),
+          const SizedBox(height: 16),
+          IndexedStack(
+            index: widget.activeTab,
+            alignment: Alignment.topLeft,
+            children: [
+              ProductInfoTab(
+                initialProductName: widget.initialProductName,
+                selectedAiTarget: widget.selectedAiTarget,
+                selectedAiAssetLabels: widget.selectedAiAssetLabels,
+                onAiTargetSelected: widget.onAiTargetSelected,
+                analysisRun: widget.analysisRun,
+                optimizationRevision: widget.optimizationRevision,
+                optimizationKind: widget.optimizationKind,
+                isAnalysisComplete: widget.isAnalysisComplete,
+                resetRun: widget.resetRun,
+                onMessage: widget.onMessage,
+              ),
+              OtherInfoTab(
+                selectedAiTarget: widget.selectedOtherAiTarget,
+                onAiTargetSelected: widget.onOtherAiTargetSelected,
+                resetRun: widget.resetRun,
+                optimizationRevision: widget.optimizationRevision,
+                optimizationKind: widget.optimizationKind,
+                onMessage: widget.onMessage,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      decoration: cardDecoration(radius: 12),
+      clipBehavior: Clip.antiAlias,
+      child: widget.desktop
+          ? Column(
+              children: [
+                Expanded(
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: SingleChildScrollView(
+                      controller: widget.scrollController,
+                      child: content,
+                    ),
+                  ),
+                ),
+                if (widget.isAnalysisComplete) _buildBottomActions(),
+              ],
+            )
+          : Column(
+              children: [
+                content,
+                if (widget.isAnalysisComplete) _buildBottomActions(),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildAiHeader(BuildContext context) {
+    final info = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: const BoxDecoration(
+            color: AppColors.purple100,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.memory_rounded,
+            size: 21,
+            color: AppColors.purple600,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'AI智能 生成产品信息',
+              style: TextStyle(
+                color: AppColors.text,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _StatusDot(
+                  isAnalyzing: widget.isAnalyzing,
+                  isComplete: widget.isAnalysisComplete,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  widget.isAnalyzing
+                      ? '正在分析素材...'
+                      : widget.isAnalysisComplete
+                      ? '分析完成！'
+                      : '等待开始生成',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return info;
+  }
+
+  Widget _buildAnalysisResult() {
+    if (widget.isAnalyzing) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.amber50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.amber200),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: AppColors.amber,
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'AI 正在识别商品信息',
+                    style: TextStyle(
+                      color: AppColors.amber700,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    '正在分析产品结构、图片分类和上架字段',
+                    style: TextStyle(color: AppColors.amber700, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (widget.isAnalysisComplete) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.green50,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 30,
+                  color: AppColors.green,
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'AI 分析已完成',
+                        style: TextStyle(
+                          color: AppColors.green600,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        '识别结果已自动填充到下方表单中，请检查确认',
+                        style: TextStyle(
+                          color: AppColors.green600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 116),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: AppColors.green.withValues(alpha: 0.2),
+                ),
+              ),
+              child: const SingleChildScrollView(
+                child: Text(
+                  '{\n'
+                  '  "product_name": "SoundMax Wireless Headphones",\n'
+                  '  "category": "Electronics > Headphones > Wireless",\n'
+                  '  "variants": 2,\n'
+                  '  "status": "ready_to_publish"\n'
+                  '}',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 10.5,
+                    height: 1.45,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      decoration: BoxDecoration(
+        color: AppColors.gray50,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Column(
+        children: [
+          Icon(Icons.cloud_upload_outlined, size: 31, color: AppColors.gray300),
+          SizedBox(height: 7),
+          Text(
+            '请上传素材后点击"开始生成"',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+          ),
+          SizedBox(height: 3),
+          Text(
+            'AI 将自动识别文案内容并分类图片',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textFaint, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabs() {
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.gray200)),
+      ),
+      child: Row(
+        children: [
+          _WorkspaceTab(
+            key: const Key('editor-tab-product'),
+            label: '产品信息',
+            selected: widget.activeTab == 0,
+            onTap: () => widget.onTabChanged(0),
+          ),
+          _WorkspaceTab(
+            key: const Key('editor-tab-other'),
+            label: '其它信息',
+            selected: widget.activeTab == 1,
+            onTap: () => widget.onTabChanged(1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomActions() {
+    final status = const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '状态：',
+          style: TextStyle(
+            color: AppColors.gray700,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        Text(
+          'AI 识别完成 · 可发布',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+        ),
+      ],
+    );
+    final buttons = Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      alignment: WrapAlignment.end,
+      children: [
+        AppButton(label: '取消', onPressed: widget.onReset),
+        AppButton(
+          label: '保存草稿',
+          onPressed: widget.onSaveDraft,
+          variant: AppButtonVariant.outline,
+        ),
+        AppButton(
+          label: widget.publishLabel,
+          icon: Icons.check_circle_outline,
+          onPressed: widget.onPublish,
+          variant: AppButtonVariant.primary,
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: AppColors.gray200)),
+          ),
+          child: constraints.maxWidth > 620
+              ? Row(
+                  children: [
+                    Expanded(child: status),
+                    const SizedBox(width: 16),
+                    buttons,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [status, const SizedBox(height: 12), buttons],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _WorkspaceTab extends StatelessWidget {
+  const _WorkspaceTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      hoverColor: AppColors.purple50,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.purple50 : Colors.transparent,
+          border: Border(
+            bottom: BorderSide(
+              width: 2,
+              color: selected ? AppColors.purple : Colors.transparent,
+            ),
+          ),
+          borderRadius: selected
+              ? const BorderRadius.vertical(top: Radius.circular(8))
+              : BorderRadius.zero,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.purple : AppColors.textMuted,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatefulWidget {
+  const _StatusDot({required this.isAnalyzing, required this.isComplete});
+
+  final bool isAnalyzing;
+  final bool isComplete;
+
+  @override
+  State<_StatusDot> createState() => _StatusDotState();
+}
+
+class _StatusDotState extends State<_StatusDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    );
+    if (widget.isAnalyzing) _controller.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isAnalyzing) {
+      _controller.repeat(reverse: true);
+    } else {
+      _controller
+        ..stop()
+        ..value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.isComplete
+        ? AppColors.green
+        : widget.isAnalyzing
+        ? AppColors.amber
+        : AppColors.textFaint;
+    return FadeTransition(
+      opacity: widget.isAnalyzing
+          ? Tween<double>(begin: 0.45, end: 1).animate(_controller)
+          : const AlwaysStoppedAnimation(1),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+    );
+  }
+}

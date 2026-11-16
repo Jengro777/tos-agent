@@ -1,0 +1,91 @@
+# AI 智能商品生成与发布
+
+基于原始 PRD HTML 复刻的 Flutter 商品发布工作台，支持 Linux、macOS、Windows 桌面和 Web。
+
+## 已实现
+
+- 左右双栏 AI 商品发布布局，支持桌面与窄屏响应式展示
+- 右侧 AI 对话优化助手，可联动产品信息和其它信息字段
+- 图片、Excel、CSV 素材选择与缩略图预览
+- 本地 AI 分析演示流程、完成态和发布按钮解锁
+- 商品分类、名称、品牌、编码、属性、关键词和五点描述
+- 单规格/双规格 SKU 生成、价格区间与库存自动汇总
+- 视频、轮播图、详情图上传及 URL 添加
+- 单位换算、重量尺寸与体积自动计算
+- 国内/跨境运输、付款方式、售后和特殊商品合规
+- 关联编码、来源表格、采购阶梯价动态增删
+- Prompt 编辑弹窗、草稿和发布操作提示
+
+## 桌面运行
+
+`just run` 会自动识别当前系统，并启动对应的 Flutter 桌面设备：
+
+```bash
+just run
+```
+
+也可以显式指定平台：
+
+```bash
+just linux
+just macos
+just windows
+```
+
+### Linux
+
+Debian/Ubuntu/Deepin 首次运行前安装编译依赖：
+
+```bash
+just linux-deps
+```
+
+该命令会通过 `sudo` 安装 `clang`、`cmake`、`ninja-build`、`pkg-config`、`libgtk-3-dev` 和 `liblzma-dev`。
+
+### macOS
+
+需要安装 Xcode、Xcode Command Line Tools 和 CocoaPods，然后运行：
+
+```bash
+flutter doctor
+just macos
+```
+
+### Windows
+
+需要安装 Visual Studio 2022，并勾选“使用 C++ 的桌面开发”工作负载，然后运行：
+
+```bash
+flutter doctor
+just windows
+```
+
+## Web 运行
+
+无需安装 Chrome，使用 Flutter Web 服务启动：
+
+```bash
+just web
+```
+
+根据终端提示在浏览器打开地址即可。
+
+## 测试与构建
+
+```bash
+just check
+just build
+just build-linux
+just build-macos
+just build-windows
+just build-web
+```
+
+- Linux 构建结果：`build/linux/x64/release/bundle`
+- macOS 构建结果：`build/macos/Build/Products/Release/ai_product_publisher.app`
+- Windows 构建结果：`build/windows/x64/runner/Release`
+- Web 构建结果：`build/web`
+
+## 说明
+
+原 HTML 内含硬编码的第三方 API 密钥，该项目未迁移该密钥，也不直接调用外部模型接口。点击“开始生成”和 AI 对话优化均使用本地演示逻辑填充或调整示例商品数据，便于完整验收界面状态和交互。接入真实后端时，可将分析和对话请求封装在独立服务层中，并从前端移除任何密钥。
