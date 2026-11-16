@@ -1,0 +1,240 @@
+name: Build desktop release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Check tag and package version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          version="${TAG_NAME#v}"
+          package_version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | cut -d+ -f1)"
+          if [[ "$version" != "$package_version" ]]; then
+            echo "Tag version $version does not match pubspec version $package_version" >&2
+            exit 1
+          fi
+          echo "Releasing $version"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Run tests
+        run: flutter test --reporter compact
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: macos-15-intel
+            expected_arch: x86_64
+          - arch: arm64
+            runner: macos-15
+            expected_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Build macOS ${{ matrix.arch }}
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+          ARCH_LABEL: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version="${TAG_NAME#v}"
+          flutter config --enable-macos-desktop
+          flutter pub get
+          flutter build macos \
+            --release \
+            --build-name="$version" \
+            --build-number="$RUN_NUMBER" \
+            --dart-define=APP_VERSION="$version"
+
+          app="build/macos/Build/Products/Release/ai_product_publisher.app"
+          binary="$app/Contents/MacOS/ai_product_publisher"
+          actual_arch="$(lipo -archs "$binary")"
+          if [[ " $actual_arch " != *" $EXPECTED_ARCH "* ]]; then
+            echo "Expected $EXPECTED_ARCH, got: $actual_arch" >&2
+            exit 1
+          fi
+
+          codesign --force --deep --sign - "$app"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$app" \
+            "dist/tospino-agent-v${version}-macos-${ARCH_LABEL}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos-${{ matrix.arch }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows amd64
+    needs: validate
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Build Windows installer
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = $env:TAG_NAME -replace "^v", ""
+          flutter config --enable-windows-desktop
+          flutter pub get
+          flutter build windows --release `
+            --build-name=$version `
+            --build-number=$env:RUN_NUMBER `
+            "--dart-define=APP_VERSION=$version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $releaseDir = Join-Path $PWD "build\windows\x64\runner\Release"
+          if (-not (Test-Path (Join-Path $releaseDir "ai_product_publisher.exe"))) {
+            throw "Windows release executable was not generated"
+          }
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          & $iscc `
+            "/DAppVersion=$version" `
+            "/DAppSource=$releaseDir" `
+            "/DOutputDir=$PWD\dist" `
+            "packaging\windows\tospino-agent.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows-amd64
+          path: dist/*.exe
+          if-no-files-found: error
+
+  linux:
+    name: Debian and Deepin amd64
+    needs: validate
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Build Debian package
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          version="${TAG_NAME#v}"
+          flutter config --enable-linux-desktop
+          flutter pub get
+          flutter build linux \
+            --release \
+            --target-platform=linux-x64 \
+            --build-name="$version" \
+            --build-number="$RUN_NUMBER" \
+            --dart-define=APP_VERSION="$version"
+
+          mkdir -p dist
+          bash packaging/linux/build-deb.sh \
+            "$version" \
+            "build/linux/x64/release/bundle" \
+            "dist/tospino-agent_${version}_amd64.deb"
+          dpkg-deb --info "dist/tospino-agent_${version}_amd64.deb"
+          dpkg-deb --contents "dist/tospino-agent_${version}_amd64.deb" | head -40
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-linux-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs:
+      - macos
+      - windows
+      - linux
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+
+      - name: List release files
+        run: find dist -maxdepth 1 -type f -printf '%f\n' | sort
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Tospino AI ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*

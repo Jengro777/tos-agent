@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tospino AI
+Comment=AI product publishing workspace
+Exec=/opt/tospino-agent/ai_product_publisher %U
+Icon=tospino-agent
+Terminal=false
+Categories=Office;Development;
+StartupNotify=true
+StartupWMClass=com.example.ai_product_publisher

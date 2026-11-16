@@ -88,6 +88,27 @@ just build-web
 - Windows 构建结果：`build/windows/x64/runner/Release`
 - Web 构建结果：`build/web`
 
+## GitHub Release 自动打包
+
+推送与 `pubspec.yaml` 版本一致的标签会自动触发桌面端测试、三平台并行打包，并创建
+GitHub Release：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+标签版本必须与 `pubspec.yaml` 的 `version` 一致，否则发布流程会提前失败。Release
+包含以下产物：
+
+- macOS Intel：`tospino-agent-v0.1.0-macos-amd64.zip`
+- macOS Apple Silicon：`tospino-agent-v0.1.0-macos-arm64.zip`
+- Windows x64 安装器：`tospino-agent-v0.1.0-windows-amd64-setup.exe`
+- Debian/Deepin x64 安装包：`tospino-agent_0.1.0_amd64.deb`
+
+macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
+如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。
+
 ## 店铺登录环境
 
 应用没有店铺会话时只显示全局店铺登录页，不会渲染工作台导航或商品内容。登录
