@@ -1,4 +1,5 @@
 import 'package:ai_product_publisher/app.dart';
+import 'package:ai_product_publisher/widgets/prompt_editor_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,8 +29,17 @@ void main() {
     await tester.tap(find.byKey(const Key('workspace-menu-prompt')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('prompt-page')), findsOneWidget);
-    expect(find.text('Prompt 管理'), findsOneWidget);
+    expect(find.text('系统 Prompt'), findsWidgets);
     expect(find.text('System Prompt'), findsOneWidget);
+    final systemPromptField = tester.widget<TextField>(
+      find.byKey(const Key('prompt-page-editor')),
+    );
+    expect(systemPromptField.controller?.text, defaultSystemPrompt);
+    final editorSize = tester.getSize(
+      find.byKey(const Key('prompt-page-editor')),
+    );
+    expect(editorSize.height, greaterThan(450));
+    expect(editorSize.width, greaterThan(1000));
 
     const customPrompt = '只在当前会话使用的自定义 Prompt。';
     await tester.enterText(
@@ -51,6 +61,38 @@ void main() {
         matching: find.byType(TextField),
       ),
     );
-    expect(promptField.controller?.text, customPrompt);
+    expect(promptField.controller?.text, defaultUserPrompt);
+    expect(find.text('用户 Prompt'), findsOneWidget);
+
+    const userPrompt = '重点关注欧美市场，语气简洁。';
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
+      userPrompt,
+    );
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('material-prompt-button')));
+    await tester.pumpAndSettle();
+
+    final reopenedField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(reopenedField.controller?.text, userPrompt);
+
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    final restoredField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(restoredField.controller?.text, defaultUserPrompt);
   });
 }

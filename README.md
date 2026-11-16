@@ -94,8 +94,10 @@ just build-web
 当前应用会话中，切换店铺后发布操作只使用当前店铺；Access Token 临近过期时
 会在发布前自动刷新。
 
-店铺卡片会打开工作区菜单，第一项为“店铺切换”。菜单中的 Prompt 页面用于维护
-当前会话的 System Prompt，保存后会同步到商品发布页的 Prompt 编辑器。
+店铺卡片会打开工作区菜单，第一项为“店铺切换”。菜单中的“系统 Prompt”页面用于
+维护当前会话的全局 System Prompt；商品发布页里的 Prompt 弹窗是用户级补充，
+默认包含标准商品上架文案并支持恢复默认，两者互不覆盖。系统 Prompt 默认包含
+完整的商品视觉分析、SKU 安全、图片 brief 和 JSON Schema 规则。
 
 Debug/Profile 构建默认连接测试环境：
 

@@ -20,8 +20,6 @@ class ProductPublisherPage extends StatefulWidget {
     this.activeStore,
     this.onOpenStoreSwitcher,
     this.onEnsureActiveStore,
-    this.systemPrompt = defaultSystemPrompt,
-    this.onSystemPromptChanged,
   });
 
   final String? draftName;
@@ -31,8 +29,6 @@ class ProductPublisherPage extends StatefulWidget {
   final SellerSession? activeStore;
   final VoidCallback? onOpenStoreSwitcher;
   final Future<SellerSession> Function()? onEnsureActiveStore;
-  final String systemPrompt;
-  final ValueChanged<String>? onSystemPromptChanged;
 
   @override
   State<ProductPublisherPage> createState() => _ProductPublisherPageState();
@@ -63,6 +59,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   AiEditTarget _selectedOtherAiTarget = AiEditTarget.otherInfo;
   Set<String> _selectedOtherAiAssetLabels = const {};
   late String _defaultModel;
+  String _userPrompt = defaultUserPrompt;
 
   @override
   void initState() {
@@ -105,6 +102,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       _isAnalyzing = false;
       _isAnalysisComplete = false;
       _resetRun++;
+      _userPrompt = defaultUserPrompt;
     });
     _showMessage('表单已重置');
   }
@@ -159,8 +157,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.5),
       builder: (context) => PromptEditorDialog(
-        initialPrompt: widget.systemPrompt,
-        onSave: widget.onSystemPromptChanged,
+        initialPrompt: _userPrompt,
+        onSave: (prompt) => setState(() => _userPrompt = prompt),
       ),
     );
   }

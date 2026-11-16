@@ -81,24 +81,32 @@ class _PromptPageState extends State<PromptPage> {
           children: [
             const _PromptPageTopBar(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1080),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildHeading(),
-                        const SizedBox(height: 20),
-                        _buildEditorCard(),
-                        const SizedBox(height: 16),
-                        const _PromptGuidance(),
-                      ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 720;
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      compact ? 16 : 24,
+                      compact ? 18 : 24,
+                      compact ? 16 : 24,
+                      compact ? 16 : 20,
                     ),
-                  ),
-                ),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1600),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildHeading(),
+                            const SizedBox(height: 18),
+                            Expanded(child: _buildEditorCard()),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -114,7 +122,7 @@ class _PromptPageState extends State<PromptPage> {
         Row(
           children: [
             const Text(
-              'Prompt',
+              '系统 Prompt',
               style: TextStyle(
                 color: AppColors.textStrong,
                 fontSize: 26,
@@ -146,7 +154,7 @@ class _PromptPageState extends State<PromptPage> {
         ),
         const SizedBox(height: 7),
         const Text(
-          '维护商品分析的 System Prompt，保存后同步到发布工作台的 AI 分析流程。',
+          '维护全局 System Prompt，保存后自动应用于商品分析；发布页中的 Prompt 为用户级补充。',
           style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
@@ -191,49 +199,90 @@ class _PromptPageState extends State<PromptPage> {
 
   Widget _buildEditorCard() {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.softBorder),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x0D000000),
-            blurRadius: 5,
-            offset: Offset(0, 2),
+            color: Color(0x0A000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(
-                Icons.terminal_rounded,
-                size: 17,
-                color: AppColors.purple600,
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: AppColors.purple50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.terminal_rounded,
+                  size: 16,
+                  color: AppColors.purple600,
+                ),
               ),
-              SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  'System Prompt',
+              const SizedBox(width: 9),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'System Prompt',
+                    style: TextStyle(
+                      color: AppColors.textStrong,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    '商品视觉分析与结构化输出规则',
+                    style: TextStyle(color: AppColors.textFaint, fontSize: 9),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.gray50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.gray100),
+                ),
+                child: const Text(
+                  'UTF-8 · 支持中文',
                   style: TextStyle(
-                    color: AppColors.textStrong,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
-              Text(
-                '支持中文与 UTF-8',
-                style: TextStyle(color: AppColors.textFaint, fontSize: 10),
+              const SizedBox(width: 9),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (context, value, _) {
+                  return Text(
+                    '${value.text.length} 字符',
+                    style: const TextStyle(
+                      color: AppColors.textFaint,
+                      fontSize: 10,
+                    ),
+                  );
+                },
               ),
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 460,
+          Expanded(
             child: TextField(
               key: const Key('prompt-page-editor'),
               controller: _controller,
@@ -246,24 +295,32 @@ class _PromptPageState extends State<PromptPage> {
               textAlignVertical: TextAlignVertical.top,
               style: const TextStyle(
                 fontFamily: 'monospace',
-                fontSize: 13,
-                height: 1.6,
+                fontFamilyFallback: AppTheme.fontFallback,
+                fontSize: 14,
+                height: 1.72,
+                letterSpacing: 0.05,
                 color: AppColors.textStrong,
               ),
               decoration: InputDecoration(
-                contentPadding: const EdgeInsets.all(14),
+                contentPadding: const EdgeInsets.all(20),
                 filled: true,
-                fillColor: AppColors.gray50,
+                fillColor: const Color(0xFFFCFCFD),
+                hintText: '输入或调整系统级规则...',
+                hintStyle: const TextStyle(
+                  color: AppColors.textFaint,
+                  fontSize: 14,
+                  height: 1.72,
+                ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: const BorderSide(color: AppColors.border),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: const BorderSide(color: AppColors.border),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: const BorderSide(color: AppColors.purple),
                 ),
               ),
@@ -296,7 +353,7 @@ class _PromptPageTopBar extends StatelessWidget {
           ),
           SizedBox(width: 9),
           Text(
-            'Prompt 管理',
+            '系统 Prompt',
             style: TextStyle(
               color: AppColors.textStrong,
               fontSize: 15,
@@ -307,43 +364,6 @@ class _PromptPageTopBar extends StatelessWidget {
           Text(
             '当前会话配置',
             style: TextStyle(color: AppColors.textFaint, fontSize: 10),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PromptGuidance extends StatelessWidget {
-  const _PromptGuidance();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.purple50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.purple100),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.lightbulb_outline_rounded,
-            size: 17,
-            color: AppColors.purple600,
-          ),
-          SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              '建议保留“必须围绕原商品”和“严格输出 JSON”等约束，仅调整文案风格、平台要求与视觉规则。Prompt 只保存在当前会话中。',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 11,
-                height: 1.55,
-              ),
-            ),
           ),
         ],
       ),

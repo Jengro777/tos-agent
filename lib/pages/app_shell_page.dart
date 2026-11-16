@@ -89,8 +89,6 @@ class _AppShellPageState extends State<AppShellPage> {
         activeStore: _activeStore,
         onOpenStoreSwitcher: _openStoreSwitcher,
         onEnsureActiveStore: _ensureActiveStore,
-        systemPrompt: _systemPrompt,
-        onSystemPromptChanged: _changeSystemPrompt,
       ),
       _editingDraftName == null
           ? DraftBoxPage(onEditDraft: _openDraftEditor)
@@ -103,8 +101,6 @@ class _AppShellPageState extends State<AppShellPage> {
               activeStore: _activeStore,
               onOpenStoreSwitcher: _openStoreSwitcher,
               onEnsureActiveStore: _ensureActiveStore,
-              systemPrompt: _systemPrompt,
-              onSystemPromptChanged: _changeSystemPrompt,
             ),
       const PendingReviewPage(),
       const ModelPage(),
@@ -515,7 +511,7 @@ class _WorkspaceAccountMenu extends StatelessWidget {
           value: _WorkspaceMenuAction.prompt,
           child: const _WorkspaceMenuItem(
             icon: Icons.terminal_rounded,
-            label: 'Prompt',
+            label: '系统 Prompt',
           ),
         ),
         PopupMenuItem<_WorkspaceMenuAction>(
