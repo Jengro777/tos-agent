@@ -108,6 +108,56 @@ class TinyCard extends StatelessWidget {
   }
 }
 
+class AiEditTargetButton extends StatelessWidget {
+  const AiEditTargetButton({
+    super.key,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.purple50 : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? const Color(0xFFC4B5FD) : AppColors.gray200,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.auto_awesome_rounded,
+              size: 12,
+              color: selected ? AppColors.purple600 : AppColors.textFaint,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              selected ? 'AI 编辑中' : 'AI 编辑',
+              style: TextStyle(
+                color: selected ? AppColors.purple700 : AppColors.textMuted,
+                fontSize: 9,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class SectionTitle extends StatelessWidget {
   const SectionTitle(
     this.title, {

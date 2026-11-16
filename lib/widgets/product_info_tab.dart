@@ -642,7 +642,15 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('商品分类', icon: Icons.folder_open_outlined),
+          SectionTitle(
+            '商品分类',
+            icon: Icons.folder_open_outlined,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-product-category'),
+              selected: _isAiTarget(AiEditTarget.productCategory),
+              onTap: () => _selectAiTarget(AiEditTarget.productCategory),
+            ),
+          ),
           const FieldLabel('选择分类'),
           AppSelect<String>(
             value: _category,
@@ -694,7 +702,15 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const FieldLabel('产品名称(简短题)', required: true),
+          FieldLabel(
+            '产品名称(简短题)',
+            required: true,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-product-name'),
+              selected: _isAiTarget(AiEditTarget.productName),
+              onTap: () => _selectAiTarget(AiEditTarget.productName),
+            ),
+          ),
           AppTextField(
             key: const Key('product-name-input'),
             controller: _nameController,
@@ -747,69 +763,89 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
     return AppCard(
       selected: _isAiTarget(AiEditTarget.essentials),
       onTap: () => _selectAiTarget(AiEditTarget.essentials),
-      child: ResponsiveFieldGrid(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _labeledField(
-            '品牌',
-            AppSelect<String>(
-              value: _brand,
-              hint: '请选择品牌',
-              items: const [
-                DropdownMenuItem(value: 'SoundMax', child: Text('SoundMax')),
-                DropdownMenuItem(value: 'Apple', child: Text('Apple')),
-                DropdownMenuItem(value: 'Samsung', child: Text('Samsung')),
-                DropdownMenuItem(value: '无品牌', child: Text('无品牌')),
-              ],
-              onChanged: (value) => setState(() => _brand = value),
+          SectionTitle(
+            '基础信息',
+            icon: Icons.info_outline_rounded,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-product-essentials'),
+              selected: _isAiTarget(AiEditTarget.essentials),
+              onTap: () => _selectAiTarget(AiEditTarget.essentials),
             ),
           ),
-          _labeledField(
-            '原产地',
-            AppSelect<String>(
-              value: _origin,
-              hint: '请选择',
-              items: const [
-                DropdownMenuItem(value: '中国', child: Text('中国')),
-                DropdownMenuItem(value: '美国', child: Text('美国')),
-                DropdownMenuItem(value: '日本', child: Text('日本')),
-              ],
-              onChanged: (value) => setState(() => _origin = value),
-            ),
-          ),
-          _labeledField(
-            '售价 ￥',
-            _ComputedField(text: _priceText, icon: Icons.calculate_outlined),
-            required: true,
-          ),
-          _labeledField(
-            '销售单位',
-            AppSelect<String>(
-              value: _salesUnit,
-              hint: '请选择',
-              items: const [
-                DropdownMenuItem(value: '个', child: Text('个')),
-                DropdownMenuItem(value: '件', child: Text('件')),
-                DropdownMenuItem(value: '套', child: Text('套')),
-              ],
-              onChanged: (value) => setState(() => _salesUnit = value),
-            ),
-            required: true,
-          ),
-          _labeledField(
-            '保质期 (天)',
-            AppTextField(
-              controller: _shelfLifeController,
-              keyboardType: TextInputType.number,
-            ),
-          ),
-          _labeledField(
-            '库存数量',
-            _ComputedField(
-              text: _stockTotal == 0
-                  ? '由 SKU 库存自动计算'
-                  : _formatNumber(_stockTotal),
-              icon: Icons.calculate_outlined,
-            ),
+          ResponsiveFieldGrid(
+            children: [
+              _labeledField(
+                '品牌',
+                AppSelect<String>(
+                  value: _brand,
+                  hint: '请选择品牌',
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'SoundMax',
+                      child: Text('SoundMax'),
+                    ),
+                    DropdownMenuItem(value: 'Apple', child: Text('Apple')),
+                    DropdownMenuItem(value: 'Samsung', child: Text('Samsung')),
+                    DropdownMenuItem(value: '无品牌', child: Text('无品牌')),
+                  ],
+                  onChanged: (value) => setState(() => _brand = value),
+                ),
+              ),
+              _labeledField(
+                '原产地',
+                AppSelect<String>(
+                  value: _origin,
+                  hint: '请选择',
+                  items: const [
+                    DropdownMenuItem(value: '中国', child: Text('中国')),
+                    DropdownMenuItem(value: '美国', child: Text('美国')),
+                    DropdownMenuItem(value: '日本', child: Text('日本')),
+                  ],
+                  onChanged: (value) => setState(() => _origin = value),
+                ),
+              ),
+              _labeledField(
+                '售价 ￥',
+                _ComputedField(
+                  text: _priceText,
+                  icon: Icons.calculate_outlined,
+                ),
+                required: true,
+              ),
+              _labeledField(
+                '销售单位',
+                AppSelect<String>(
+                  value: _salesUnit,
+                  hint: '请选择',
+                  items: const [
+                    DropdownMenuItem(value: '个', child: Text('个')),
+                    DropdownMenuItem(value: '件', child: Text('件')),
+                    DropdownMenuItem(value: '套', child: Text('套')),
+                  ],
+                  onChanged: (value) => setState(() => _salesUnit = value),
+                ),
+                required: true,
+              ),
+              _labeledField(
+                '保质期 (天)',
+                AppTextField(
+                  controller: _shelfLifeController,
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+              _labeledField(
+                '库存数量',
+                _ComputedField(
+                  text: _stockTotal == 0
+                      ? '由 SKU 库存自动计算'
+                      : _formatNumber(_stockTotal),
+                  icon: Icons.calculate_outlined,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -823,12 +859,23 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '编码信息',
             icon: Icons.qr_code_2_rounded,
-            trailing: Text(
-              '(可选)',
-              style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '(可选)',
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                ),
+                const SizedBox(width: 8),
+                AiEditTargetButton(
+                  key: const Key('ai-select-product-codes'),
+                  selected: _isAiTarget(AiEditTarget.codes),
+                  onTap: () => _selectAiTarget(AiEditTarget.codes),
+                ),
+              ],
             ),
           ),
           const FieldLabel('SPU组合码(可重复)'),
@@ -886,7 +933,15 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionTitle('多SKU规格设置', icon: Icons.layers_outlined),
+              SectionTitle(
+                '多SKU规格设置',
+                icon: Icons.layers_outlined,
+                trailing: AiEditTargetButton(
+                  key: const Key('ai-select-product-skus'),
+                  selected: _isAiTarget(AiEditTarget.skus),
+                  onTap: () => _selectAiTarget(AiEditTarget.skus),
+                ),
+              ),
               Row(
                 children: [
                   const Text(
@@ -1039,12 +1094,23 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '其他属性',
             icon: Icons.list_alt_rounded,
-            trailing: Text(
-              '(可选)',
-              style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '(可选)',
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                ),
+                const SizedBox(width: 8),
+                AiEditTargetButton(
+                  key: const Key('ai-select-product-attributes'),
+                  selected: _isAiTarget(AiEditTarget.attributes),
+                  onTap: () => _selectAiTarget(AiEditTarget.attributes),
+                ),
+              ],
             ),
           ),
           for (final row in _attributes) ...[
@@ -1080,7 +1146,15 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('搜索关键字', icon: Icons.search_rounded),
+          SectionTitle(
+            '搜索关键字',
+            icon: Icons.search_rounded,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-product-keywords'),
+              selected: _isAiTarget(AiEditTarget.keywords),
+              onTap: () => _selectAiTarget(AiEditTarget.keywords),
+            ),
+          ),
           const FieldLabel('多个关键字用逗号分隔'),
           AppTextField(
             controller: _keywordsController,
@@ -1100,7 +1174,15 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('五点描述', icon: Icons.check_circle_outline_rounded),
+          SectionTitle(
+            '五点描述',
+            icon: Icons.check_circle_outline_rounded,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-product-bullets'),
+              selected: _isAiTarget(AiEditTarget.bullets),
+              onTap: () => _selectAiTarget(AiEditTarget.bullets),
+            ),
+          ),
           AppTextField(
             controller: _bulletsController,
             hint: '第一点描述\n第二点描述\n第三点描述\n第四点描述\n第五点描述',
@@ -1119,10 +1201,18 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('媒体资源', icon: Icons.perm_media_outlined),
+          SectionTitle(
+            '媒体资源',
+            icon: Icons.perm_media_outlined,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-product-media'),
+              selected: _isAiTarget(AiEditTarget.media),
+              onTap: () => _selectAiTarget(AiEditTarget.media),
+            ),
+          ),
           FieldLabel(
             '视频',
-            trailing: _AiAssetTargetButton(
+            trailing: AiEditTargetButton(
               key: const Key('ai-select-product-video'),
               selected: _isAiTarget(AiEditTarget.productVideo),
               onTap: () => _selectAiTarget(AiEditTarget.productVideo),
@@ -1197,7 +1287,7 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
           const SizedBox(height: 16),
           FieldLabel(
             '图片',
-            trailing: _AiAssetTargetButton(
+            trailing: AiEditTargetButton(
               key: const Key('ai-select-product-images'),
               selected: _isAiTarget(AiEditTarget.productImages),
               onTap: () => _selectAiTarget(AiEditTarget.productImages),
@@ -1283,12 +1373,23 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '详情图',
             icon: Icons.grid_view_rounded,
-            trailing: Text(
-              '(拖拽缩略图可排序)',
-              style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '(拖拽缩略图可排序)',
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                ),
+                const SizedBox(width: 8),
+                AiEditTargetButton(
+                  key: const Key('ai-select-product-detail-images'),
+                  selected: _isAiTarget(AiEditTarget.detailImages),
+                  onTap: () => _selectAiTarget(AiEditTarget.detailImages),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 2),
@@ -1441,56 +1542,6 @@ class _TargetShortcut extends StatelessWidget {
             fontSize: 10,
             fontWeight: FontWeight.w500,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AiAssetTargetButton extends StatelessWidget {
-  const _AiAssetTargetButton({
-    super.key,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.purple50 : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? const Color(0xFFC4B5FD) : AppColors.gray200,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              selected
-                  ? Icons.check_circle_rounded
-                  : Icons.auto_awesome_rounded,
-              size: 12,
-              color: selected ? AppColors.purple600 : AppColors.textFaint,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              selected ? 'AI 编辑中' : 'AI 编辑',
-              style: TextStyle(
-                color: selected ? AppColors.purple700 : AppColors.textMuted,
-                fontSize: 9,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
         ),
       ),
     );

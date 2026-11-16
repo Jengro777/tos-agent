@@ -445,7 +445,16 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('单位设置', icon: Icons.scale_outlined, small: true),
+          SectionTitle(
+            '单位设置',
+            icon: Icons.scale_outlined,
+            small: true,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-other-units'),
+              selected: _isAiTarget(AiEditTarget.units),
+              onTap: () => _selectAiTarget(AiEditTarget.units),
+            ),
+          ),
           const FieldLabel('基准单位', small: true),
           AppSelect<String>(
             value: _baseUnit,
@@ -517,10 +526,15 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '重量 & 尺寸',
             icon: Icons.straighten_rounded,
             small: true,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-other-weight-dimensions'),
+              selected: _isAiTarget(AiEditTarget.weightDimensions),
+              onTap: () => _selectAiTarget(AiEditTarget.weightDimensions),
+            ),
           ),
           const Text(
             '请填写商品重量（以销售单位）的重量和包装后尺寸，用于计算运费和仓储费用',
@@ -675,10 +689,15 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '服务与承诺',
             icon: Icons.handshake_outlined,
             small: true,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-other-services'),
+              selected: _isAiTarget(AiEditTarget.services),
+              onTap: () => _selectAiTarget(AiEditTarget.services),
+            ),
           ),
           ResponsiveFieldGrid(
             spacing: 12,
@@ -864,10 +883,15 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '售后服务承诺',
             icon: Icons.shield_outlined,
             small: true,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-other-after-sale'),
+              selected: _isAiTarget(AiEditTarget.afterSale),
+              onTap: () => _selectAiTarget(AiEditTarget.afterSale),
+            ),
           ),
           AppTextField(
             controller: _afterSaleController,
@@ -922,6 +946,12 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                       ),
                     ),
                   ),
+                  AiEditTargetButton(
+                    key: const Key('ai-select-other-compliance'),
+                    selected: _isAiTarget(AiEditTarget.compliance),
+                    onTap: () => _selectAiTarget(AiEditTarget.compliance),
+                  ),
+                  const SizedBox(width: 6),
                   AnimatedRotation(
                     turns: _complianceExpanded ? 0.25 : 0,
                     duration: const Duration(milliseconds: 180),
@@ -1119,10 +1149,15 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle(
+          SectionTitle(
             '关联编码 (外部系统)',
             icon: Icons.link_rounded,
             small: true,
+            trailing: AiEditTargetButton(
+              key: const Key('ai-select-other-linked-codes'),
+              selected: _isAiTarget(AiEditTarget.linkedCodes),
+              onTap: () => _selectAiTarget(AiEditTarget.linkedCodes),
+            ),
           ),
           ResponsiveFieldGrid(
             spacing: 8,
@@ -1177,6 +1212,12 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                   ],
                 ),
               ),
+              AiEditTargetButton(
+                key: const Key('ai-select-other-sources-pricing'),
+                selected: _isAiTarget(AiEditTarget.sourcesAndPricing),
+                onTap: () => _selectAiTarget(AiEditTarget.sourcesAndPricing),
+              ),
+              const SizedBox(width: 6),
               AppButton(
                 label: '添加来源',
                 icon: Icons.add_rounded,
@@ -1344,74 +1385,84 @@ class _DomesticTransportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: AnimatedOpacity(
         opacity: enabled ? 1 : 0.5,
         duration: const Duration(milliseconds: 180),
-        child: IgnorePointer(
-          ignoring: !enabled,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: cardDecoration(
-              radius: 8,
-              color: const Color(0xFFFAFBFC),
-              borderColor: AppColors.border,
-              selected: selected,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionTitle(
-                  '国内运输',
-                  icon: Icons.local_shipping_outlined,
-                  small: true,
-                  margin: EdgeInsets.only(bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: cardDecoration(
+            radius: 8,
+            color: const Color(0xFFFAFBFC),
+            borderColor: AppColors.border,
+            selected: selected,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionTitle(
+                '国内运输',
+                icon: Icons.local_shipping_outlined,
+                small: true,
+                margin: EdgeInsets.only(bottom: 12),
+                trailing: AiEditTargetButton(
+                  key: const Key('ai-select-other-domestic-transport'),
+                  selected: selected,
+                  onTap: onTap,
                 ),
-                const FieldLabel('运输方式', small: true),
-                AppSelect<String>(
-                  value: shipping,
-                  small: true,
-                  items: const [
-                    DropdownMenuItem(value: '快递', child: Text('快递')),
-                    DropdownMenuItem(value: '物流', child: Text('物流')),
-                    DropdownMenuItem(value: '自提', child: Text('自提')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) onShippingChanged(value);
-                  },
-                ),
-                const SizedBox(height: 8),
-                const FieldLabel('运费模板', small: true),
-                AppSelect<String>(
-                  value: freight,
-                  small: true,
-                  items: const [
-                    DropdownMenuItem(value: '包邮', child: Text('包邮')),
-                    DropdownMenuItem(value: '按件计费', child: Text('按件计费')),
-                    DropdownMenuItem(value: '按重量计费', child: Text('按重量计费')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) onFreightChanged(value);
-                  },
-                ),
-                const SizedBox(height: 8),
-                InlineHint(
+              ),
+              IgnorePointer(
+                ignoring: !enabled,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const InfoLine(
-                      '全国包邮，无额外费用',
-                      icon: Icons.check_circle_outline_rounded,
-                      color: AppColors.green600,
-                      fontSize: 11,
+                    const FieldLabel('运输方式', small: true),
+                    AppSelect<String>(
+                      value: shipping,
+                      small: true,
+                      items: const [
+                        DropdownMenuItem(value: '快递', child: Text('快递')),
+                        DropdownMenuItem(value: '物流', child: Text('物流')),
+                        DropdownMenuItem(value: '自提', child: Text('自提')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) onShippingChanged(value);
+                      },
                     ),
-                    InfoLine(
-                      freight == '包邮' ? '预计送达 3-7天' : '按当前运费模板计算',
-                      icon: Icons.schedule_rounded,
-                      fontSize: 10,
+                    const SizedBox(height: 8),
+                    const FieldLabel('运费模板', small: true),
+                    AppSelect<String>(
+                      value: freight,
+                      small: true,
+                      items: const [
+                        DropdownMenuItem(value: '包邮', child: Text('包邮')),
+                        DropdownMenuItem(value: '按件计费', child: Text('按件计费')),
+                        DropdownMenuItem(value: '按重量计费', child: Text('按重量计费')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) onFreightChanged(value);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    InlineHint(
+                      children: [
+                        const InfoLine(
+                          '全国包邮，无额外费用',
+                          icon: Icons.check_circle_outline_rounded,
+                          color: AppColors.green600,
+                          fontSize: 11,
+                        ),
+                        InfoLine(
+                          freight == '包邮' ? '预计送达 3-7天' : '按当前运费模板计算',
+                          icon: Icons.schedule_rounded,
+                          fontSize: 10,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1458,66 +1509,76 @@ class _CrossBorderTransportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: AnimatedOpacity(
         opacity: enabled ? 1 : 0.5,
         duration: const Duration(milliseconds: 180),
-        child: IgnorePointer(
-          ignoring: !enabled,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: cardDecoration(
-              radius: 8,
-              color: const Color(0xFFFAFBFC),
-              borderColor: AppColors.border,
-              selected: selected,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionTitle(
-                  '跨境运输',
-                  icon: Icons.directions_boat_outlined,
-                  small: true,
-                  margin: EdgeInsets.only(bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: cardDecoration(
+            radius: 8,
+            color: const Color(0xFFFAFBFC),
+            borderColor: AppColors.border,
+            selected: selected,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionTitle(
+                '跨境运输',
+                icon: Icons.directions_boat_outlined,
+                small: true,
+                margin: EdgeInsets.only(bottom: 12),
+                trailing: AiEditTargetButton(
+                  key: const Key('ai-select-other-cross-border-transport'),
+                  selected: selected,
+                  onTap: onTap,
                 ),
-                _CrossLeg(
-                  title: '① 首程 (境内提货)',
-                  method: firstLeg,
-                  freight: firstFreight,
-                  methods: const ['上门提货', '快递'],
-                  freights: const ['按件计费', '按重量计费'],
-                  info: '采购商承担运费',
-                  days: '预计送达 1-3天',
-                  onMethodChanged: onFirstLegChanged,
-                  onFreightChanged: onFirstFreightChanged,
+              ),
+              IgnorePointer(
+                ignoring: !enabled,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _CrossLeg(
+                      title: '① 首程 (境内提货)',
+                      method: firstLeg,
+                      freight: firstFreight,
+                      methods: const ['上门提货', '快递'],
+                      freights: const ['按件计费', '按重量计费'],
+                      info: '采购商承担运费',
+                      days: '预计送达 1-3天',
+                      onMethodChanged: onFirstLegChanged,
+                      onFreightChanged: onFirstFreightChanged,
+                    ),
+                    const SizedBox(height: 10),
+                    _CrossLeg(
+                      title: '② 中程 (跨境运输 / 头程)',
+                      method: middleLeg,
+                      freight: middleFreight,
+                      methods: const ['空运', '海运', '陆运'],
+                      freights: const ['空运标准', '海运标准'],
+                      info: '适合高价值、时效敏感商品',
+                      days: '预计送达 7-15天',
+                      onMethodChanged: onMiddleLegChanged,
+                      onFreightChanged: onMiddleFreightChanged,
+                    ),
+                    const SizedBox(height: 10),
+                    _CrossLeg(
+                      title: '③ 尾程 (海外派送)',
+                      method: lastLeg,
+                      freight: lastFreight,
+                      methods: const ['当地快递', '邮政'],
+                      freights: const ['按件计费', '按重量计费'],
+                      info: '派送件数计算运费',
+                      days: '预计送达 3-7天',
+                      onMethodChanged: onLastLegChanged,
+                      onFreightChanged: onLastFreightChanged,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                _CrossLeg(
-                  title: '② 中程 (跨境运输 / 头程)',
-                  method: middleLeg,
-                  freight: middleFreight,
-                  methods: const ['空运', '海运', '陆运'],
-                  freights: const ['空运标准', '海运标准'],
-                  info: '适合高价值、时效敏感商品',
-                  days: '预计送达 7-15天',
-                  onMethodChanged: onMiddleLegChanged,
-                  onFreightChanged: onMiddleFreightChanged,
-                ),
-                const SizedBox(height: 10),
-                _CrossLeg(
-                  title: '③ 尾程 (海外派送)',
-                  method: lastLeg,
-                  freight: lastFreight,
-                  methods: const ['当地快递', '邮政'],
-                  freights: const ['按件计费', '按重量计费'],
-                  info: '派送件数计算运费',
-                  days: '预计送达 3-7天',
-                  onMethodChanged: onLastLegChanged,
-                  onFreightChanged: onLastFreightChanged,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -1,0 +1,73 @@
+import 'package:ai_product_publisher/app.dart';
+import 'package:ai_product_publisher/widgets/ui_kit.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('every AI edit target exposes the selected marker', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    const productTargetKeys = [
+      'ai-select-product-category',
+      'ai-select-product-name',
+      'ai-select-product-essentials',
+      'ai-select-product-codes',
+      'ai-select-product-skus',
+      'ai-select-product-attributes',
+      'ai-select-product-keywords',
+      'ai-select-product-bullets',
+      'ai-select-product-media',
+      'ai-select-product-video',
+      'ai-select-product-images',
+      'ai-select-product-detail-images',
+    ];
+    for (final targetKey in productTargetKeys) {
+      await _expectSelectableTarget(tester, targetKey);
+    }
+
+    await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
+    await tester.tap(find.byKey(const Key('editor-tab-other')));
+    await tester.pumpAndSettle();
+
+    const otherTargetKeys = [
+      'ai-select-other-units',
+      'ai-select-other-weight-dimensions',
+      'ai-select-other-services',
+      'ai-select-other-domestic-transport',
+      'ai-select-other-cross-border-transport',
+      'ai-select-other-after-sale',
+      'ai-select-other-compliance',
+      'ai-select-other-linked-codes',
+      'ai-select-other-sources-pricing',
+    ];
+    for (final targetKey in otherTargetKeys) {
+      await _expectSelectableTarget(tester, targetKey);
+    }
+  });
+}
+
+Future<void> _expectSelectableTarget(
+  WidgetTester tester,
+  String targetKey,
+) async {
+  final finder = find.byKey(Key(targetKey));
+  await tester.ensureVisible(finder);
+  expect(finder, findsOneWidget);
+
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+
+  expect(tester.widget<AiEditTargetButton>(finder).selected, isTrue);
+  expect(
+    find.descendant(of: finder, matching: find.text('AI 编辑中')),
+    findsOneWidget,
+  );
+}
