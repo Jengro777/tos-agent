@@ -12,10 +12,12 @@ class AiProductPublisherApp extends StatelessWidget {
     super.key,
     this.sellerAuthService,
     this.merchantApiFactory,
+    this.initialStores = const [],
   });
 
   final SellerAuthService? sellerAuthService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
+  final List<SellerSession> initialStores;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +29,7 @@ class AiProductPublisherApp extends StatelessWidget {
       home: AppShellPage(
         sellerAuthService: sellerAuthService,
         merchantApiFactory: merchantApiFactory,
+        initialStores: initialStores,
       ),
     );
   }

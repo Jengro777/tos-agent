@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'test_support.dart';
+
 void main() {
   testWidgets('renders the publisher workspace and switches tabs', (
     tester,
@@ -25,7 +27,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
 
     try {
-      await tester.pumpWidget(const AiProductPublisherApp());
+      await tester.pumpWidget(testPublisherApp());
       await tester.pumpAndSettle();
 
       expect(find.text('发布商品'), findsWidgets);
@@ -88,7 +90,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpWidget(testPublisherApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('开始生成'));
@@ -154,7 +156,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpWidget(testPublisherApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('store-switcher-card')));
@@ -290,7 +292,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpWidget(testPublisherApp());
     await tester.pumpAndSettle();
 
     await _enterProductMaterial(tester);
@@ -532,7 +534,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpWidget(testPublisherApp());
     await tester.pumpAndSettle();
 
     expect(find.text('AI 智能商品生成'), findsOneWidget);
@@ -559,7 +561,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpWidget(testPublisherApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('ai-chat-open')));
@@ -635,13 +637,9 @@ Future<void> _enterProductMaterial(WidgetTester tester) async {
 }
 
 Future<void> _loginTestStore(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('store-switcher-card')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('workspace-menu-stores')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('store-login-open')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('store-login-submit')));
+  expect(find.byKey(const Key('global-login-page')), findsOneWidget);
+  expect(find.byKey(const Key('store-switcher-card')), findsNothing);
+  await tester.tap(find.byKey(const Key('global-login-submit')));
   await tester.pumpAndSettle();
 }
 

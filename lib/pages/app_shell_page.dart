@@ -9,6 +9,7 @@ import '../services/merchant_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/seller_store_switcher_dialog.dart';
 import '../widgets/prompt_editor_dialog.dart';
+import 'global_login_page.dart';
 import 'model_page.dart';
 import 'product_queue_pages.dart';
 import 'product_publisher_page.dart';
@@ -19,10 +20,12 @@ class AppShellPage extends StatefulWidget {
     super.key,
     this.sellerAuthService,
     this.merchantApiFactory,
+    this.initialStores = const [],
   });
 
   final SellerAuthService? sellerAuthService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
+  final List<SellerSession> initialStores;
 
   @override
   State<AppShellPage> createState() => _AppShellPageState();
@@ -91,10 +94,23 @@ class _AppShellPageState extends State<AppShellPage> {
   void initState() {
     super.initState();
     _sellerAuthService = widget.sellerAuthService ?? SellerAuthService();
+    for (final store in widget.initialStores) {
+      if (_stores.containsKey(store.key)) continue;
+      _stores[store.key] = store;
+      _storeOrder.add(store.key);
+    }
+    _activeStoreKey = _storeOrder.isEmpty ? null : _storeOrder.last;
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_activeStore == null) {
+      return GlobalLoginPage(
+        authService: _sellerAuthService,
+        onLoggedIn: _addStore,
+      );
+    }
+
     final pages = <Widget>[
       ProductPublisherPage(
         defaultModel: _defaultModel,
@@ -278,6 +294,11 @@ class _AppShellPageState extends State<AppShellPage> {
     if (wasActive) {
       setState(() {
         _activeStoreKey = _storeOrder.isEmpty ? null : _storeOrder.last;
+        if (_activeStoreKey == null) {
+          _selectedIndex = 0;
+          _editingDraftName = null;
+          _editingDraftId = null;
+        }
       });
     } else {
       setState(() {});

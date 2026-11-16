@@ -88,10 +88,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('本地工作区'), findsOneWidget);
-    expect(find.text('点击登录店铺'), findsOneWidget);
+    expect(find.byKey(const Key('global-login-page')), findsOneWidget);
+    expect(find.byKey(const Key('store-switcher-card')), findsNothing);
+    expect(find.text('发布商品'), findsNothing);
+    expect(find.text('产品素材'), findsNothing);
 
     await _loginStore(tester, 'store-a');
+    expect(find.byKey(const Key('global-login-page')), findsNothing);
     expect(find.text('store-a'), findsOneWidget);
     expect(find.text('当前店铺 · ghana'), findsOneWidget);
 
@@ -150,6 +153,12 @@ void main() {
           .where((text) => text.contains('失败') || text.contains('错误'))
           .join(' '),
     );
+
+    await _openStoreManager(tester);
+    await tester.tap(find.byKey(const Key('store-logout')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-page')), findsOneWidget);
+    expect(find.byKey(const Key('store-switcher-card')), findsNothing);
   });
 }
 
@@ -162,6 +171,16 @@ http.Response _jsonResponse(Map<String, dynamic> payload) {
 }
 
 Future<void> _loginStore(WidgetTester tester, String username) async {
+  if (find.byKey(const Key('global-login-page')).evaluate().isNotEmpty) {
+    await tester.enterText(
+      find.byKey(const Key('global-login-username')),
+      username,
+    );
+    await tester.tap(find.byKey(const Key('global-login-submit')));
+    await tester.pumpAndSettle();
+    return;
+  }
+
   await _openStoreManager(tester);
   await tester.tap(find.byKey(const Key('store-login-open')));
   await tester.pumpAndSettle();

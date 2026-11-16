@@ -3,6 +3,8 @@ import 'package:ai_product_publisher/widgets/prompt_editor_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_support.dart';
+
 void main() {
   testWidgets('workspace menu opens store switching and Prompt page', (
     tester,
@@ -12,7 +14,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    await tester.pumpWidget(testPublisherApp());
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('sidebar-nav-2')), findsOneWidget);

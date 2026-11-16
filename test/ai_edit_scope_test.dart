@@ -2,6 +2,8 @@ import 'package:ai_product_publisher/app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_support.dart';
+
 void main() {
   testWidgets(
     'AI edit range excludes whole product and whole other information',
@@ -11,7 +13,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const AiProductPublisherApp());
+      await tester.pumpWidget(testPublisherApp());
       await tester.pumpAndSettle();
 
       expect(find.text('商品分类'), findsWidgets);
