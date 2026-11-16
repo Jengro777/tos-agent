@@ -1,0 +1,38 @@
+import 'package:ai_product_publisher/models/ai_response_schemas.dart';
+import 'package:ai_product_publisher/services/structured_model_request.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('DeepSeek request explicitly locks json_object output', () {
+    final request = StructuredModelRequestBuilder.build(
+      provider: StructuredModelProvider.deepSeek,
+      model: 'deepseek-flash',
+      systemPrompt: 'Return a product listing.',
+      userPrompt: 'Create the listing.',
+      purpose: StructuredModelPurpose.publishProduct,
+    );
+
+    expect(request.locksJsonResponse, isTrue);
+    expect(request.payload['response_format'], {'type': 'json_object'});
+    final messages = request.payload['messages'] as List;
+    expect(messages.first['content'], contains('JSON Schema'));
+    expect(messages.first['content'], contains('"oneOf"'));
+  });
+
+  test('OpenAI request locks Responses text.format to json_schema', () {
+    final request = StructuredModelRequestBuilder.build(
+      provider: StructuredModelProvider.openAi,
+      model: 'gpt-6.1-terra',
+      systemPrompt: 'Only update the selected field.',
+      userPrompt: 'Optimize category.',
+      purpose: StructuredModelPurpose.optimizationAssistant,
+    );
+
+    expect(request.locksJsonResponse, isTrue);
+    final format =
+        (request.payload['text'] as Map)['format'] as Map<String, dynamic>;
+    expect(format['type'], 'json_schema');
+    expect(format['strict'], isTrue);
+    expect(format['schema'], assistantResponseJsonSchema);
+  });
+}

@@ -100,6 +100,11 @@ just build-web
 负责限定字段修改边界。商品发布页里的 Prompt 弹窗是用户级补充，默认包含标准
 商品上架文案并支持恢复默认，三者互不覆盖。
 
+系统 Prompt 页面的“Response JSON”视图展示两套响应 JSON Schema。模型请求构造器
+会强制锁定 JSON 输出：OpenAI Responses API 使用 `text.format.type=json_schema`，
+DeepSeek Chat Completions 使用 `response_format.type=json_object` 并在系统消息中
+附带 Schema 约束。
+
 Debug/Profile 构建默认连接测试环境：
 
 ```text

@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../models/ai_response_schemas.dart';
 import '../theme/app_theme.dart';
 import '../widgets/prompt_document_view.dart';
 import '../widgets/prompt_editor_dialog.dart';
@@ -31,6 +34,7 @@ class _PromptPageState extends State<PromptPage> {
   final Set<_SystemPromptKind> _dirtyKinds = {};
   _SystemPromptKind _activeKind = _SystemPromptKind.publishProduct;
   bool _previewMode = true;
+  bool _showResponseJson = false;
 
   @override
   void initState() {
@@ -87,6 +91,12 @@ class _PromptPageState extends State<PromptPage> {
     return _activeKind == _SystemPromptKind.publishProduct
         ? '商品识别、SKU 安全、图片 brief 与结构化输出规则'
         : 'AI 优化助手的作用范围、修改边界与回复规则';
+  }
+
+  Map<String, dynamic> get _responseSchema {
+    return _activeKind == _SystemPromptKind.publishProduct
+        ? publishProductResponseJsonSchema
+        : assistantResponseJsonSchema;
   }
 
   void _save() {
@@ -342,13 +352,37 @@ class _PromptPageState extends State<PromptPage> {
                     ),
                     const SizedBox(width: 12),
                   ],
-                  _PromptViewSwitch(
-                    preview: _previewMode,
-                    compact: compact,
-                    onChanged: (preview) {
-                      setState(() => _previewMode = preview);
+                  TextButton.icon(
+                    key: const Key('prompt-response-json-toggle'),
+                    onPressed: () {
+                      setState(() => _showResponseJson = !_showResponseJson);
                     },
+                    icon: Icon(
+                      _showResponseJson
+                          ? Icons.arrow_back_rounded
+                          : Icons.data_object_rounded,
+                      size: 14,
+                    ),
+                    label: compact || _showResponseJson
+                        ? const SizedBox.shrink()
+                        : const Text('Response JSON'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.purple600,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                   ),
+                  if (!_showResponseJson) ...[
+                    const SizedBox(width: 6),
+                    _PromptViewSwitch(
+                      preview: _previewMode,
+                      compact: compact,
+                      onChanged: (preview) {
+                        setState(() => _previewMode = preview);
+                      },
+                    ),
+                  ],
                   const SizedBox(width: 10),
                   ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _controller,
@@ -368,7 +402,9 @@ class _PromptPageState extends State<PromptPage> {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: _previewMode
+            child: _showResponseJson
+                ? _ResponseJsonView(schema: _responseSchema)
+                : _previewMode
                 ? ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _controller,
                     builder: (context, value, _) {
@@ -419,6 +455,77 @@ class _PromptPageState extends State<PromptPage> {
                       ),
                     ),
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResponseJsonView extends StatelessWidget {
+  const _ResponseJsonView({required this.schema});
+
+  final Map<String, dynamic> schema;
+
+  @override
+  Widget build(BuildContext context) {
+    final formatted = const JsonEncoder.withIndent('  ').convert(schema);
+    return Container(
+      key: const Key('prompt-response-json'),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.gray200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF1F5F9),
+              border: Border(bottom: BorderSide(color: AppColors.gray200)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.data_object_rounded,
+                  size: 15,
+                  color: AppColors.purple600,
+                ),
+                SizedBox(width: 7),
+                Text(
+                  'Response JSON Schema',
+                  style: TextStyle(
+                    color: AppColors.textStrong,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Spacer(),
+                Text(
+                  '请求时将强制锁定此 JSON 格式',
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 9),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SelectionArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: SelectableText(
+                  formatted,
+                  style: const TextStyle(
+                    color: AppColors.gray700,
+                    fontFamily: 'monospace',
+                    fontFamilyFallback: AppTheme.fontFallback,
+                    fontSize: 12,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

@@ -36,6 +36,17 @@ void main() {
     expect(find.byKey(const Key('prompt-page-preview')), findsOneWidget);
     expect(find.text('核心任务'), findsOneWidget);
     expect(find.byKey(const Key('prompt-page-editor')), findsNothing);
+    expect(
+      find.byKey(const Key('prompt-response-json-toggle')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('prompt-response-json-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('prompt-response-json')), findsOneWidget);
+    expect(find.textContaining('"oneOf"'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prompt-response-json-toggle')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('prompt-page-edit-tab')));
     await tester.pumpAndSettle();
@@ -67,6 +78,11 @@ void main() {
     await tester.tap(find.byKey(const Key('prompt-kind-assistant')));
     await tester.pumpAndSettle();
     expect(find.text('AI 优化助手系统 Prompt'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prompt-response-json-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"status"'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prompt-response-json-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('prompt-page-edit-tab')));
     await tester.pumpAndSettle();
     final assistantPromptField = tester.widget<TextField>(
