@@ -385,6 +385,7 @@ class _MaterialActions extends StatelessWidget {
               : null,
         ),
         AppButton(
+          key: const Key('material-prompt-button'),
           label: 'Prompt',
           icon: Icons.terminal_rounded,
           onPressed: onOpenPrompt,

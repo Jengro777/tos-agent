@@ -22,7 +22,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('发布商品'), findsWidgets);
-      expect(find.text('模型'), findsOneWidget);
+      expect(find.text('模型'), findsNothing);
       expect(find.text('AI 智能商品生成'), findsOneWidget);
       expect(find.text('默认模型'), findsOneWidget);
       expect(find.text('产品素材'), findsOneWidget);
@@ -115,7 +115,9 @@ void main() {
     await tester.pumpWidget(const AiProductPublisherApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('sidebar-nav-3')));
+    await tester.tap(find.byKey(const Key('store-switcher-card')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workspace-menu-model')));
     await tester.pumpAndSettle();
 
     expect(find.text('模型设置'), findsOneWidget);

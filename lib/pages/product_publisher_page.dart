@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/ai_chat_controller.dart';
 import '../models/ai_optimization.dart';
+import '../models/seller_account.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ai_chat_panel.dart';
 import '../widgets/ai_workspace_panel.dart';
@@ -16,12 +17,22 @@ class ProductPublisherPage extends StatefulWidget {
     this.onBack,
     this.defaultModel = 'DeepSeek Flash',
     this.onDefaultModelChanged,
+    this.activeStore,
+    this.onOpenStoreSwitcher,
+    this.onEnsureActiveStore,
+    this.systemPrompt = defaultSystemPrompt,
+    this.onSystemPromptChanged,
   });
 
   final String? draftName;
   final VoidCallback? onBack;
   final String defaultModel;
   final ValueChanged<String>? onDefaultModelChanged;
+  final SellerSession? activeStore;
+  final VoidCallback? onOpenStoreSwitcher;
+  final Future<SellerSession> Function()? onEnsureActiveStore;
+  final String systemPrompt;
+  final ValueChanged<String>? onSystemPromptChanged;
 
   @override
   State<ProductPublisherPage> createState() => _ProductPublisherPageState();
@@ -102,12 +113,31 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _showMessage(widget.draftName == null ? '草稿已保存' : '草稿修改已保存');
   }
 
-  void _publish() {
+  Future<void> _publish() async {
     if (!_isAnalysisComplete) {
       _showMessage('请先完成 AI 分析');
       return;
     }
-    _showMessage(widget.draftName == null ? '商品发布请求已提交' : '草稿已提交审核');
+    final store = widget.activeStore;
+    if (store == null) {
+      _showMessage('请先登录并选择店铺');
+      widget.onOpenStoreSwitcher?.call();
+      return;
+    }
+    SellerSession publishingStore;
+    try {
+      publishingStore =
+          await widget.onEnsureActiveStore?.call() ?? widget.activeStore!;
+    } on Object catch (error) {
+      if (mounted) _showMessage(error.toString());
+      return;
+    }
+    if (!mounted) return;
+    _showMessage(
+      widget.draftName == null
+          ? '商品发布请求已提交到 ${publishingStore.displayName}'
+          : '草稿已提交到 ${publishingStore.displayName} 审核',
+    );
   }
 
   void _showMessage(String message) {
@@ -128,7 +158,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (context) => const PromptEditorDialog(),
+      builder: (context) => PromptEditorDialog(
+        initialPrompt: widget.systemPrompt,
+        onSave: widget.onSystemPromptChanged,
+      ),
     );
   }
 
@@ -208,6 +241,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             isAnalysisComplete: _isAnalysisComplete,
             onSaveDraft: _saveDraft,
             onPublish: _publish,
+            activeStore: widget.activeStore,
+            onOpenStoreSwitcher: widget.onOpenStoreSwitcher,
             onOpenChat: showInlineChat
                 ? null
                 : () => _scaffoldKey.currentState?.openEndDrawer(),
@@ -395,6 +430,8 @@ class _TopNavigation extends StatelessWidget {
     required this.isAnalysisComplete,
     required this.onSaveDraft,
     required this.onPublish,
+    required this.activeStore,
+    required this.onOpenStoreSwitcher,
     this.onBack,
     this.onOpenChat,
   });
@@ -408,6 +445,8 @@ class _TopNavigation extends StatelessWidget {
   final bool isAnalysisComplete;
   final VoidCallback onSaveDraft;
   final VoidCallback onPublish;
+  final SellerSession? activeStore;
+  final VoidCallback? onOpenStoreSwitcher;
   final VoidCallback? onBack;
   final VoidCallback? onOpenChat;
 
@@ -490,6 +529,26 @@ class _TopNavigation extends StatelessWidget {
               onChanged: onDefaultModelChanged,
             ),
             const SizedBox(width: 14),
+            if (width < 900 && onOpenStoreSwitcher != null) ...[
+              IconButton(
+                key: const Key('compact-store-switcher'),
+                onPressed: onOpenStoreSwitcher,
+                tooltip: activeStore == null
+                    ? '登录店铺'
+                    : '当前店铺：${activeStore!.displayName}',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  activeStore == null
+                      ? Icons.storefront_outlined
+                      : Icons.storefront_rounded,
+                  size: 19,
+                  color: activeStore == null
+                      ? AppColors.textFaint
+                      : AppColors.purple600,
+                ),
+              ),
+              const SizedBox(width: 5),
+            ],
             if (onOpenChat != null) ...[
               AppButton(
                 key: const Key('ai-chat-open'),
@@ -505,6 +564,7 @@ class _TopNavigation extends StatelessWidget {
               const SizedBox(width: 12),
             ],
             AppButton(
+              key: const Key('publisher-publish'),
               label: isAnalysisComplete
                   ? (isDraft ? '提交审核' : '确认发布商品')
                   : '等待分析完成',

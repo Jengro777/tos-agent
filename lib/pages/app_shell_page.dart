@@ -1,44 +1,84 @@
 import 'package:flutter/material.dart';
 
+import '../models/seller_account.dart';
+import '../services/seller_auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/seller_store_switcher_dialog.dart';
+import '../widgets/prompt_editor_dialog.dart';
 import 'model_page.dart';
 import 'product_queue_pages.dart';
 import 'product_publisher_page.dart';
+import 'prompt_page.dart';
 
 class AppShellPage extends StatefulWidget {
-  const AppShellPage({super.key});
+  const AppShellPage({super.key, this.sellerAuthService});
+
+  final SellerAuthService? sellerAuthService;
 
   @override
   State<AppShellPage> createState() => _AppShellPageState();
 }
 
 class _AppShellPageState extends State<AppShellPage> {
+  late final SellerAuthService _sellerAuthService;
   int _selectedIndex = 0;
   String? _editingDraftName;
   String _defaultModel = 'DeepSeek Flash';
+  String _systemPrompt = defaultSystemPrompt;
+  final Map<String, SellerSession> _stores = {};
+  final List<String> _storeOrder = [];
+  String? _activeStoreKey;
 
-  static const _destinations = [
-    _NavigationDestination(
-      label: '发布商品',
-      icon: Icons.inventory_2_outlined,
-      selectedIcon: Icons.inventory_2_rounded,
-    ),
-    _NavigationDestination(
-      label: '草稿箱',
-      icon: Icons.drafts_outlined,
-      selectedIcon: Icons.drafts_rounded,
-    ),
-    _NavigationDestination(
-      label: '等待审核',
-      icon: Icons.pending_actions_outlined,
-      selectedIcon: Icons.pending_actions_rounded,
-    ),
-    _NavigationDestination(
-      label: '模型',
-      icon: Icons.memory_outlined,
-      selectedIcon: Icons.memory_rounded,
-    ),
+  static const _publishDestination = _NavigationDestination(
+    label: '发布商品',
+    icon: Icons.inventory_2_outlined,
+    selectedIcon: Icons.inventory_2_rounded,
+  );
+  static const _draftsDestination = _NavigationDestination(
+    label: '草稿箱',
+    icon: Icons.drafts_outlined,
+    selectedIcon: Icons.drafts_rounded,
+  );
+  static const _reviewDestination = _NavigationDestination(
+    label: '等待审核',
+    icon: Icons.pending_actions_outlined,
+    selectedIcon: Icons.pending_actions_rounded,
+  );
+  static const _modelDestination = _NavigationDestination(
+    label: '模型',
+    icon: Icons.memory_outlined,
+    selectedIcon: Icons.memory_rounded,
+  );
+  static const _promptDestination = _NavigationDestination(
+    label: 'Prompt',
+    icon: Icons.terminal_outlined,
+    selectedIcon: Icons.terminal_rounded,
+  );
+
+  static const _sidebarDestinations = [
+    _publishDestination,
+    _draftsDestination,
+    _reviewDestination,
   ];
+
+  static const _compactDestinations = [
+    _publishDestination,
+    _draftsDestination,
+    _reviewDestination,
+    _modelDestination,
+    _promptDestination,
+  ];
+
+  SellerSession? get _activeStore {
+    final key = _activeStoreKey;
+    return key == null ? null : _stores[key];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sellerAuthService = widget.sellerAuthService ?? SellerAuthService();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +86,11 @@ class _AppShellPageState extends State<AppShellPage> {
       ProductPublisherPage(
         defaultModel: _defaultModel,
         onDefaultModelChanged: _changeDefaultModel,
+        activeStore: _activeStore,
+        onOpenStoreSwitcher: _openStoreSwitcher,
+        onEnsureActiveStore: _ensureActiveStore,
+        systemPrompt: _systemPrompt,
+        onSystemPromptChanged: _changeSystemPrompt,
       ),
       _editingDraftName == null
           ? DraftBoxPage(onEditDraft: _openDraftEditor)
@@ -55,9 +100,15 @@ class _AppShellPageState extends State<AppShellPage> {
               defaultModel: _defaultModel,
               onDefaultModelChanged: _changeDefaultModel,
               onBack: _closeDraftEditor,
+              activeStore: _activeStore,
+              onOpenStoreSwitcher: _openStoreSwitcher,
+              onEnsureActiveStore: _ensureActiveStore,
+              systemPrompt: _systemPrompt,
+              onSystemPromptChanged: _changeSystemPrompt,
             ),
       const PendingReviewPage(),
       const ModelPage(),
+      PromptPage(initialPrompt: _systemPrompt, onSaved: _changeSystemPrompt),
     ];
 
     return Scaffold(
@@ -75,8 +126,12 @@ class _AppShellPageState extends State<AppShellPage> {
               children: [
                 _WorkspaceSidebar(
                   selectedIndex: _selectedIndex,
-                  destinations: _destinations,
+                  destinations: _sidebarDestinations,
                   onSelected: _selectDestination,
+                  activeStore: _activeStore,
+                  onManageStores: _openStoreSwitcher,
+                  onOpenPrompt: () => _selectDestination(4),
+                  onOpenModel: () => _selectDestination(3),
                 ),
                 Expanded(child: pageStack),
               ],
@@ -88,7 +143,7 @@ class _AppShellPageState extends State<AppShellPage> {
               Expanded(child: pageStack),
               _CompactNavigation(
                 selectedIndex: _selectedIndex,
-                destinations: _destinations,
+                destinations: _compactDestinations,
                 onSelected: _selectDestination,
               ),
             ],
@@ -124,6 +179,90 @@ class _AppShellPageState extends State<AppShellPage> {
   void _changeDefaultModel(String model) {
     setState(() => _defaultModel = model);
   }
+
+  void _changeSystemPrompt(String prompt) {
+    setState(() => _systemPrompt = prompt);
+  }
+
+  Future<void> _openStoreSwitcher() async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.42),
+      builder: (context) => SellerStoreSwitcherDialog(
+        authService: _sellerAuthService,
+        stores: [for (final key in _storeOrder) ?_stores[key]],
+        activeStoreKey: _activeStoreKey,
+        onSelect: _selectStore,
+        onLogout: _logoutStore,
+        onLoggedIn: _addStore,
+      ),
+    );
+  }
+
+  void _addStore(SellerSession store) {
+    setState(() {
+      if (!_stores.containsKey(store.key)) {
+        _storeOrder.add(store.key);
+      }
+      _stores[store.key] = store;
+      _activeStoreKey = store.key;
+    });
+    _showMessage('已登录店铺 ${store.displayName}，后续操作仅使用该店铺');
+  }
+
+  void _selectStore(String key) {
+    if (!_stores.containsKey(key) || key == _activeStoreKey) return;
+    setState(() => _activeStoreKey = key);
+    _showMessage('已切换店铺：${_stores[key]!.displayName}');
+  }
+
+  Future<SellerSession> _ensureActiveStore() async {
+    final store = _activeStore;
+    if (store == null) {
+      throw const SellerAuthException('请先登录并选择店铺');
+    }
+    final token = await _sellerAuthService.ensureValid(store.token);
+    if (_activeStoreKey != store.key) {
+      throw const SellerAuthException('店铺账号已切换，已取消当前操作');
+    }
+    final refreshed = store.copyWith(token: token);
+    setState(() => _stores[store.key] = refreshed);
+    return refreshed;
+  }
+
+  void _logoutStore(String key) {
+    if (!_stores.containsKey(key)) return;
+    final wasActive = key == _activeStoreKey;
+    final removed = _stores.remove(key);
+    _storeOrder.remove(key);
+    if (wasActive) {
+      setState(() {
+        _activeStoreKey = _storeOrder.isEmpty ? null : _storeOrder.last;
+      });
+    } else {
+      setState(() {});
+    }
+    final next = _activeStore;
+    _showMessage(
+      next == null
+          ? '已退出店铺 ${removed?.username ?? ''}'
+          : '已退出店铺 ${removed?.username ?? ''}，当前店铺：${next.username}',
+    );
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          width: 320,
+          duration: const Duration(seconds: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+  }
 }
 
 class _WorkspaceSidebar extends StatelessWidget {
@@ -131,11 +270,19 @@ class _WorkspaceSidebar extends StatelessWidget {
     required this.selectedIndex,
     required this.destinations,
     required this.onSelected,
+    required this.activeStore,
+    required this.onManageStores,
+    required this.onOpenPrompt,
+    required this.onOpenModel,
   });
 
   final int selectedIndex;
   final List<_NavigationDestination> destinations;
   final ValueChanged<int> onSelected;
+  final SellerSession? activeStore;
+  final VoidCallback onManageStores;
+  final VoidCallback onOpenPrompt;
+  final VoidCallback onOpenModel;
 
   @override
   Widget build(BuildContext context) {
@@ -174,9 +321,14 @@ class _WorkspaceSidebar extends StatelessWidget {
                 onTap: () => onSelected(index),
               ),
             const Spacer(),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 20),
-              child: _EnvironmentBadge(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+              child: _WorkspaceAccountMenu(
+                activeStore: activeStore,
+                onManageStores: onManageStores,
+                onOpenPrompt: onOpenPrompt,
+                onOpenModel: onOpenModel,
+              ),
             ),
           ],
         ),
@@ -299,41 +451,242 @@ class _SidebarItem extends StatelessWidget {
   }
 }
 
-class _EnvironmentBadge extends StatelessWidget {
-  const _EnvironmentBadge();
+enum _WorkspaceMenuAction { stores, prompt, model }
+
+class _WorkspaceAccountMenu extends StatelessWidget {
+  const _WorkspaceAccountMenu({
+    required this.activeStore,
+    required this.onManageStores,
+    required this.onOpenPrompt,
+    required this.onOpenModel,
+  });
+
+  final SellerSession? activeStore;
+  final VoidCallback onManageStores;
+  final VoidCallback onOpenPrompt;
+  final VoidCallback onOpenModel;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return PopupMenuButton<_WorkspaceMenuAction>(
+      key: const Key('workspace-account-menu'),
+      tooltip: '打开店铺与工作台菜单',
+      color: Colors.white,
+      surfaceTintColor: Colors.white,
+      elevation: 8,
+      offset: const Offset(0, -330),
+      constraints: const BoxConstraints(minWidth: 232, maxWidth: 258),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      onSelected: (action) {
+        switch (action) {
+          case _WorkspaceMenuAction.stores:
+            onManageStores();
+          case _WorkspaceMenuAction.prompt:
+            onOpenPrompt();
+          case _WorkspaceMenuAction.model:
+            onOpenModel();
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<_WorkspaceMenuAction>(
+          enabled: false,
+          height: 54,
+          child: _WorkspaceMenuHeader(activeStore: activeStore),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem<_WorkspaceMenuAction>(
+          key: const Key('workspace-menu-stores'),
+          value: _WorkspaceMenuAction.stores,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.purple50,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: const _WorkspaceMenuItem(
+              icon: Icons.storefront_rounded,
+              label: '店铺切换',
+              selected: true,
+            ),
+          ),
+        ),
+        PopupMenuItem<_WorkspaceMenuAction>(
+          key: const Key('workspace-menu-prompt'),
+          value: _WorkspaceMenuAction.prompt,
+          child: const _WorkspaceMenuItem(
+            icon: Icons.terminal_rounded,
+            label: 'Prompt',
+          ),
+        ),
+        PopupMenuItem<_WorkspaceMenuAction>(
+          key: const Key('workspace-menu-model'),
+          value: _WorkspaceMenuAction.model,
+          child: const _WorkspaceMenuItem(
+            icon: Icons.memory_rounded,
+            label: '模型设置',
+          ),
+        ),
+      ],
+      child: _StoreSwitcherCard(activeStore: activeStore),
+    );
+  }
+}
+
+class _WorkspaceMenuHeader extends StatelessWidget {
+  const _WorkspaceMenuHeader({required this.activeStore});
+
+  final SellerSession? activeStore;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: activeStore == null ? AppColors.gray100 : AppColors.green50,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(
+            activeStore == null
+                ? Icons.person_outline_rounded
+                : Icons.storefront_rounded,
+            size: 17,
+            color: activeStore == null
+                ? AppColors.textMuted
+                : AppColors.green600,
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                activeStore?.username ?? '本地工作区',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.textStrong,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                activeStore == null ? '尚未登录店铺' : '当前店铺 · ${activeStore!.site}',
+                style: const TextStyle(color: AppColors.textFaint, fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+        const Icon(
+          Icons.unfold_less_rounded,
+          size: 15,
+          color: AppColors.textFaint,
+        ),
+      ],
+    );
+  }
+}
+
+class _WorkspaceMenuItem extends StatelessWidget {
+  const _WorkspaceMenuItem({
+    required this.icon,
+    required this.label,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 17,
+          color: selected ? AppColors.purple600 : AppColors.textMuted,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.purple700 : AppColors.textSecondary,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+        if (selected)
+          const Icon(Icons.check_rounded, size: 16, color: AppColors.purple600),
+      ],
+    );
+  }
+}
+
+class _StoreSwitcherCard extends StatelessWidget {
+  const _StoreSwitcherCard({required this.activeStore});
+
+  final SellerSession? activeStore;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = activeStore;
+    return Ink(
+      key: const Key('store-switcher-card'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.gray50,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.gray100),
+        border: Border.all(
+          color: store == null ? AppColors.gray100 : AppColors.green50,
+        ),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.cloud_done_outlined, size: 16, color: AppColors.green600),
-          SizedBox(width: 8),
+          Icon(
+            store == null ? Icons.cloud_outlined : Icons.cloud_done_outlined,
+            size: 16,
+            color: store == null ? AppColors.textFaint : AppColors.green600,
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '本地工作区',
-                  style: TextStyle(
+                  store?.username ?? '本地工作区',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
                     color: AppColors.gray700,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  '数据仅保存在当前会话',
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 9),
+                  store == null ? '点击登录店铺' : '当前店铺 · ${store.site}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 9,
+                  ),
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: 4),
+          const Icon(
+            Icons.unfold_more_rounded,
+            size: 15,
+            color: AppColors.textFaint,
           ),
         ],
       ),

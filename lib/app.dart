@@ -2,10 +2,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'pages/app_shell_page.dart';
+import 'services/seller_auth_service.dart';
 import 'theme/app_theme.dart';
 
 class AiProductPublisherApp extends StatelessWidget {
-  const AiProductPublisherApp({super.key});
+  const AiProductPublisherApp({super.key, this.sellerAuthService});
+
+  final SellerAuthService? sellerAuthService;
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +17,7 @@ class AiProductPublisherApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       scrollBehavior: const _AppScrollBehavior(),
-      home: const AppShellPage(),
+      home: AppShellPage(sellerAuthService: sellerAuthService),
     );
   }
 }

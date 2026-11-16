@@ -22,7 +22,14 @@ const defaultSystemPrompt = '''
 ''';
 
 class PromptEditorDialog extends StatefulWidget {
-  const PromptEditorDialog({super.key});
+  const PromptEditorDialog({
+    super.key,
+    this.initialPrompt = defaultSystemPrompt,
+    this.onSave,
+  });
+
+  final String initialPrompt;
+  final ValueChanged<String>? onSave;
 
   @override
   State<PromptEditorDialog> createState() => _PromptEditorDialogState();
@@ -34,7 +41,7 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: defaultSystemPrompt);
+    _controller = TextEditingController(text: widget.initialPrompt);
   }
 
   @override
@@ -175,6 +182,7 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
                     icon: Icons.check_rounded,
                     variant: AppButtonVariant.primary,
                     onPressed: () {
+                      widget.onSave?.call(_controller.text);
                       Navigator.of(context).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(

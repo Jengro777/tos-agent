@@ -31,7 +31,9 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  encrypt: ^5.0.3
   file_selector: ^1.1.0
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

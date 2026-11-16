@@ -7,6 +7,8 @@
 - 左右双栏 AI 商品发布布局，支持桌面与窄屏响应式展示
 - 右侧 AI 对话优化助手，可联动产品信息和其它信息字段
 - 图片、Excel、CSV 素材选择与缩略图预览
+- 多店铺登录、切换和退出，发布操作仅使用当前选中店铺
+- 底部工作区菜单默认进入店铺切换，并提供独立的 Prompt 管理页面
 - 本地 AI 分析演示流程、完成态和发布按钮解锁
 - 商品分类、名称、品牌、编码、属性、关键词和五点描述
 - 单规格/双规格 SKU 生成、价格区间与库存自动汇总
@@ -85,6 +87,28 @@ just build-web
 - macOS 构建结果：`build/macos/Build/Products/Release/ai_product_publisher.app`
 - Windows 构建结果：`build/windows/x64/runner/Release`
 - Web 构建结果：`build/web`
+
+## 店铺登录环境
+
+点击左侧底部的店铺卡片可以登录、切换或退出店铺。账号 Token 按店铺分别保存在
+当前应用会话中，切换店铺后发布操作只使用当前店铺；Access Token 临近过期时
+会在发布前自动刷新。
+
+店铺卡片会打开工作区菜单，第一项为“店铺切换”。菜单中的 Prompt 页面用于维护
+当前会话的 System Prompt，保存后会同步到商品发布页的 Prompt 编辑器。
+
+Debug/Profile 构建默认连接测试环境：
+
+```text
+https://tospinomallapi-test.tospinomall.com
+```
+
+Release 构建默认连接正式环境。需要显式覆盖时，可以使用：
+
+```bash
+flutter run --dart-define=TOSPINO_SELLER_ENV=test
+flutter build web --dart-define=TOSPINO_SELLER_ENV=release
+```
 
 ## 说明
 
