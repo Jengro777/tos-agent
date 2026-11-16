@@ -568,8 +568,6 @@ class _SidebarItem extends StatelessWidget {
   }
 }
 
-enum _WorkspaceMenuAction { stores, prompt, model }
-
 class _WorkspaceAccountMenu extends StatelessWidget {
   const _WorkspaceAccountMenu({
     required this.activeStore,
@@ -585,35 +583,39 @@ class _WorkspaceAccountMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<_WorkspaceMenuAction>(
+    return MenuAnchor(
       key: const Key('workspace-account-menu'),
-      tooltip: '打开店铺与工作台菜单',
-      color: Colors.white,
-      surfaceTintColor: Colors.white,
-      elevation: 8,
-      offset: const Offset(0, -8),
-      constraints: const BoxConstraints(minWidth: 232, maxWidth: 258),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      onSelected: (action) {
-        switch (action) {
-          case _WorkspaceMenuAction.stores:
-            onManageStores();
-          case _WorkspaceMenuAction.prompt:
-            onOpenPrompt();
-          case _WorkspaceMenuAction.model:
-            onOpenModel();
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem<_WorkspaceMenuAction>(
-          enabled: false,
-          height: 54,
-          child: _WorkspaceMenuHeader(activeStore: activeStore),
+      alignmentOffset: const Offset(0, -8),
+      clipBehavior: Clip.none,
+      style: const MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(Colors.white),
+        surfaceTintColor: WidgetStatePropertyAll(Colors.white),
+        elevation: WidgetStatePropertyAll(8),
+        padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 8)),
+        minimumSize: WidgetStatePropertyAll(Size(258, 0)),
+        maximumSize: WidgetStatePropertyAll(Size(258, double.infinity)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(12)),
+          ),
         ),
-        const PopupMenuDivider(),
-        PopupMenuItem<_WorkspaceMenuAction>(
-          key: const Key('workspace-menu-stores'),
-          value: _WorkspaceMenuAction.stores,
+      ),
+      menuChildren: [
+        SizedBox(
+          width: 258,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: _WorkspaceMenuHeader(activeStore: activeStore),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Divider(height: 1, color: AppColors.gray200),
+        ),
+        const SizedBox(height: 8),
+        _WorkspaceMenuActionButton(
+          itemKey: const Key('workspace-menu-stores'),
+          onPressed: onManageStores,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
@@ -627,24 +629,76 @@ class _WorkspaceAccountMenu extends StatelessWidget {
             ),
           ),
         ),
-        PopupMenuItem<_WorkspaceMenuAction>(
-          key: const Key('workspace-menu-prompt'),
-          value: _WorkspaceMenuAction.prompt,
+        _WorkspaceMenuActionButton(
+          itemKey: const Key('workspace-menu-prompt'),
+          onPressed: onOpenPrompt,
           child: const _WorkspaceMenuItem(
             icon: Icons.terminal_rounded,
             label: '系统 Prompt',
           ),
         ),
-        PopupMenuItem<_WorkspaceMenuAction>(
-          key: const Key('workspace-menu-model'),
-          value: _WorkspaceMenuAction.model,
+        _WorkspaceMenuActionButton(
+          itemKey: const Key('workspace-menu-model'),
+          onPressed: onOpenModel,
           child: const _WorkspaceMenuItem(
             icon: Icons.memory_rounded,
             label: '模型设置',
           ),
         ),
       ],
-      child: _StoreSwitcherCard(activeStore: activeStore),
+      builder: (context, controller, child) {
+        return Semantics(
+          button: true,
+          label: '打开店铺与工作台菜单',
+          child: InkWell(
+            onTap: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
+            borderRadius: BorderRadius.circular(10),
+            child: _StoreSwitcherCard(activeStore: activeStore),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WorkspaceMenuActionButton extends StatelessWidget {
+  const _WorkspaceMenuActionButton({
+    required this.itemKey,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final Key itemKey;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuItemButton(
+      key: itemKey,
+      onPressed: onPressed,
+      style: const ButtonStyle(
+        minimumSize: WidgetStatePropertyAll(Size(258, 48)),
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        overlayColor: WidgetStatePropertyAll(AppColors.gray50),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+        ),
+      ),
+      child: Container(
+        width: 242,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: child,
+      ),
     );
   }
 }

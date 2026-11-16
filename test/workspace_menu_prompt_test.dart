@@ -1,4 +1,3 @@
-import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/widgets/prompt_editor_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +26,12 @@ void main() {
     expect(find.text('店铺切换'), findsOneWidget);
     expect(find.byKey(const Key('workspace-menu-prompt')), findsOneWidget);
     expect(find.byKey(const Key('workspace-menu-model')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const Key('workspace-menu-model'))).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('store-switcher-card'))).top,
+      ),
+    );
 
     await tester.tap(find.byKey(const Key('workspace-menu-prompt')));
     await tester.pumpAndSettle();
