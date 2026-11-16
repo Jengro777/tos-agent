@@ -94,17 +94,17 @@ just build-web
 GitHub Release：
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.3
+git push origin v0.1.3
 ```
 
 标签版本必须与 `pubspec.yaml` 的 `version` 一致，否则发布流程会提前失败。Release
 包含以下产物：
 
-- macOS Intel：`tospino-agent-v0.1.1-macos-amd64.zip`
-- macOS Apple Silicon：`tospino-agent-v0.1.1-macos-arm64.zip`
-- Windows x64 安装器：`tospino-agent-v0.1.1-windows-amd64-setup.exe`
-- Debian/Deepin x64 安装包：`tospino-agent_0.1.1_amd64.deb`
+- macOS Intel：`tospino-agent-v0.1.3-macos-amd64.zip`
+- macOS Apple Silicon：`tospino-agent-v0.1.3-macos-arm64.zip`
+- Windows x64 安装器：`tospino-agent-v0.1.3-windows-amd64-setup.exe`
+- Debian/Deepin x64 安装包：`tospino-agent_0.1.3_amd64.deb`
 
 macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
 如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。
