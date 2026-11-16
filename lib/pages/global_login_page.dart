@@ -473,7 +473,7 @@ class _LoginCard extends StatelessWidget {
             const SizedBox(height: 22),
             _EnvironmentPill(environment: environment),
             const SizedBox(height: 22),
-            const FieldLabel('店铺账号'),
+            const FieldLabel('店铺账号', required: true),
             AppTextField(
               key: const Key('global-login-username'),
               controller: usernameController,
@@ -483,7 +483,7 @@ class _LoginCard extends StatelessWidget {
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 14),
-            const FieldLabel('密码'),
+            const FieldLabel('密码', required: true),
             TextField(
               key: const Key('global-login-password'),
               controller: passwordController,

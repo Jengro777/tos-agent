@@ -71,6 +71,10 @@ class MerchantApiService {
     return data is Map ? data.cast<String, dynamic>() : payload;
   }
 
+  Future<MerchantProductDetail> loadDraftDetail(String id) async {
+    return MerchantProductDetail.fromJson(await loadExamineDetail(id));
+  }
+
   Future<List<MerchantCategory>> loadCategories() async {
     final payload = await _postJson('/product/category/list/tree', {
       'keyword': '',
@@ -148,6 +152,13 @@ class MerchantApiService {
       ...payload,
       'id': id,
     });
+  }
+
+  Future<Map<String, dynamic>> submitDraftForReview(
+    String id,
+    Map<String, dynamic> payload,
+  ) {
+    return _putJson('/product/goods/seller/updateById', {...payload, 'id': id});
   }
 
   Future<String> uploadProductImage(PickedUpload upload) async {

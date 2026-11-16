@@ -12,6 +12,7 @@ class AiWorkspacePanel extends StatefulWidget {
     super.key,
     required this.desktop,
     this.initialProductName,
+    this.initialProductDetail,
     this.publishLabel = '发布商品',
     required this.selectedAiTarget,
     required this.selectedAiAssetLabels,
@@ -41,6 +42,7 @@ class AiWorkspacePanel extends StatefulWidget {
 
   final bool desktop;
   final String? initialProductName;
+  final MerchantProductDetail? initialProductDetail;
   final String publishLabel;
   final AiEditTarget selectedAiTarget;
   final Set<String> selectedAiAssetLabels;
@@ -104,6 +106,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
               ProductInfoTab(
                 key: widget.productFormKey,
                 initialProductName: widget.initialProductName,
+                initialProductDetail: widget.initialProductDetail,
                 selectedAiTarget: widget.selectedAiTarget,
                 selectedAiAssetLabels: widget.selectedAiAssetLabels,
                 onAiTargetSelected: widget.onAiTargetSelected,

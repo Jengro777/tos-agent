@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app_version.dart';
 import '../models/merchant_product.dart';
 import '../models/seller_account.dart';
 import '../services/seller_auth_service.dart';
@@ -439,12 +440,31 @@ class _WorkspaceSidebar extends StatelessWidget {
               ),
             const Spacer(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-              child: _WorkspaceAccountMenu(
-                activeStore: activeStore,
-                onManageStores: onManageStores,
-                onOpenPrompt: onOpenPrompt,
-                onOpenModel: onOpenModel,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _WorkspaceAccountMenu(
+                    activeStore: activeStore,
+                    onManageStores: onManageStores,
+                    onOpenPrompt: onOpenPrompt,
+                    onOpenModel: onOpenModel,
+                  ),
+                  const SizedBox(height: 10),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 6),
+                    child: Text(
+                      '版本号 ${AppVersion.value}',
+                      key: Key('app-version-label'),
+                      textAlign: TextAlign.left,
+                      style: TextStyle(
+                        color: AppColors.textFaint,
+                        fontSize: 10,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

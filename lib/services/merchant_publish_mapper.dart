@@ -13,6 +13,9 @@ class MerchantPublishMapper {
     required List<Map<String, dynamic>> platformAttributes,
     required bool isDraft,
   }) {
+    if (product.productName.isEmpty) {
+      throw const FormatException('产品名称不能为空');
+    }
     if (product.title.isEmpty) {
       throw const FormatException('销售标题不能为空');
     }
@@ -27,17 +30,18 @@ class MerchantPublishMapper {
     if (carouselImages.isEmpty) {
       throw const FormatException('至少需要一张可上传的商品图片');
     }
+    if (product.skus.isEmpty) {
+      throw const FormatException('至少需要填写一个 SKU');
+    }
+    for (final sku in product.skus) {
+      if (sku.price <= 0) {
+        throw FormatException(
+          'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」价格必须大于 0',
+        );
+      }
+    }
 
-    final skuDrafts = product.skus.isEmpty
-        ? [
-            MerchantSkuDraft(
-              combination: 'Default',
-              price: 0,
-              stock: 0,
-              code: product.productName,
-            ),
-          ]
-        : product.skus;
+    final skuDrafts = product.skus;
     final values = <String>{};
     for (final sku in skuDrafts) {
       values.add(sku.combination.isEmpty ? 'Default' : sku.combination);

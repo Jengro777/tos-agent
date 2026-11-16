@@ -418,7 +418,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               onTap: () => _selectAiTarget(AiEditTarget.units),
             ),
           ),
-          const FieldLabel('基准单位', small: true),
+          const FieldLabel('基准单位', small: true, required: true),
           AppSelect<String>(
             value: _baseUnit,
             small: true,
@@ -668,19 +668,27 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
             runSpacing: 8,
             breakpoint: 520,
             children: [
-              _smallSelectField('是否预售', _preSale, const [
-                '否',
-                '是',
-              ], (value) => setState(() => _preSale = value)),
-              _smallSelectField('承诺发货时间', _shippingTime, const [
-                '当天发货',
-                '24小时内发货',
-                '48小时内发货',
-              ], (value) => setState(() => _shippingTime = value)),
-              _smallSelectField('库存计件', _inventoryMode, const [
-                '付款减库存',
-                '下单减库存',
-              ], (value) => setState(() => _inventoryMode = value)),
+              _smallSelectField(
+                '是否预售',
+                _preSale,
+                const ['否', '是'],
+                (value) => setState(() => _preSale = value),
+                required: true,
+              ),
+              _smallSelectField(
+                '承诺发货时间',
+                _shippingTime,
+                const ['当天发货', '24小时内发货', '48小时内发货'],
+                (value) => setState(() => _shippingTime = value),
+                required: true,
+              ),
+              _smallSelectField(
+                '库存计件',
+                _inventoryMode,
+                const ['付款减库存', '下单减库存'],
+                (value) => setState(() => _inventoryMode = value),
+                required: true,
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -692,7 +700,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const FieldLabel('订单商品最大数量', small: true),
+                  const FieldLabel('订单商品最大数量', small: true, required: true),
                   AppTextField(
                     controller: _maxOrderController,
                     small: true,
@@ -740,7 +748,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const FieldLabel('运输类型', small: true),
+                  const FieldLabel('运输类型', small: true, required: true),
                   Wrap(
                     spacing: 16,
                     runSpacing: 5,
@@ -775,6 +783,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                   FieldLabel(
                     '付款方式 ${_domestic ? '(国内)' : '(跨境)'}',
                     small: true,
+                    required: true,
                   ),
                   Wrap(
                     spacing: 16,
@@ -1250,12 +1259,13 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     String label,
     String value,
     List<String> options,
-    ValueChanged<String> onChanged,
-  ) {
+    ValueChanged<String> onChanged, {
+    bool required = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FieldLabel(label, small: true),
+        FieldLabel(label, small: true, required: required),
         AppSelect<String>(
           value: value,
           small: true,
@@ -1414,7 +1424,7 @@ class _DomesticTransportCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const FieldLabel('运输方式', small: true),
+                    const FieldLabel('运输方式', small: true, required: true),
                     AppSelect<String>(
                       value: shipping,
                       small: true,
@@ -1428,7 +1438,7 @@ class _DomesticTransportCard extends StatelessWidget {
                       },
                     ),
                     const SizedBox(height: 8),
-                    const FieldLabel('运费模板', small: true),
+                    const FieldLabel('运费模板', small: true, required: true),
                     AppSelect<String>(
                       value: freight,
                       small: true,
@@ -1628,7 +1638,7 @@ class _CrossLeg extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const FieldLabel('运输方式', small: true),
+                  const FieldLabel('运输方式', small: true, required: true),
                   AppSelect<String>(
                     value: method,
                     small: true,
@@ -1648,7 +1658,7 @@ class _CrossLeg extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const FieldLabel('运费模板', small: true),
+                  const FieldLabel('运费模板', small: true, required: true),
                   AppSelect<String>(
                     value: freight,
                     small: true,

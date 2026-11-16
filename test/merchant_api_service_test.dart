@@ -50,6 +50,61 @@ void main() {
     expect(reviews.single.reviewStage, '平台审核');
   });
 
+  test('loads a draft detail with editable product fields', () async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/product/goods/seller/get/examine/draft-1');
+      return http.Response(
+        jsonEncode({
+          'code': 0,
+          'data': {
+            'id': 'draft-1',
+            'categoryId': 44,
+            'brandId': 7,
+            'goodTitle': 'SoundMax Wireless Headphones',
+            'shortTitle': 'SoundMax Headphones',
+            'deliveryType': 1,
+            'keyword': 'wireless headphones',
+            'description': '<p>Noise cancelling</p><p>40-hour battery</p>',
+            'carouselMapUrls': [
+              {'imgUrl': 'https://cdn.example.com/main.jpg'},
+            ],
+            'detailsPics': [
+              {'url': 'https://cdn.example.com/detail.jpg'},
+            ],
+            'attrs': [
+              {'attrName': 'Material', 'attrValue': 'ABS'},
+            ],
+            'skus': [
+              {
+                'price': '299',
+                'stockNum': '500',
+                'skuCode': 'SM-BLK',
+                'goodsSkuSaleAttrValue': [
+                  {'attrValue': 'Black'},
+                ],
+              },
+            ],
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final service = MerchantApiService(session: _session(), client: client);
+
+    final detail = await service.loadDraftDetail('draft-1');
+
+    expect(detail.productName, 'SoundMax Headphones');
+    expect(detail.title, 'SoundMax Wireless Headphones');
+    expect(detail.categoryId, '44');
+    expect(detail.brandId, '7');
+    expect(detail.bullets, 'Noise cancelling\n40-hour battery');
+    expect(detail.skus.single.combination, 'Black');
+    expect(detail.skus.single.price, 299);
+    expect(detail.attributes['Material'], 'ABS');
+    expect(detail.mediaImageUrls.single, 'https://cdn.example.com/main.jpg');
+  });
+
   test('submits and updates products on merchant backend endpoints', () async {
     final methods = <String>[];
     final paths = <String>[];
@@ -67,14 +122,21 @@ void main() {
       'goodTitle': 'Draft Product',
       'isDraft': 1,
     });
+    await service.submitDraftForReview('draft-1', {
+      'goodTitle': 'Draft Product',
+      'isDraft': 0,
+    });
 
     expect(paths, [
       '/product/goods/seller/add',
       '/product/goods/seller/draftsUpdateGoodsInfoById',
+      '/product/goods/seller/updateById',
     ]);
-    expect(methods, ['POST', 'PUT']);
+    expect(methods, ['POST', 'PUT', 'PUT']);
     expect(bodies[0]['goodTitle'], 'New Product');
     expect(bodies[1]['id'], 'draft-1');
+    expect(bodies[2]['id'], 'draft-1');
+    expect(bodies[2]['isDraft'], 0);
   });
 
   test('builds the merchant add payload from the editable product form', () {
@@ -129,6 +191,78 @@ void main() {
     expect(payload['deliveryType'], '2');
     expect(payload['isCashDelivery'], 1);
   });
+
+  test('rejects incomplete product data before submission', () {
+    expect(
+      () => _buildValidatedProduct(productName: ''),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          '产品名称不能为空',
+        ),
+      ),
+    );
+    expect(
+      () => _buildValidatedProduct(carouselImages: const []),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          '至少需要一张可上传的商品图片',
+        ),
+      ),
+    );
+    expect(
+      () => _buildValidatedProduct(price: 0),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('价格必须大于 0'),
+        ),
+      ),
+    );
+  });
+}
+
+Map<String, dynamic> _buildValidatedProduct({
+  String productName = 'Wireless Headphones',
+  List<String> carouselImages = const ['https://cdn.example.com/main.jpg'],
+  double price = 29,
+}) {
+  return MerchantPublishMapper.build(
+    product: ProductFormSnapshot(
+      productName: productName,
+      title: 'Wireless Bluetooth Headphones',
+      deliveryType: 2,
+      categoryPath: 'Electronics > Audio > Headphones',
+      brandName: 'SoundMax',
+      videoUrl: '',
+      keywords: 'wireless headphones',
+      bullets: 'Long battery life',
+      skus: [
+        MerchantSkuDraft(
+          combination: 'Black',
+          price: price,
+          stock: 20,
+          code: 'SM-BLK',
+        ),
+      ],
+      attributes: const {'Material': 'ABS'},
+      mediaImageUrls: const [],
+      detailImageUrls: const [],
+    ),
+    categories: const [
+      MerchantCategory(id: '44', path: 'Electronics > Audio > Headphones'),
+    ],
+    brands: const [MerchantBrand(id: '7', name: 'SoundMax')],
+    carouselImages: carouselImages,
+    detailImages: const [],
+    services: const [],
+    platformAttributes: const [],
+    isDraft: false,
+  );
 }
 
 SellerSession _session() {

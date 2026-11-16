@@ -18,6 +18,13 @@ void main() {
 
     expect(find.byKey(const Key('sidebar-nav-2')), findsOneWidget);
     expect(find.byKey(const Key('sidebar-nav-3')), findsNothing);
+    expect(find.byKey(const Key('app-version-label')), findsOneWidget);
+    expect(find.text('版本号 0.1.0'), findsOneWidget);
+    final versionRect = tester.getRect(
+      find.byKey(const Key('app-version-label')),
+    );
+    expect(versionRect.left, lessThan(216));
+    expect(versionRect.bottom, greaterThan(860));
 
     await tester.tap(find.byKey(const Key('store-switcher-card')));
     await tester.pumpAndSettle();

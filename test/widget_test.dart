@@ -84,6 +84,70 @@ void main() {
     }
   });
 
+  testWidgets('shows required copy on login and product fields', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(AiProductPublisherApp());
+    await tester.pumpAndSettle();
+
+    expect(_requiredFieldLabel('店铺账号'), findsOneWidget);
+    expect(_requiredFieldLabel('密码'), findsOneWidget);
+    expect(find.textContaining('必填'), findsNWidgets(2));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.pumpWidget(testPublisherApp());
+    await tester.pumpAndSettle();
+
+    for (final label in [
+      '选择分类',
+      '产品名称(简短题)',
+      'Title(销售标题)',
+      '品牌',
+      '规格1',
+      '规格组合',
+      '价格 (￥)',
+      '图片',
+    ]) {
+      expect(
+        _requiredFieldLabel(label),
+        findsOneWidget,
+        reason: '$label 应显示必填文案',
+      );
+    }
+
+    await tester.ensureVisible(find.byKey(const Key('delivery-type-fbm')));
+    await tester.tap(find.byKey(const Key('delivery-type-fbm')));
+    await tester.pumpAndSettle();
+    expect(_requiredFieldLabel('库存'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
+    await tester.tap(find.byKey(const Key('editor-tab-other')));
+    await tester.pumpAndSettle();
+
+    for (final label in [
+      '基准单位',
+      '是否预售',
+      '承诺发货时间',
+      '库存计件',
+      '订单商品最大数量',
+      '运输类型',
+      '运输方式',
+      '运费模板',
+    ]) {
+      expect(
+        _requiredFieldLabel(label),
+        findsWidgets,
+        reason: '$label 应显示必填文案',
+      );
+    }
+  });
+
   testWidgets('local AI flow fills the product fields', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1440, 900);
@@ -146,6 +210,205 @@ void main() {
       '商品图片 · 已选择 2 张：'
       '第 1 张（AI 白底主图）、第 2 张（AI 侧面展示）',
     );
+  });
+
+  testWidgets('saves a new product draft and reloads it in the draft box', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final savedBodies = <Map<String, dynamic>>[];
+    final storedDrafts = <Map<String, dynamic>>[];
+    final merchantClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/product/goods/seller/add')) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        savedBodies.add(body);
+        final draft = _merchantRecord(
+          id: 'draft-new',
+          title: body['goodTitle'] as String,
+        );
+        storedDrafts.add(draft);
+        return _jsonHttpResponse({'code': 0, 'msg': '草稿保存成功'});
+      }
+      if (path.endsWith('/product/goods/seller/draft/query')) {
+        return _merchantRecords(storedDrafts);
+      }
+      if (path.contains('/listGoodsAttributeByCategoryId')) {
+        return _jsonHttpResponse({
+          'code': 0,
+          'data': [
+            {
+              'id': 'attr-material',
+              'title': 'Material',
+              'mode': 1,
+              'isRequired': 1,
+              'paramValue': 'ABS,Leather',
+            },
+          ],
+        });
+      }
+      if (path.contains('/get/serviceConfig/')) {
+        return _jsonHttpResponse({
+          'code': 0,
+          'data': {
+            'configs': [
+              {
+                'id': 'service-return',
+                'configTitle': '7天无理由退货',
+                'isRequired': true,
+              },
+            ],
+          },
+        });
+      }
+      return _merchantCatalogResponse(request);
+    });
+
+    await tester.pumpWidget(
+      testPublisherApp(
+        merchantApiFactory: (session) =>
+            MerchantApiService(session: session, client: merchantClient),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _enterProductMaterial(tester);
+    await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model-capability-confirm')));
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('product-media-url-input')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('product-media-url-input')),
+      'https://cdn.example.com/soundmax-main.jpg',
+    );
+    tester
+        .widget<AppButton>(find.byKey(const Key('product-media-add-url')))
+        .onPressed!();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('publisher-save-draft')));
+    await tester.pumpAndSettle();
+
+    expect(savedBodies, hasLength(1));
+    final savedBody = savedBodies.single;
+    expect(savedBody['isDraft'], 1);
+    expect(savedBody['categoryId'], 44);
+    expect(savedBody['brandId'], 7);
+    expect(savedBody['goodTitle'], contains('SoundMax Wireless Bluetooth'));
+    expect(savedBody['shortTitle'], 'SoundMax 无线蓝牙耳机');
+    expect((savedBody['skus'] as List), hasLength(2));
+    expect(((savedBody['skus'] as List).first as Map)['price'], '299');
+    expect(
+      ((savedBody['attrs'] as List).single as Map)['attrValue'],
+      'ABS + Protein Leather',
+    );
+    expect(savedBody['servicesSelected'] as List, contains('service-return'));
+    expect(
+      savedBody['mainPictureUrl'],
+      'https://cdn.example.com/soundmax-main.jpg',
+    );
+    expect(find.text('草稿保存成功'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sidebar-nav-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('全部草稿'), findsOneWidget);
+    expect(find.text(savedBody['goodTitle'] as String), findsOneWidget);
+  });
+
+  testWidgets('loads a draft and submits it for review', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1800, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final reviewBodies = <Map<String, dynamic>>[];
+    final auth = SellerAuthService(
+      environment: SellerEnvironment.test,
+      client: MockClient((_) async {
+        return _jsonHttpResponse({
+          'code': 0,
+          'data': {
+            'access_token': 'access',
+            'refresh_token': 'refresh',
+            'token_type': 'Bearer',
+            'expires_in': 3600,
+            'scope': 'seller_server',
+          },
+        });
+      }),
+    );
+    final merchantClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/product/goods/seller/draft/query')) {
+        return _merchantRecords([
+          _merchantRecord(id: 'draft-1', title: 'SoundMax 无线降噪耳机'),
+        ]);
+      }
+      if (path.endsWith('/product/goods/seller/get/examine/draft-1')) {
+        return _jsonHttpResponse({'code': 0, 'data': _merchantDraftDetail()});
+      }
+      if (path.endsWith('/product/goods/seller/updateById')) {
+        reviewBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return _jsonHttpResponse({'code': 0, 'msg': '商品已提交审核'});
+      }
+      return _merchantCatalogResponse(request);
+    });
+    await tester.pumpWidget(
+      AiProductPublisherApp(
+        sellerAuthService: auth,
+        merchantApiFactory: (session) =>
+            MerchantApiService(session: session, client: merchantClient),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _loginTestStore(tester);
+    await tester.tap(find.byKey(const Key('sidebar-nav-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续编辑').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('编辑草稿'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('product-name-input')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller
+          ?.text,
+      'SoundMax 无线降噪耳机',
+    );
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(const Key('publisher-publish')))
+          .onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(find.byKey(const Key('publisher-publish')));
+    await tester.pumpAndSettle();
+
+    expect(reviewBodies, hasLength(1));
+    expect(reviewBodies.single['id'], 'draft-1');
+    expect(reviewBodies.single['isDraft'], 0);
+    expect(reviewBodies.single['categoryId'], 44);
+    expect(reviewBodies.single['brandId'], 7);
+    expect(reviewBodies.single['goodTitle'], 'SoundMax Wireless Bluetooth');
+    expect(reviewBodies.single['mainPictureUrl'], contains('main.jpg'));
+    expect(find.text('商品已提交审核'), findsOneWidget);
   });
 
   testWidgets('opens the model page and adds a compatible model', (
@@ -434,8 +697,9 @@ void main() {
     final chatPanelRect = tester.getRect(find.byType(AiChatPanel));
     expect(chatPanelRect.left - draftWorkspaceRect.right, closeTo(16, 0.5));
 
-    await tester.ensureVisible(find.text('Title(销售标题)'));
-    await tester.tap(find.text('Title(销售标题)'));
+    tester
+        .widget<AppCard>(find.byKey(const Key('ai-target-name-title')))
+        .onTap!();
     await tester.pumpAndSettle();
 
     final nameCard = tester.widget<AppCard>(
@@ -582,8 +846,9 @@ void main() {
       find.byKey(const Key('material-product-info-input')),
       'SoundMax 无线降噪耳机，40 小时续航',
     );
-    await tester.ensureVisible(find.text('Title(销售标题)'));
-    await tester.tap(find.text('Title(销售标题)'));
+    tester
+        .widget<AppCard>(find.byKey(const Key('ai-target-name-title')))
+        .onTap!();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai-chat-open')));
     await tester.pumpAndSettle();
@@ -636,6 +901,13 @@ Future<void> _enterProductMaterial(WidgetTester tester) async {
   await tester.pump();
 }
 
+Finder _requiredFieldLabel(String text) {
+  return find.byWidgetPredicate(
+    (widget) =>
+        widget is FieldLabel && widget.required && widget.text.startsWith(text),
+  );
+}
+
 Future<void> _loginTestStore(WidgetTester tester) async {
   expect(find.byKey(const Key('global-login-page')), findsOneWidget);
   expect(find.byKey(const Key('store-switcher-card')), findsNothing);
@@ -664,6 +936,38 @@ Map<String, dynamic> _merchantRecord({
     'stock': 100,
     'updateTime': '2026-11-16 10:00:00',
     'examineStatus': examineStatus,
+  };
+}
+
+Map<String, dynamic> _merchantDraftDetail() {
+  return {
+    'id': 'draft-1',
+    'categoryId': 44,
+    'brandId': 7,
+    'goodTitle': 'SoundMax Wireless Bluetooth',
+    'shortTitle': 'SoundMax 无线降噪耳机',
+    'deliveryType': 2,
+    'keyword': 'wireless headphones',
+    'description': '<p>Active noise cancelling</p><p>40-hour battery</p>',
+    'carouselMapUrls': [
+      {'imgUrl': 'https://cdn.example.com/main.jpg'},
+    ],
+    'detailsPics': [
+      {'imgUrl': 'https://cdn.example.com/detail.jpg'},
+    ],
+    'attrs': [
+      {'attrName': 'Material', 'attrValue': 'ABS'},
+    ],
+    'skus': [
+      {
+        'price': '299',
+        'stockNum': '500',
+        'skuCode': 'SM-BLK',
+        'goodsSkuSaleAttrValue': [
+          {'attrValue': 'Black'},
+        ],
+      },
+    ],
   };
 }
 

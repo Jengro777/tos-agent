@@ -214,7 +214,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
           const SizedBox(height: 14),
           _EnvironmentBanner(environment: environment),
           const SizedBox(height: 16),
-          const FieldLabel('店铺账号'),
+          const FieldLabel('店铺账号', required: true),
           AppTextField(
             key: const Key('store-login-username'),
             controller: _usernameController,
@@ -223,7 +223,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
             textInputAction: TextInputAction.next,
           ),
           const SizedBox(height: 12),
-          const FieldLabel('密码'),
+          const FieldLabel('密码', required: true),
           AppTextField(
             key: const Key('store-login-password'),
             controller: _passwordController,

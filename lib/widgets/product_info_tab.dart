@@ -12,6 +12,7 @@ class ProductInfoTab extends StatefulWidget {
   const ProductInfoTab({
     super.key,
     this.initialProductName,
+    this.initialProductDetail,
     required this.selectedAiTarget,
     required this.selectedAiAssetLabels,
     required this.onAiTargetSelected,
@@ -27,6 +28,7 @@ class ProductInfoTab extends StatefulWidget {
   });
 
   final String? initialProductName;
+  final MerchantProductDetail? initialProductDetail;
   final AiEditTarget selectedAiTarget;
   final Set<String> selectedAiAssetLabels;
   final AiTargetSelected onAiTargetSelected;
@@ -122,6 +124,14 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         _brand != null &&
         !_availableBrandOptions.contains(_brand)) {
       _brand = null;
+    }
+    final detail = widget.initialProductDetail;
+    if (detail != null &&
+        (!identical(detail, oldWidget.initialProductDetail) ||
+            ((widget.categories != oldWidget.categories ||
+                    widget.brands != oldWidget.brands) &&
+                (_category == null || _brand == null)))) {
+      _applyProductDetail(detail);
     }
   }
 
@@ -230,6 +240,76 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       const PickedUpload(name: 'AI 尺寸说明图', size: 0, kind: UploadKind.image),
       const PickedUpload(name: 'AI 使用场景图', size: 0, kind: UploadKind.image),
     ]);
+  }
+
+  void _applyProductDetail(MerchantProductDetail detail) {
+    _clearAll();
+    final fallbackName = widget.initialProductName?.trim() ?? '';
+    _nameController.text = detail.productName.isEmpty
+        ? fallbackName
+        : detail.productName;
+    _titleController.text = detail.title.isEmpty
+        ? _nameController.text
+        : detail.title;
+    _keywordsController.text = detail.keywords;
+    _bulletsController.text = detail.bullets;
+    _videoUrlController.text = detail.videoUrl;
+    _deliveryType = detail.deliveryType;
+    _origin = '中国';
+    _salesUnit = '个';
+    _nameLength = _nameController.text.length;
+    _titleLength = _titleController.text.length;
+
+    if (widget.categories.isNotEmpty) {
+      for (final category in widget.categories) {
+        if (category.id == detail.categoryId) {
+          _category = category.path;
+          break;
+        }
+      }
+    }
+    if (widget.brands.isNotEmpty) {
+      for (final brand in widget.brands) {
+        if (brand.id == detail.brandId ||
+            brand.name.toLowerCase() == detail.brandId.toLowerCase()) {
+          _brand = brand.name;
+          break;
+        }
+      }
+    }
+
+    _skuRows.addAll([
+      for (final sku in detail.skus)
+        _SkuRow(
+          sku.combination,
+          _formatNumber(sku.price),
+          _formatNumber(sku.stock),
+          sku.code,
+        ),
+    ]);
+    _attributes.addAll([
+      for (final attribute in detail.attributes.entries)
+        _AttributeRow(attribute.key, attribute.value),
+    ]);
+    _mediaImages.addAll([
+      for (final url in detail.mediaImageUrls)
+        PickedUpload(
+          name: url.split('/').last,
+          size: 0,
+          kind: UploadKind.image,
+          previewUrl: url,
+        ),
+    ]);
+    _detailImages.addAll([
+      for (final url in detail.detailImageUrls)
+        PickedUpload(
+          name: url.split('/').last,
+          size: 0,
+          kind: UploadKind.image,
+          previewUrl: url,
+        ),
+    ]);
+    _scheduleRequiredFieldsNotification();
   }
 
   void _applyOptimization(AiOptimizationKind kind) {
@@ -801,7 +881,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               onTap: () => _selectAiTarget(AiEditTarget.productCategory),
             ),
           ),
-          const FieldLabel('选择分类'),
+          const FieldLabel('选择分类', required: true),
           AppSelect<String>(
             value: _category,
             hint: '请选择商品分类',
@@ -873,7 +953,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             },
           ),
           const SizedBox(height: 16),
-          const FieldLabel('Title(销售标题)'),
+          const FieldLabel('Title(销售标题)', required: true),
           SizedBox(
             height: 80,
             child: Stack(
@@ -939,6 +1019,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   ],
                   onChanged: (value) => setState(() => _brand = value),
                 ),
+                required: true,
               ),
               _labeledField(
                 '原产地',
@@ -1146,6 +1227,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               _SkuTable(
                 rows: _skuRows,
                 specMode: _specMode,
+                stockRequired: _deliveryType == 1,
                 onRemove: _removeSkuRow,
                 onChanged: () {
                   setState(() {});
@@ -1217,7 +1299,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FieldLabel('规格$index'),
+        FieldLabel('规格$index', required: true),
         Row(
           children: [
             Expanded(
@@ -1439,6 +1521,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           const SizedBox(height: 16),
           FieldLabel(
             '图片',
+            required: true,
             trailing: AiEditTargetButton(
               key: const Key('ai-select-product-images'),
               selected: _isAiTarget(AiEditTarget.productImages),
@@ -1878,12 +1961,14 @@ class _SkuTable extends StatelessWidget {
   const _SkuTable({
     required this.rows,
     required this.specMode,
+    required this.stockRequired,
     required this.onRemove,
     required this.onChanged,
   });
 
   final List<_SkuRow> rows;
   final int specMode;
+  final bool stockRequired;
   final ValueChanged<_SkuRow> onRemove;
   final VoidCallback onChanged;
 
@@ -1913,15 +1998,16 @@ class _SkuTable extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 9,
+                            vertical: 6,
                           ),
-                          child: Text(
+                          child: FieldLabel(
                             labels[i],
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
+                            required: switch (i) {
+                              0 || 1 => true,
+                              2 => stockRequired,
+                              _ => false,
+                            },
+                            small: true,
                           ),
                         ),
                       ),

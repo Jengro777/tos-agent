@@ -80,6 +80,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   bool _hasSelectedOtherTarget = false;
   bool _isSubmitting = false;
   bool _requiredFieldsComplete = false;
+  MerchantProductDetail? _draftDetail;
   List<MerchantCategory> _categories = const [];
   List<MerchantBrand> _brands = const [];
 
@@ -89,6 +90,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _defaultModel = widget.defaultModel;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadMerchantCatalog());
+      unawaited(_loadDraftDetail());
     });
   }
 
@@ -99,7 +101,13 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       _defaultModel = widget.defaultModel;
     }
     if (widget.activeStore?.key != oldWidget.activeStore?.key) {
+      _draftDetail = null;
       unawaited(_loadMerchantCatalog());
+      unawaited(_loadDraftDetail());
+    }
+    if (widget.draftId != oldWidget.draftId) {
+      _draftDetail = null;
+      unawaited(_loadDraftDetail());
     }
   }
 
@@ -179,7 +187,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
 
   Future<void> _submitProduct({required bool isDraft}) async {
     if (_isSubmitting) return;
-    if (!isDraft && !_isAnalysisComplete) {
+    final isEditingDraft = widget.draftId != null;
+    if (!isDraft && !isEditingDraft && !_isAnalysisComplete) {
       _showMessage('请先完成 AI 分析');
       return;
     }
@@ -238,8 +247,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         platformAttributes: platformAttributes,
         isDraft: isDraft,
       );
-      final response = isDraft && widget.draftId != null
-          ? await service.updateDraft(widget.draftId!, payload)
+      final response = isEditingDraft
+          ? isDraft
+                ? await service.updateDraft(widget.draftId!, payload)
+                : await service.submitDraftForReview(widget.draftId!, payload)
           : await service.submitProduct(payload);
       final message = _merchantMessage(response, isDraft);
       if (mounted) _showMessage(message);
@@ -264,7 +275,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   String _merchantMessage(Map<String, dynamic> response, bool isDraft) {
     final message = response['msg']?.toString().trim() ?? '';
     if (message.isNotEmpty) return message;
-    return isDraft ? '草稿已保存到商家后台' : '商品已提交到商家后台';
+    if (isDraft) return '草稿已保存到商家后台';
+    return widget.draftId == null ? '商品已提交到商家后台' : '商品已提交审核';
   }
 
   MerchantApiService _merchantService(SellerSession session) {
@@ -311,6 +323,20 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       });
     } on Object catch (error) {
       if (mounted) _showMessage('平台分类与品牌加载失败：$error');
+    }
+  }
+
+  Future<void> _loadDraftDetail() async {
+    final draftId = widget.draftId;
+    if (draftId == null || widget.activeStore == null) return;
+    try {
+      final session =
+          await widget.onEnsureActiveStore?.call() ?? widget.activeStore!;
+      final detail = await _merchantService(session).loadDraftDetail(draftId);
+      if (!mounted || widget.draftId != draftId) return;
+      setState(() => _draftDetail = detail);
+    } on Object catch (error) {
+      if (mounted) _showMessage('草稿详情加载失败：$error');
     }
   }
 
@@ -425,6 +451,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             onBack: widget.onBack,
             isDraft: widget.draftName != null,
             isAnalysisComplete: _isAnalysisComplete,
+            canPublish: widget.draftName != null
+                ? _draftDetail != null
+                : _isAnalysisComplete,
             onSaveDraft: _saveDraft,
             canSaveDraft: _requiredFieldsComplete,
             onPublish: _publish,
@@ -473,6 +502,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               brands: _brands,
                               desktop: false,
                               initialProductName: widget.draftName,
+                              initialProductDetail: _draftDetail,
                               publishLabel: isDraft ? '提交审核' : '发布商品',
                               selectedAiTarget: _selectedAiTarget,
                               selectedAiAssetLabels: _selectedAiAssetLabels,
@@ -526,6 +556,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   brands: _brands,
                   desktop: true,
                   initialProductName: widget.draftName,
+                  initialProductDetail: _draftDetail,
                   publishLabel: isDraft ? '提交审核' : '发布商品',
                   selectedAiTarget: _selectedAiTarget,
                   selectedAiAssetLabels: _selectedAiAssetLabels,
@@ -630,6 +661,7 @@ class _TopNavigation extends StatelessWidget {
     required this.onDefaultModelChanged,
     required this.isDraft,
     required this.isAnalysisComplete,
+    required this.canPublish,
     required this.onSaveDraft,
     required this.canSaveDraft,
     required this.onPublish,
@@ -646,6 +678,7 @@ class _TopNavigation extends StatelessWidget {
   final ValueChanged<String> onDefaultModelChanged;
   final bool isDraft;
   final bool isAnalysisComplete;
+  final bool canPublish;
   final VoidCallback onSaveDraft;
   final bool canSaveDraft;
   final VoidCallback onPublish;
@@ -774,13 +807,15 @@ class _TopNavigation extends StatelessWidget {
             ],
             AppButton(
               key: const Key('publisher-publish'),
-              label: isAnalysisComplete
+              label: canPublish
                   ? (isDraft ? '提交审核' : '确认发布商品')
+                  : isDraft
+                  ? '加载草稿中'
                   : '等待分析完成',
-              icon: isAnalysisComplete
+              icon: canPublish
                   ? Icons.check_circle_outline
                   : Icons.lock_outline,
-              onPressed: isAnalysisComplete ? onPublish : null,
+              onPressed: canPublish ? onPublish : null,
               variant: AppButtonVariant.primary,
               small: compact,
             ),
