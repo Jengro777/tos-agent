@@ -31,6 +31,12 @@ void main() {
     expect(find.byKey(const Key('prompt-page')), findsOneWidget);
     expect(find.text('系统 Prompt'), findsWidgets);
     expect(find.text('System Prompt'), findsOneWidget);
+    expect(find.byKey(const Key('prompt-page-preview')), findsOneWidget);
+    expect(find.text('核心任务'), findsOneWidget);
+    expect(find.byKey(const Key('prompt-page-editor')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('prompt-page-edit-tab')));
+    await tester.pumpAndSettle();
     final systemPromptField = tester.widget<TextField>(
       find.byKey(const Key('prompt-page-editor')),
     );
@@ -49,6 +55,9 @@ void main() {
     await tester.tap(find.byKey(const Key('prompt-page-save')));
     await tester.pumpAndSettle();
     expect(find.text('已同步'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prompt-page-preview-tab')));
+    await tester.pumpAndSettle();
+    expect(find.text(customPrompt), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('sidebar-nav-0')));
     await tester.pumpAndSettle();
