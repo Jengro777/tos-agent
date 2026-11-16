@@ -1,35 +1,71 @@
 import 'package:flutter/material.dart';
 
+import '../models/merchant_product.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
 class DraftBoxPage extends StatelessWidget {
-  const DraftBoxPage({super.key, this.onEditDraft});
+  const DraftBoxPage({
+    super.key,
+    required this.loadItems,
+    required this.refreshRevision,
+    this.onEditDraft,
+    this.onCreateDraft,
+  });
 
-  final ValueChanged<String>? onEditDraft;
+  final Future<List<MerchantProductSummary>> Function() loadItems;
+  final int refreshRevision;
+  final ValueChanged<MerchantProductSummary>? onEditDraft;
+  final VoidCallback? onCreateDraft;
 
   @override
   Widget build(BuildContext context) {
-    return _ProductQueuePage(kind: _QueueKind.draft, onEditDraft: onEditDraft);
+    return _ProductQueuePage(
+      kind: _QueueKind.draft,
+      loadItems: loadItems,
+      refreshRevision: refreshRevision,
+      onEditDraft: onEditDraft,
+      onCreateDraft: onCreateDraft,
+    );
   }
 }
 
 class PendingReviewPage extends StatelessWidget {
-  const PendingReviewPage({super.key});
+  const PendingReviewPage({
+    super.key,
+    required this.loadItems,
+    required this.refreshRevision,
+  });
+
+  final Future<List<MerchantProductSummary>> Function() loadItems;
+  final int refreshRevision;
 
   @override
   Widget build(BuildContext context) {
-    return const _ProductQueuePage(kind: _QueueKind.review);
+    return _ProductQueuePage(
+      kind: _QueueKind.review,
+      loadItems: loadItems,
+      refreshRevision: refreshRevision,
+    );
   }
 }
 
 enum _QueueKind { draft, review }
 
 class _ProductQueuePage extends StatefulWidget {
-  const _ProductQueuePage({required this.kind, this.onEditDraft});
+  const _ProductQueuePage({
+    required this.kind,
+    required this.loadItems,
+    required this.refreshRevision,
+    this.onEditDraft,
+    this.onCreateDraft,
+  });
 
   final _QueueKind kind;
-  final ValueChanged<String>? onEditDraft;
+  final Future<List<MerchantProductSummary>> Function() loadItems;
+  final int refreshRevision;
+  final ValueChanged<MerchantProductSummary>? onEditDraft;
+  final VoidCallback? onCreateDraft;
 
   @override
   State<_ProductQueuePage> createState() => _ProductQueuePageState();
@@ -37,13 +73,71 @@ class _ProductQueuePage extends StatefulWidget {
 
 class _ProductQueuePageState extends State<_ProductQueuePage> {
   final TextEditingController _searchController = TextEditingController();
-  late final List<_QueueItem> _items = _itemsFor(widget.kind);
+  List<_QueueItem> _items = [];
   String _query = '';
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.refreshRevision > 0) _loadItems();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProductQueuePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshRevision != oldWidget.refreshRevision) {
+      _loadItems();
+    }
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadItems() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final summaries = await widget.loadItems();
+      if (!mounted) return;
+      setState(() {
+        _items = summaries.map(_queueItemFromSummary).toList();
+        _loading = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  _QueueItem _queueItemFromSummary(MerchantProductSummary summary) {
+    final review = widget.kind == _QueueKind.review;
+    return _QueueItem(
+      id: summary.id,
+      name: summary.title,
+      sku: summary.sku,
+      category: summary.category,
+      timeLabel: review ? '提交时间' : '最后更新',
+      time: summary.time,
+      value: summary.price,
+      icon: review ? Icons.fact_check_outlined : Icons.inventory_2_outlined,
+      tint: review ? AppColors.amber50 : AppColors.purple50,
+      iconColor: review ? AppColors.amber700 : AppColors.purple600,
+      progress: review ? 0.5 : 0.72,
+      reviewStage: summary.reviewStage,
+      imageUrl: summary.imageUrl,
+      source: summary,
+    );
   }
 
   List<_QueueItem> get _filteredItems {
@@ -91,6 +185,21 @@ class _ProductQueuePageState extends State<_ProductQueuePage> {
                         _buildHeading(config),
                         const SizedBox(height: 24),
                         _buildSummary(config),
+                        if (_loading) ...[
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(
+                            minHeight: 2,
+                            color: AppColors.purple,
+                            backgroundColor: AppColors.purple50,
+                          ),
+                        ],
+                        if (_error != null) ...[
+                          const SizedBox(height: 12),
+                          _QueueErrorBanner(
+                            message: _error!,
+                            onRetry: _loadItems,
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         _buildListHeader(config),
                         const SizedBox(height: 12),
@@ -112,9 +221,10 @@ class _ProductQueuePageState extends State<_ProductQueuePage> {
                               config: config,
                               onAction: () {
                                 if (widget.onEditDraft != null) {
-                                  widget.onEditDraft!(
-                                    _filteredItems[index].name,
-                                  );
+                                  final source = _filteredItems[index].source;
+                                  if (source != null) {
+                                    widget.onEditDraft!(source);
+                                  }
                                   return;
                                 }
                                 _showMessage(
@@ -160,7 +270,10 @@ class _ProductQueuePageState extends State<_ProductQueuePage> {
       key: Key(config.primaryActionKey),
       label: config.primaryAction,
       icon: config.primaryActionIcon,
-      onPressed: () => _showMessage(config.primaryActionMessage),
+      onPressed: widget.kind == _QueueKind.review
+          ? _loadItems
+          : widget.onCreateDraft ??
+                () => _showMessage(config.primaryActionMessage),
       variant: AppButtonVariant.primary,
     );
 
@@ -295,90 +408,6 @@ class _ProductQueuePageState extends State<_ProductQueuePage> {
         );
       },
     );
-  }
-
-  List<_QueueItem> _itemsFor(_QueueKind kind) {
-    return switch (kind) {
-      _QueueKind.draft => const [
-        _QueueItem(
-          name: 'SoundMax 无线降噪耳机',
-          sku: 'SM-ANC-001',
-          category: '消费电子 / 音频设备',
-          timeLabel: '最后更新',
-          time: '今天 10:24',
-          value: '¥399.00',
-          icon: Icons.headphones_rounded,
-          tint: Color(0xFFF3E8FF),
-          iconColor: AppColors.purple600,
-          progress: 0.78,
-        ),
-        _QueueItem(
-          name: 'Portable Espresso Maker',
-          sku: 'PE-CF-208',
-          category: '家居生活 / 咖啡器具',
-          timeLabel: '最后更新',
-          time: '昨天 18:06',
-          value: '¥168.00',
-          icon: Icons.coffee_maker_outlined,
-          tint: Color(0xFFFFF7ED),
-          iconColor: Color(0xFFEA580C),
-          progress: 0.46,
-        ),
-        _QueueItem(
-          name: 'Linen Summer Shirt',
-          sku: 'LS-SH-031',
-          category: '服饰 / 男装',
-          timeLabel: '最后更新',
-          time: '11 月 14 日',
-          value: '¥129.00',
-          icon: Icons.checkroom_rounded,
-          tint: Color(0xFFEFF6FF),
-          iconColor: AppColors.blue,
-          progress: 0.92,
-        ),
-      ],
-      _QueueKind.review => const [
-        _QueueItem(
-          name: 'Smart Fitness Watch S8',
-          sku: 'SFW-S8-120',
-          category: '消费电子 / 智能穿戴',
-          timeLabel: '提交时间',
-          time: '今天 09:42',
-          value: '¥469.00',
-          icon: Icons.watch_outlined,
-          tint: Color(0xFFECFDF5),
-          iconColor: AppColors.green600,
-          progress: 0.65,
-          reviewStage: '平台类目审核',
-        ),
-        _QueueItem(
-          name: 'Mini Projector Pro',
-          sku: 'MP-PRO-075',
-          category: '消费电子 / 影音设备',
-          timeLabel: '提交时间',
-          time: '昨天 16:18',
-          value: '¥899.00',
-          icon: Icons.video_camera_back_outlined,
-          tint: Color(0xFFF5F3FF),
-          iconColor: AppColors.purple600,
-          progress: 0.35,
-          reviewStage: '资质与合规检查',
-        ),
-        _QueueItem(
-          name: 'Bamboo Desk Organizer',
-          sku: 'BD-OR-042',
-          category: '办公用品 / 桌面收纳',
-          timeLabel: '提交时间',
-          time: '11 月 14 日',
-          value: '¥79.00',
-          icon: Icons.inventory_2_outlined,
-          tint: Color(0xFFFFFBEB),
-          iconColor: AppColors.amber700,
-          progress: 0.82,
-          reviewStage: '内容质检',
-        ),
-      ],
-    };
   }
 }
 
@@ -642,6 +671,47 @@ class _QueueStatusBadge extends StatelessWidget {
   }
 }
 
+class _QueueErrorBanner extends StatelessWidget {
+  const _QueueErrorBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('queue-error-banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 16,
+            color: AppColors.red,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AppColors.red,
+                fontSize: 11,
+                height: 1.45,
+              ),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('重试')),
+        ],
+      ),
+    );
+  }
+}
+
 class _QueueEmptyState extends StatelessWidget {
   const _QueueEmptyState({required this.hasSearch, required this.config});
 
@@ -792,6 +862,7 @@ class _QueueConfig {
 
 class _QueueItem {
   const _QueueItem({
+    required this.id,
     required this.name,
     required this.sku,
     required this.category,
@@ -803,8 +874,11 @@ class _QueueItem {
     required this.iconColor,
     required this.progress,
     this.reviewStage,
+    this.imageUrl = '',
+    this.source,
   });
 
+  final String id;
   final String name;
   final String sku;
   final String category;
@@ -816,4 +890,6 @@ class _QueueItem {
   final Color iconColor;
   final double progress;
   final String? reviewStage;
+  final String imageUrl;
+  final MerchantProductSummary? source;
 }

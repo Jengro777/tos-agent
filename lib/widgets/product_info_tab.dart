@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/ai_optimization.dart';
+import '../models/merchant_product.dart';
 import '../services/file_upload.dart';
 import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
@@ -20,6 +21,8 @@ class ProductInfoTab extends StatefulWidget {
     required this.optimizationRevision,
     required this.optimizationKind,
     required this.onMessage,
+    this.categories = const [],
+    this.brands = const [],
   });
 
   final String? initialProductName;
@@ -32,12 +35,14 @@ class ProductInfoTab extends StatefulWidget {
   final int optimizationRevision;
   final AiOptimizationKind? optimizationKind;
   final ValueChanged<String> onMessage;
+  final List<MerchantCategory> categories;
+  final List<MerchantBrand> brands;
 
   @override
-  State<ProductInfoTab> createState() => _ProductInfoTabState();
+  State<ProductInfoTab> createState() => ProductInfoTabState();
 }
 
-class _ProductInfoTabState extends State<ProductInfoTab> {
+class ProductInfoTabState extends State<ProductInfoTab> {
   static const _categoryOptions = [
     '数码产品 > 耳机 > 无线耳机',
     '数码产品 > 耳机 > 有线耳机',
@@ -101,6 +106,16 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
         widget.optimizationKind != null) {
       _applyOptimization(widget.optimizationKind!);
     }
+    if (widget.categories.isNotEmpty &&
+        _category != null &&
+        !_availableCategoryOptions.contains(_category)) {
+      _category = null;
+    }
+    if (widget.brands.isNotEmpty &&
+        _brand != null &&
+        !_availableBrandOptions.contains(_brand)) {
+      _brand = null;
+    }
   }
 
   @override
@@ -163,8 +178,8 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   void _applyDemoAnalysis() {
-    _category = '数码产品 > 耳机 > 无线耳机';
-    _brand = 'SoundMax';
+    _category = _availableCategoryOptions.first;
+    _brand = _availableBrandOptions.first;
     _origin = '中国';
     _salesUnit = '个';
     _nameController.text = 'SoundMax 无线蓝牙耳机';
@@ -245,7 +260,7 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   void _optimizeProductCategory() {
-    _category ??= _categoryOptions.first;
+    _category ??= _availableCategoryOptions.first;
   }
 
   void _optimizeProductName() {
@@ -364,6 +379,43 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
         .where((value) => value.isNotEmpty)
         .toSet()
         .toList();
+  }
+
+  ProductFormSnapshot toPublishSnapshot() {
+    return ProductFormSnapshot(
+      productName: _nameController.text.trim(),
+      title: _titleController.text.trim(),
+      categoryPath: _category ?? '',
+      brandName: _brand ?? '',
+      videoUrl: _videoUrlController.text.trim(),
+      keywords: _keywordsController.text.trim(),
+      bullets: _bulletsController.text.trim(),
+      skus: [
+        for (final row in _skuRows)
+          MerchantSkuDraft(
+            combination: row.combinationController.text.trim(),
+            price: double.tryParse(row.priceController.text.trim()) ?? 0,
+            stock: double.tryParse(row.stockController.text.trim()) ?? 0,
+            code: row.codeController.text.trim(),
+          ),
+      ],
+      attributes: {
+        for (final attribute in _attributes)
+          if (attribute.nameController.text.trim().isNotEmpty)
+            attribute.nameController.text.trim(): attribute.valueController.text
+                .trim(),
+      },
+      mediaImageUrls: [
+        for (final image in _mediaImages)
+          if (image.previewUrl?.trim().isNotEmpty == true)
+            image.previewUrl!.trim(),
+      ],
+      detailImageUrls: [
+        for (final image in _detailImages)
+          if (image.previewUrl?.trim().isNotEmpty == true)
+            image.previewUrl!.trim(),
+      ],
+    );
   }
 
   void _addSkuRow() {
@@ -675,7 +727,7 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
             value: _category,
             hint: '请选择商品分类',
             items: [
-              for (final item in _categoryOptions)
+              for (final item in _availableCategoryOptions)
                 DropdownMenuItem(value: item, child: Text(item)),
             ],
             onChanged: (value) => setState(() => _category = value),
@@ -801,14 +853,9 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
                 AppSelect<String>(
                   value: _brand,
                   hint: '请选择品牌',
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'SoundMax',
-                      child: Text('SoundMax'),
-                    ),
-                    DropdownMenuItem(value: 'Apple', child: Text('Apple')),
-                    DropdownMenuItem(value: 'Samsung', child: Text('Samsung')),
-                    DropdownMenuItem(value: '无品牌', child: Text('无品牌')),
+                  items: [
+                    for (final brand in _availableBrandOptions)
+                      DropdownMenuItem(value: brand, child: Text(brand)),
                   ],
                   onChanged: (value) => setState(() => _brand = value),
                 ),
@@ -1350,6 +1397,7 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
                   children: [
                     Expanded(
                       child: AppTextField(
+                        key: const Key('product-media-url-input'),
                         controller: _mediaUrlController,
                         hint: '或输入图片链接，按回车添加',
                         onSubmitted: (_) => _addMediaUrl(),
@@ -1357,6 +1405,7 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
                     ),
                     const SizedBox(width: 8),
                     AppButton(
+                      key: const Key('product-media-add-url'),
                       label: '添加',
                       onPressed: _addMediaUrl,
                       variant: AppButtonVariant.soft,
@@ -1520,6 +1569,20 @@ class _ProductInfoTabState extends State<ProductInfoTab> {
         child,
       ],
     );
+  }
+
+  List<String> get _availableCategoryOptions {
+    if (widget.categories.isEmpty) return _categoryOptions;
+    return widget.categories.map((category) => category.path).toList();
+  }
+
+  List<String> get _availableBrandOptions {
+    if (widget.brands.isEmpty) {
+      return const ['SoundMax', 'Apple', 'Samsung', '无品牌'];
+    }
+    final brands = widget.brands.map((brand) => brand.name).toList();
+    if (!brands.contains('无品牌')) brands.add('无品牌');
+    return brands;
   }
 }
 

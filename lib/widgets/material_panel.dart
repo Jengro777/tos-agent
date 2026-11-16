@@ -29,10 +29,10 @@ class MaterialPanel extends StatefulWidget {
   final ValueChanged<bool> onMaterialAvailabilityChanged;
 
   @override
-  State<MaterialPanel> createState() => _MaterialPanelState();
+  State<MaterialPanel> createState() => MaterialPanelState();
 }
 
-class _MaterialPanelState extends State<MaterialPanel> {
+class MaterialPanelState extends State<MaterialPanel> {
   final List<PickedUpload> _uploads = [];
   final TextEditingController _productInfoController = TextEditingController();
   bool _isPicking = false;
@@ -93,6 +93,10 @@ class _MaterialPanelState extends State<MaterialPanel> {
     _lastMaterialAvailability = available;
     widget.onMaterialAvailabilityChanged(available);
   }
+
+  List<PickedUpload> get sourceUploads => List.unmodifiable(_uploads);
+
+  String get sourceDescription => _productInfoController.text.trim();
 
   @override
   Widget build(BuildContext context) {

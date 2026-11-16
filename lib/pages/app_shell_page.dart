@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../models/merchant_product.dart';
 import '../models/seller_account.dart';
 import '../services/seller_auth_service.dart';
+import '../services/merchant_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/seller_store_switcher_dialog.dart';
 import '../widgets/prompt_editor_dialog.dart';
@@ -11,9 +15,14 @@ import 'product_publisher_page.dart';
 import 'prompt_page.dart';
 
 class AppShellPage extends StatefulWidget {
-  const AppShellPage({super.key, this.sellerAuthService});
+  const AppShellPage({
+    super.key,
+    this.sellerAuthService,
+    this.merchantApiFactory,
+  });
 
   final SellerAuthService? sellerAuthService;
+  final MerchantApiService Function(SellerSession session)? merchantApiFactory;
 
   @override
   State<AppShellPage> createState() => _AppShellPageState();
@@ -23,6 +32,9 @@ class _AppShellPageState extends State<AppShellPage> {
   late final SellerAuthService _sellerAuthService;
   int _selectedIndex = 0;
   String? _editingDraftName;
+  String? _editingDraftId;
+  int _draftRefreshRevision = 0;
+  int _reviewRefreshRevision = 0;
   String _defaultModel = 'DeepSeek Flash';
   String _publishProductSystemPrompt = defaultPublishProductSystemPrompt;
   String _assistantSystemPrompt = defaultAssistantSystemPrompt;
@@ -90,20 +102,31 @@ class _AppShellPageState extends State<AppShellPage> {
         activeStore: _activeStore,
         onOpenStoreSwitcher: _openStoreSwitcher,
         onEnsureActiveStore: _ensureActiveStore,
+        merchantApiFactory: _createMerchantApi,
       ),
       _editingDraftName == null
-          ? DraftBoxPage(onEditDraft: _openDraftEditor)
+          ? DraftBoxPage(
+              loadItems: _loadDrafts,
+              refreshRevision: _draftRefreshRevision,
+              onEditDraft: _openDraftEditor,
+              onCreateDraft: () => _selectDestination(0),
+            )
           : ProductPublisherPage(
               key: ValueKey('draft-editor-$_editingDraftName'),
               draftName: _editingDraftName,
+              draftId: _editingDraftId,
               defaultModel: _defaultModel,
               onDefaultModelChanged: _changeDefaultModel,
               onBack: _closeDraftEditor,
               activeStore: _activeStore,
               onOpenStoreSwitcher: _openStoreSwitcher,
               onEnsureActiveStore: _ensureActiveStore,
+              merchantApiFactory: _createMerchantApi,
             ),
-      const PendingReviewPage(),
+      PendingReviewPage(
+        loadItems: _loadPendingReview,
+        refreshRevision: _reviewRefreshRevision,
+      ),
       const ModelPage(),
       PromptPage(
         publishProductPrompt: _publishProductSystemPrompt,
@@ -160,22 +183,32 @@ class _AppShellPageState extends State<AppShellPage> {
     setState(() {
       if (index == 1 && wasEditingDraft) {
         _editingDraftName = null;
+        _editingDraftId = null;
       } else {
         _selectedIndex = index;
-        if (index != 1) _editingDraftName = null;
+        if (index != 1) {
+          _editingDraftName = null;
+          _editingDraftId = null;
+        }
+        if (index == 1) _draftRefreshRevision++;
+        if (index == 2) _reviewRefreshRevision++;
       }
     });
   }
 
-  void _openDraftEditor(String draftName) {
+  void _openDraftEditor(MerchantProductSummary draft) {
     setState(() {
-      _editingDraftName = draftName;
+      _editingDraftName = draft.title;
+      _editingDraftId = draft.id;
       _selectedIndex = 1;
     });
   }
 
   void _closeDraftEditor() {
-    setState(() => _editingDraftName = null);
+    setState(() {
+      _editingDraftName = null;
+      _editingDraftId = null;
+    });
   }
 
   void _changeDefaultModel(String model) {
@@ -254,6 +287,35 @@ class _AppShellPageState extends State<AppShellPage> {
           ? '已退出店铺 ${removed?.username ?? ''}'
           : '已退出店铺 ${removed?.username ?? ''}，当前店铺：${next.username}',
     );
+  }
+
+  Future<List<MerchantProductSummary>> _loadDrafts() {
+    return _loadQueue((service) => service.loadDrafts());
+  }
+
+  Future<List<MerchantProductSummary>> _loadPendingReview() {
+    return _loadQueue((service) => service.loadPendingReview());
+  }
+
+  Future<List<MerchantProductSummary>> _loadQueue(
+    Future<List<MerchantProductSummary>> Function(MerchantApiService service)
+    loader,
+  ) async {
+    final initialStore = _activeStore;
+    if (initialStore == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final store = await _ensureActiveStore();
+    final items = await loader(_createMerchantApi(store));
+    if (_activeStoreKey != store.key) {
+      throw const MerchantApiException('店铺账号已切换，请重新刷新列表');
+    }
+    return items;
+  }
+
+  MerchantApiService _createMerchantApi(SellerSession session) {
+    return widget.merchantApiFactory?.call(session) ??
+        MerchantApiService(session: session);
   }
 
   void _showMessage(String message) {

@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'package:ai_product_publisher/app.dart';
+import 'package:ai_product_publisher/models/seller_account.dart';
+import 'package:ai_product_publisher/services/merchant_api_service.dart';
+import 'package:ai_product_publisher/services/seller_auth_service.dart';
 import 'package:ai_product_publisher/widgets/ai_chat_panel.dart';
 import 'package:ai_product_publisher/widgets/ai_workspace_panel.dart';
 import 'package:ai_product_publisher/widgets/material_panel.dart';
@@ -6,6 +11,8 @@ import 'package:ai_product_publisher/widgets/ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   testWidgets('renders the publisher workspace and switches tabs', (
@@ -292,14 +299,72 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const AiProductPublisherApp());
+    final auth = SellerAuthService(
+      environment: SellerEnvironment.test,
+      client: MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'code': 0,
+            'data': {
+              'access_token': 'access',
+              'refresh_token': 'refresh',
+              'token_type': 'Bearer',
+              'expires_in': 3600,
+              'scope': 'seller_server',
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final merchantClient = MockClient((request) async {
+      if (request.url.path.endsWith('/product/goods/seller/draft/query')) {
+        return _merchantRecords([
+          _merchantRecord(id: 'draft-1', title: 'SoundMax 无线降噪耳机'),
+        ]);
+      }
+      if (request.url.path.endsWith('/product/goods/seller/check/query')) {
+        return _merchantRecords([
+          _merchantRecord(
+            id: 'review-1',
+            title: 'Smart Fitness Watch S8',
+            examineStatus: '1',
+          ),
+        ]);
+      }
+      return _merchantCatalogResponse(request);
+    });
+    await tester.pumpWidget(
+      AiProductPublisherApp(
+        sellerAuthService: auth,
+        merchantApiFactory: (session) =>
+            MerchantApiService(session: session, client: merchantClient),
+      ),
+    );
     await tester.pumpAndSettle();
 
+    await _loginTestStore(tester);
+    expect(find.text('tos123'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sidebar-nav-1')));
     await tester.pumpAndSettle();
 
     expect(find.text('草稿箱'), findsWidgets);
     expect(find.text('全部草稿'), findsOneWidget);
+    final queueErrorText = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const Key('queue-error-banner')),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((text) => text.data)
+        .whereType<String>()
+        .join(' ');
+    expect(
+      find.byKey(const Key('queue-error-banner')),
+      findsNothing,
+      reason: queueErrorText,
+    );
     expect(find.text('SoundMax 无线降噪耳机'), findsOneWidget);
     expect(find.text('继续编辑'), findsWidgets);
 
@@ -537,4 +602,80 @@ void main() {
     expect(find.textContaining('已整理发货时效'), findsOneWidget);
     expect(find.text('单位设置'), findsWidgets);
   });
+}
+
+Future<void> _loginTestStore(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('store-switcher-card')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('workspace-menu-stores')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('store-login-open')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('store-login-submit')));
+  await tester.pumpAndSettle();
+}
+
+http.Response _merchantRecords(List<Map<String, dynamic>> records) {
+  return _jsonHttpResponse({
+    'code': 0,
+    'data': {'records': records, 'total': records.length},
+  });
+}
+
+Map<String, dynamic> _merchantRecord({
+  required String id,
+  required String title,
+  String examineStatus = '',
+}) {
+  return {
+    'id': id,
+    'goodTitle': title,
+    'tsin': 'TSIN-$id',
+    'categoryName': '数码产品 > 耳机 > 无线耳机',
+    'price': '399',
+    'stock': 100,
+    'updateTime': '2026-11-16 10:00:00',
+    'examineStatus': examineStatus,
+  };
+}
+
+http.Response _merchantCatalogResponse(http.BaseRequest request) {
+  final path = request.url.path;
+  Object data;
+  if (path.endsWith('/product/category/list/tree')) {
+    data = [
+      {
+        'id': 42,
+        'cnName': '数码产品',
+        'children': [
+          {
+            'id': 43,
+            'cnName': '耳机',
+            'children': [
+              {'id': 44, 'cnName': '无线耳机'},
+            ],
+          },
+        ],
+      },
+    ];
+  } else if (path.endsWith('/product/brand/seller/list/can/use')) {
+    data = [
+      {'id': 7, 'brandName': 'SoundMax'},
+    ];
+  } else if (path.contains('/get/serviceConfig/')) {
+    data = {'configs': <Object>[]};
+  } else if (path.contains('/listGoodsAttributeByCategoryId')) {
+    data = <Object>[];
+  } else {
+    return _jsonHttpResponse({'code': 0, 'msg': '商品发布成功'});
+  }
+  return _jsonHttpResponse({'code': 0, 'data': data});
+}
+
+http.Response _jsonHttpResponse(Map<String, dynamic> payload) {
+  return http.Response.bytes(
+    utf8.encode(jsonEncode(payload)),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
 }

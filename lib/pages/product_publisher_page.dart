@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/ai_chat_controller.dart';
 import '../models/ai_optimization.dart';
+import '../models/merchant_product.dart';
 import '../models/model_capabilities.dart';
 import '../models/seller_account.dart';
+import '../services/merchant_api_service.dart';
+import '../services/merchant_publish_mapper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ai_chat_panel.dart';
 import '../widgets/ai_workspace_panel.dart';
 import '../widgets/material_panel.dart';
+import '../widgets/product_info_tab.dart';
 import '../widgets/prompt_editor_dialog.dart';
 import '../widgets/ui_kit.dart';
 
@@ -15,21 +21,25 @@ class ProductPublisherPage extends StatefulWidget {
   const ProductPublisherPage({
     super.key,
     this.draftName,
+    this.draftId,
     this.onBack,
     this.defaultModel = 'DeepSeek Flash',
     this.onDefaultModelChanged,
     this.activeStore,
     this.onOpenStoreSwitcher,
     this.onEnsureActiveStore,
+    this.merchantApiFactory,
   });
 
   final String? draftName;
+  final String? draftId;
   final VoidCallback? onBack;
   final String defaultModel;
   final ValueChanged<String>? onDefaultModelChanged;
   final SellerSession? activeStore;
   final VoidCallback? onOpenStoreSwitcher;
   final Future<SellerSession> Function()? onEnsureActiveStore;
+  final MerchantApiService Function(SellerSession session)? merchantApiFactory;
 
   @override
   State<ProductPublisherPage> createState() => _ProductPublisherPageState();
@@ -48,6 +58,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScrollController _workspaceScrollController = ScrollController();
   final AiChatController _chatController = AiChatController();
+  final GlobalKey<ProductInfoTabState> _productFormKey =
+      GlobalKey<ProductInfoTabState>();
+  final GlobalKey<MaterialPanelState> _materialPanelKey =
+      GlobalKey<MaterialPanelState>();
   bool _isAnalyzing = false;
   bool _isAnalysisComplete = false;
   int _analysisRun = 0;
@@ -64,11 +78,17 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   bool _hasProductMaterials = false;
   bool _hasSelectedProductTarget = false;
   bool _hasSelectedOtherTarget = false;
+  bool _isSubmitting = false;
+  List<MerchantCategory> _categories = const [];
+  List<MerchantBrand> _brands = const [];
 
   @override
   void initState() {
     super.initState();
     _defaultModel = widget.defaultModel;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadMerchantCatalog());
+    });
   }
 
   @override
@@ -76,6 +96,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     super.didUpdateWidget(oldWidget);
     if (widget.defaultModel != oldWidget.defaultModel) {
       _defaultModel = widget.defaultModel;
+    }
+    if (widget.activeStore?.key != oldWidget.activeStore?.key) {
+      unawaited(_loadMerchantCatalog());
     }
   }
 
@@ -128,35 +151,107 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _showMessage('已清除生成的产品信息');
   }
 
-  void _saveDraft() {
-    _showMessage(widget.draftName == null ? '草稿已保存' : '草稿修改已保存');
+  Future<void> _saveDraft() async {
+    await _submitProduct(isDraft: true);
   }
 
   Future<void> _publish() async {
-    if (!_isAnalysisComplete) {
+    await _submitProduct(isDraft: false);
+  }
+
+  Future<void> _submitProduct({required bool isDraft}) async {
+    if (_isSubmitting) return;
+    if (!isDraft && !_isAnalysisComplete) {
       _showMessage('请先完成 AI 分析');
       return;
     }
-    final store = widget.activeStore;
-    if (store == null) {
+    if (widget.activeStore == null) {
       _showMessage('请先登录并选择店铺');
       widget.onOpenStoreSwitcher?.call();
       return;
     }
-    SellerSession publishingStore;
-    try {
-      publishingStore =
-          await widget.onEnsureActiveStore?.call() ?? widget.activeStore!;
-    } on Object catch (error) {
-      if (mounted) _showMessage(error.toString());
+    final productState = _productFormKey.currentState;
+    if (productState == null) {
+      _showMessage('商品表单尚未准备好');
       return;
     }
-    if (!mounted) return;
-    _showMessage(
-      widget.draftName == null
-          ? '商品发布请求已提交到 ${publishingStore.displayName}'
-          : '草稿已提交到 ${publishingStore.displayName} 审核',
-    );
+    final snapshot = productState.toPublishSnapshot();
+    setState(() => _isSubmitting = true);
+    try {
+      final publishingStore =
+          await widget.onEnsureActiveStore?.call() ?? widget.activeStore!;
+      final service = _merchantService(publishingStore);
+      var categories = _categories;
+      var brands = _brands;
+      if (categories.isEmpty || brands.isEmpty) {
+        final catalogs = await Future.wait([
+          service.loadCategories(),
+          service.loadBrands(),
+        ]);
+        categories = catalogs[0] as List<MerchantCategory>;
+        brands = catalogs[1] as List<MerchantBrand>;
+      }
+      final category = _findCategory(categories, snapshot.categoryPath);
+      if (category == null) {
+        throw const FormatException('未匹配到真实平台分类，请重新选择商品分类');
+      }
+      final services = await service.loadCategoryServices(category.id);
+      final platformAttributes = await service.loadCategoryAttributes(
+        category.id,
+      );
+      final uploads =
+          _materialPanelKey.currentState?.sourceUploads
+              .where((file) => file.isImage && file.bytes != null)
+              .toList() ??
+          [];
+      final uploadedUrls = <String>[];
+      for (final file in uploads.take(12)) {
+        uploadedUrls.add(await service.uploadProductImage(file));
+      }
+      final carousel = [...uploadedUrls.take(5), ...snapshot.mediaImageUrls];
+      final details = [...uploadedUrls.skip(5), ...snapshot.detailImageUrls];
+      final payload = MerchantPublishMapper.build(
+        product: snapshot,
+        categories: categories,
+        brands: brands,
+        carouselImages: carousel.toSet().toList(),
+        detailImages: details.toSet().toList(),
+        services: services,
+        platformAttributes: platformAttributes,
+        isDraft: isDraft,
+      );
+      final response = isDraft && widget.draftId != null
+          ? await service.updateDraft(widget.draftId!, payload)
+          : await service.submitProduct(payload);
+      final message = _merchantMessage(response, isDraft);
+      if (mounted) _showMessage(message);
+    } on Object catch (error) {
+      if (mounted) _showMessage(error.toString());
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  MerchantCategory? _findCategory(
+    List<MerchantCategory> categories,
+    String selected,
+  ) {
+    final normalized = selected.trim().toLowerCase();
+    for (final category in categories) {
+      if (category.path.trim().toLowerCase() == normalized) return category;
+    }
+    return null;
+  }
+
+  String _merchantMessage(Map<String, dynamic> response, bool isDraft) {
+    final message = response['msg']?.toString().trim() ?? '';
+    if (message.isNotEmpty) return message;
+    return isDraft ? '草稿已保存到商家后台' : '商品已提交到商家后台';
+  }
+
+  MerchantApiService _merchantService(SellerSession session) {
+    return widget.merchantApiFactory?.call(session) ??
+        MerchantApiService(session: session);
   }
 
   void _showMessage(String message) {
@@ -171,6 +266,34 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
+  }
+
+  Future<void> _loadMerchantCatalog() async {
+    if (widget.activeStore == null) {
+      if (_categories.isNotEmpty || _brands.isNotEmpty) {
+        setState(() {
+          _categories = const [];
+          _brands = const [];
+        });
+      }
+      return;
+    }
+    try {
+      final session =
+          await widget.onEnsureActiveStore?.call() ?? widget.activeStore!;
+      final service = _merchantService(session);
+      final results = await Future.wait([
+        service.loadCategories(),
+        service.loadBrands(),
+      ]);
+      if (!mounted || widget.activeStore?.key != session.key) return;
+      setState(() {
+        _categories = results[0] as List<MerchantCategory>;
+        _brands = results[1] as List<MerchantBrand>;
+      });
+    } on Object catch (error) {
+      if (mounted) _showMessage('平台分类与品牌加载失败：$error');
+    }
   }
 
   void _openPromptDialog() {
@@ -301,6 +424,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                           SizedBox(
                             height: 620,
                             child: MaterialPanel(
+                              key: _materialPanelKey,
                               desktop: false,
                               onMessage: _showMessage,
                               isAnalyzing: _isAnalyzing,
@@ -320,6 +444,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               maxWidth: isDraft ? 820 : double.infinity,
                             ),
                             child: AiWorkspacePanel(
+                              productFormKey: _productFormKey,
+                              categories: _categories,
+                              brands: _brands,
                               desktop: false,
                               initialProductName: widget.draftName,
                               publishLabel: isDraft ? '提交审核' : '发布商品',
@@ -367,6 +494,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                             .clamp(360.0, 900.0))
                         .toDouble();
                 final desktopWorkspace = AiWorkspacePanel(
+                  productFormKey: _productFormKey,
+                  categories: _categories,
+                  brands: _brands,
                   desktop: true,
                   initialProductName: widget.draftName,
                   publishLabel: isDraft ? '提交审核' : '发布商品',
@@ -420,6 +550,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               Expanded(
                                 flex: 3,
                                 child: MaterialPanel(
+                                  key: _materialPanelKey,
                                   desktop: true,
                                   onMessage: _showMessage,
                                   isAnalyzing: _isAnalyzing,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/ai_optimization.dart';
+import '../models/merchant_product.dart';
 import '../theme/app_theme.dart';
 import 'other_info_tab.dart';
 import 'product_info_tab.dart';
@@ -31,6 +32,9 @@ class AiWorkspacePanel extends StatefulWidget {
     required this.onSaveDraft,
     required this.onPublish,
     required this.onMessage,
+    this.productFormKey,
+    this.categories = const [],
+    this.brands = const [],
   });
 
   final bool desktop;
@@ -55,6 +59,9 @@ class AiWorkspacePanel extends StatefulWidget {
   final VoidCallback onSaveDraft;
   final VoidCallback onPublish;
   final ValueChanged<String> onMessage;
+  final GlobalKey<ProductInfoTabState>? productFormKey;
+  final List<MerchantCategory> categories;
+  final List<MerchantBrand> brands;
 
   @override
   State<AiWorkspacePanel> createState() => _AiWorkspacePanelState();
@@ -91,6 +98,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
             alignment: Alignment.topLeft,
             children: [
               ProductInfoTab(
+                key: widget.productFormKey,
                 initialProductName: widget.initialProductName,
                 selectedAiTarget: widget.selectedAiTarget,
                 selectedAiAssetLabels: widget.selectedAiAssetLabels,
@@ -101,6 +109,8 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 isAnalysisComplete: widget.isAnalysisComplete,
                 resetRun: widget.resetRun,
                 onMessage: widget.onMessage,
+                categories: widget.categories,
+                brands: widget.brands,
               ),
               OtherInfoTab(
                 selectedAiTarget: widget.selectedOtherAiTarget,

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
+import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,24 +21,71 @@ void main() {
       client: MockClient((request) async {
         final username =
             Uri.splitQueryString(request.body)['username'] ?? 'unknown';
+        return _jsonResponse({
+          'code': 0,
+          'msg': 'ok',
+          'data': {
+            'access_token': 'access-$username',
+            'refresh_token': 'refresh-$username',
+            'token_type': 'Bearer',
+            'expires_in': 3600,
+            'scope': 'seller_server',
+          },
+        });
+      }),
+    );
+    final merchantClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/product/category/list/tree')) {
+        return _jsonResponse({
+          'code': 0,
+          'data': [
+            {
+              'id': 42,
+              'cnName': '数码产品',
+              'children': [
+                {
+                  'id': 43,
+                  'cnName': '耳机',
+                  'children': [
+                    {'id': 44, 'cnName': '无线耳机'},
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if (path.endsWith('/product/brand/seller/list/can/use')) {
         return http.Response(
           jsonEncode({
             'code': 0,
-            'msg': 'ok',
-            'data': {
-              'access_token': 'access-$username',
-              'refresh_token': 'refresh-$username',
-              'token_type': 'Bearer',
-              'expires_in': 3600,
-              'scope': 'seller_server',
-            },
+            'data': [
+              {'id': 7, 'brandName': 'SoundMax'},
+            ],
           }),
           200,
         );
-      }),
-    );
+      }
+      if (path.contains('/get/serviceConfig/')) {
+        return _jsonResponse({
+          'code': 0,
+          'data': {'configs': <Object>[]},
+        });
+      }
+      if (path.contains('/listGoodsAttributeByCategoryId')) {
+        return _jsonResponse({'code': 0, 'data': <Object>[]});
+      }
+      return _jsonResponse({'code': 0, 'msg': '商品发布成功'});
+    });
 
-    await tester.pumpWidget(AiProductPublisherApp(sellerAuthService: auth));
+    await tester.pumpWidget(
+      AiProductPublisherApp(
+        sellerAuthService: auth,
+        merchantApiFactory: (session) =>
+            MerchantApiService(session: session, client: merchantClient),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('本地工作区'), findsOneWidget);
@@ -74,11 +122,38 @@ void main() {
     await tester.tap(find.byKey(const Key('model-capability-confirm')));
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('product-media-url-input')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('product-media-url-input')),
+      'https://cdn.example.com/product.jpg',
+    );
+    await tester.ensureVisible(find.byKey(const Key('product-media-add-url')));
+    await tester.tap(find.byKey(const Key('product-media-add-url')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('publisher-publish')));
     await tester.pumpAndSettle();
 
-    expect(find.text('商品发布请求已提交到 store-b · ghana'), findsOneWidget);
+    expect(
+      find.text('商品发布成功'),
+      findsOneWidget,
+      reason: tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data)
+          .whereType<String>()
+          .where((text) => text.contains('失败') || text.contains('错误'))
+          .join(' '),
+    );
   });
+}
+
+http.Response _jsonResponse(Map<String, dynamic> payload) {
+  return http.Response.bytes(
+    utf8.encode(jsonEncode(payload)),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
 }
 
 Future<void> _loginStore(WidgetTester tester, String username) async {

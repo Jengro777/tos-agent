@@ -113,6 +113,19 @@ flutter run --dart-define=TOSPINO_SELLER_ENV=test
 flutter build web --dart-define=TOSPINO_SELLER_ENV=release
 ```
 
+## 商家后台接口
+
+商品业务已接入商家后台真实接口，并使用当前选中店铺的 Access Token：
+
+- 商品发布/保存草稿：`POST /product/goods/seller/add`
+- 草稿列表：`GET /product/goods/seller/draft/query`
+- 草稿更新：`PUT /product/goods/seller/draftsUpdateGoodsInfoById`
+- 待审核列表：`GET /product/goods/seller/check/query`
+- 分类树、可用品牌、类目服务承诺和类目属性从对应商户接口动态读取
+- 商品图片上传到商家后台 `product-pic-bucket`
+
+接口错误、登录失效和平台字段校验失败会直接显示在页面中，不再使用本地模拟草稿或模拟发布成功结果。
+
 ## 说明
 
 原 HTML 内含硬编码的第三方 API 密钥，该项目未迁移该密钥，也不直接调用外部模型接口。点击“开始生成”和 AI 对话优化均使用本地演示逻辑填充或调整示例商品数据，便于完整验收界面状态和交互。接入真实后端时，可将分析和对话请求封装在独立服务层中，并从前端移除任何密钥。
