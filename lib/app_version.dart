@@ -1,6 +1,6 @@
 abstract final class AppVersion {
   static const value = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '0.1.5',
+    defaultValue: '0.1.6',
   );
 }

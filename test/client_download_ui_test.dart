@@ -34,7 +34,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('client-download-release')), findsOneWidget);
-    expect(find.text('最新完整版本 v0.1.5'), findsOneWidget);
+    expect(find.text('最新完整版本 v0.1.6'), findsOneWidget);
     expect(find.byKey(const Key('client-download-windows')), findsOneWidget);
     expect(
       find.byKey(const Key('client-download-macos-arm64')),
@@ -66,7 +66,7 @@ void main() {
       find.descendant(of: find.byType(Dialog), matching: find.text('下载桌面客户端')),
       findsOneWidget,
     );
-    expect(find.text('最新完整版本 v0.1.5'), findsOneWidget);
+    expect(find.text('最新完整版本 v0.1.6'), findsOneWidget);
   });
 }
 
@@ -78,8 +78,8 @@ ClientDownloadService _downloadService() {
     client: MockClient(
       (_) async => http.Response(
         jsonEncode({
-          'version': '0.1.5',
-          'tag': 'v0.1.5',
+          'version': '0.1.6',
+          'tag': 'v0.1.6',
           'publishedAt': '2026-11-16T10:00:00Z',
           'assets': {
             for (final platform in [
@@ -92,7 +92,7 @@ ClientDownloadService _downloadService() {
                 'name': 'tospino-agent-$platform',
                 'size': 1024 * 1024,
                 'downloadUrl':
-                    'https://download.example.com/api/client-download/v0.1.5/$platform',
+                    'https://download.example.com/api/client-download/v0.1.6/$platform',
               },
           },
         }),
