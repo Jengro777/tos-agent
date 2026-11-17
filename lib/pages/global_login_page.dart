@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/seller_account.dart';
+import '../services/client_download_service.dart';
 import '../services/seller_auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/client_download_dialog.dart';
 import '../widgets/ui_kit.dart';
 
 class GlobalLoginPage extends StatefulWidget {
   const GlobalLoginPage({
     super.key,
     required this.authService,
+    required this.clientDownloadService,
     required this.onLoggedIn,
   });
 
   final SellerAuthService authService;
+  final ClientDownloadService clientDownloadService;
   final ValueChanged<SellerSession> onLoggedIn;
 
   @override
@@ -70,6 +74,10 @@ class _GlobalLoginPageState extends State<GlobalLoginPage> {
     }
   }
 
+  void _openClientDownload() {
+    ClientDownloadDialog.show(context, service: widget.clientDownloadService);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -112,6 +120,7 @@ class _GlobalLoginPageState extends State<GlobalLoginPage> {
                                           _obscurePassword = !_obscurePassword,
                                     ),
                                     onLogin: _login,
+                                    onDownloadClient: _openClientDownload,
                                   ),
                                 ),
                               ],
@@ -135,6 +144,7 @@ class _GlobalLoginPageState extends State<GlobalLoginPage> {
                                           _obscurePassword = !_obscurePassword,
                                     ),
                                     onLogin: _login,
+                                    onDownloadClient: _openClientDownload,
                                   ),
                                 ],
                               ),
@@ -390,6 +400,7 @@ class _LoginCard extends StatelessWidget {
     required this.error,
     required this.onTogglePassword,
     required this.onLogin,
+    required this.onDownloadClient,
   });
 
   final SellerAuthService authService;
@@ -400,6 +411,7 @@ class _LoginCard extends StatelessWidget {
   final String? error;
   final VoidCallback onTogglePassword;
   final VoidCallback onLogin;
+  final VoidCallback onDownloadClient;
 
   @override
   Widget build(BuildContext context) {
@@ -467,6 +479,15 @@ class _LoginCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(width: 8),
+                AppButton(
+                  key: const Key('login-client-download'),
+                  label: '下载客户端',
+                  icon: Icons.download_rounded,
+                  onPressed: onDownloadClient,
+                  variant: AppButtonVariant.outline,
+                  small: true,
                 ),
               ],
             ),

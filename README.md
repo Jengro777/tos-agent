@@ -117,6 +117,15 @@ Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给
 macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
 如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。
 
+## 客户端下载
+
+登录页和登录后的工作台都提供 Windows、macOS 和 Linux 客户端下载入口。由于 GitHub
+仓库是私有的，下载地址通过 Cloudflare Pages Function 代理私有 Release，只向用户返回
+四个桌面安装包都已经上传的完整版本。新版本打包未完成时继续提供上一个完整版本。
+
+Cloudflare 的 `GITHUB_TOKEN` 配置、部署方式和 `CLIENT_DOWNLOAD_ENDPOINT` 构建变量
+说明见 [`docs/client-downloads.md`](docs/client-downloads.md)。
+
 ## 店铺登录环境
 
 应用没有店铺会话时只显示全局店铺登录页，不会渲染工作台导航或商品内容。登录

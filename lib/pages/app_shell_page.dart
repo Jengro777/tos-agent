@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import '../app_version.dart';
 import '../models/merchant_product.dart';
 import '../models/seller_account.dart';
+import '../services/client_download_service.dart';
 import '../services/seller_auth_service.dart';
 import '../services/merchant_api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/client_download_dialog.dart';
 import '../widgets/seller_store_switcher_dialog.dart';
 import '../widgets/prompt_editor_dialog.dart';
 import 'global_login_page.dart';
@@ -20,11 +22,13 @@ class AppShellPage extends StatefulWidget {
   const AppShellPage({
     super.key,
     this.sellerAuthService,
+    this.clientDownloadService,
     this.merchantApiFactory,
     this.initialStores = const [],
   });
 
   final SellerAuthService? sellerAuthService;
+  final ClientDownloadService? clientDownloadService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
   final List<SellerSession> initialStores;
 
@@ -34,6 +38,7 @@ class AppShellPage extends StatefulWidget {
 
 class _AppShellPageState extends State<AppShellPage> {
   late final SellerAuthService _sellerAuthService;
+  late final ClientDownloadService _clientDownloadService;
   int _selectedIndex = 0;
   String? _editingDraftName;
   String? _editingDraftId;
@@ -95,6 +100,8 @@ class _AppShellPageState extends State<AppShellPage> {
   void initState() {
     super.initState();
     _sellerAuthService = widget.sellerAuthService ?? SellerAuthService();
+    _clientDownloadService =
+        widget.clientDownloadService ?? ClientDownloadService();
     for (final store in widget.initialStores) {
       if (_stores.containsKey(store.key)) continue;
       _stores[store.key] = store;
@@ -104,10 +111,19 @@ class _AppShellPageState extends State<AppShellPage> {
   }
 
   @override
+  void dispose() {
+    if (widget.clientDownloadService == null) {
+      _clientDownloadService.close();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (_activeStore == null) {
       return GlobalLoginPage(
         authService: _sellerAuthService,
+        clientDownloadService: _clientDownloadService,
         onLoggedIn: _addStore,
       );
     }
@@ -175,6 +191,7 @@ class _AppShellPageState extends State<AppShellPage> {
                   onManageStores: _openStoreSwitcher,
                   onOpenPrompt: () => _selectDestination(4),
                   onOpenModel: () => _selectDestination(3),
+                  onDownloadClient: _openClientDownload,
                 ),
                 Expanded(child: pageStack),
               ],
@@ -188,6 +205,7 @@ class _AppShellPageState extends State<AppShellPage> {
                 selectedIndex: _selectedIndex,
                 destinations: _compactDestinations,
                 onSelected: _selectDestination,
+                onDownloadClient: _openClientDownload,
               ),
             ],
           );
@@ -212,6 +230,12 @@ class _AppShellPageState extends State<AppShellPage> {
         if (index == 2) _reviewRefreshRevision++;
       }
     });
+  }
+
+  void _openClientDownload() {
+    unawaited(
+      ClientDownloadDialog.show(context, service: _clientDownloadService),
+    );
   }
 
   void _openDraftEditor(MerchantProductSummary draft) {
@@ -392,6 +416,7 @@ class _WorkspaceSidebar extends StatelessWidget {
     required this.onManageStores,
     required this.onOpenPrompt,
     required this.onOpenModel,
+    required this.onDownloadClient,
   });
 
   final int selectedIndex;
@@ -401,6 +426,7 @@ class _WorkspaceSidebar extends StatelessWidget {
   final VoidCallback onManageStores;
   final VoidCallback onOpenPrompt;
   final VoidCallback onOpenModel;
+  final VoidCallback onDownloadClient;
 
   @override
   Widget build(BuildContext context) {
@@ -451,18 +477,39 @@ class _WorkspaceSidebar extends StatelessWidget {
                     onOpenModel: onOpenModel,
                   ),
                   const SizedBox(height: 10),
-                  const Padding(
-                    padding: EdgeInsets.only(left: 6),
-                    child: Text(
-                      '版本号 ${AppVersion.value}',
-                      key: Key('app-version-label'),
-                      textAlign: TextAlign.left,
-                      style: TextStyle(
-                        color: AppColors.textFaint,
-                        fontSize: 10,
-                        height: 1.2,
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: 6),
+                          child: Text(
+                            '版本号 ${AppVersion.value}',
+                            key: Key('app-version-label'),
+                            textAlign: TextAlign.left,
+                            style: TextStyle(
+                              color: AppColors.textFaint,
+                              fontSize: 10,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      TextButton.icon(
+                        key: const Key('workspace-client-download'),
+                        onPressed: onDownloadClient,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          foregroundColor: AppColors.purple700,
+                        ),
+                        icon: const Icon(Icons.download_rounded, size: 13),
+                        label: const Text(
+                          '下载客户端',
+                          style: TextStyle(fontSize: 9),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -890,11 +937,13 @@ class _CompactNavigation extends StatelessWidget {
     required this.selectedIndex,
     required this.destinations,
     required this.onSelected,
+    required this.onDownloadClient,
   });
 
   final int selectedIndex;
   final List<_NavigationDestination> destinations;
   final ValueChanged<int> onSelected;
+  final VoidCallback onDownloadClient;
 
   @override
   Widget build(BuildContext context) {
@@ -917,6 +966,18 @@ class _CompactNavigation extends StatelessWidget {
                   onTap: () => onSelected(index),
                 ),
               ),
+            Expanded(
+              child: _CompactNavigationItem(
+                key: const Key('compact-client-download'),
+                destination: const _NavigationDestination(
+                  label: '下载',
+                  icon: Icons.download_outlined,
+                  selectedIcon: Icons.download_rounded,
+                ),
+                selected: false,
+                onTap: onDownloadClient,
+              ),
+            ),
           ],
         ),
       ),

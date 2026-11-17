@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
+import 'package:ai_product_publisher/services/client_download_service.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
 import 'package:http/http.dart' as http;
@@ -23,10 +24,12 @@ const authenticatedTestStore = SellerSession(
 
 AiProductPublisherApp testPublisherApp({
   SellerAuthService? sellerAuthService,
+  ClientDownloadService? clientDownloadService,
   MerchantApiService Function(SellerSession session)? merchantApiFactory,
 }) {
   return AiProductPublisherApp(
     sellerAuthService: sellerAuthService,
+    clientDownloadService: clientDownloadService,
     merchantApiFactory:
         merchantApiFactory ??
         (session) => MerchantApiService(

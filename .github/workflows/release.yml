@@ -171,6 +171,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           EXPECTED_ARCH: ${{ matrix.expected_arch }}
           ARCH_LABEL: ${{ matrix.arch }}
+          CLIENT_DOWNLOAD_ENDPOINT: ${{ vars.CLIENT_DOWNLOAD_ENDPOINT }}
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
@@ -180,7 +181,8 @@ jobs:
             --release \
             --build-name="$version" \
             --build-number="$RUN_NUMBER" \
-            --dart-define=APP_VERSION="$version"
+            --dart-define=APP_VERSION="$version" \
+            --dart-define=CLIENT_DOWNLOAD_ENDPOINT="$CLIENT_DOWNLOAD_ENDPOINT"
 
           app="build/macos/Build/Products/Release/ai_product_publisher.app"
           binary="$app/Contents/MacOS/ai_product_publisher"
@@ -221,6 +223,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
+          CLIENT_DOWNLOAD_ENDPOINT: ${{ vars.CLIENT_DOWNLOAD_ENDPOINT }}
         run: |
           $ErrorActionPreference = "Stop"
           $version = $env:RELEASE_TAG -replace "^v", ""
@@ -229,7 +232,8 @@ jobs:
           flutter build windows --release `
             --build-name=$version `
             --build-number=$env:RUN_NUMBER `
-            "--dart-define=APP_VERSION=$version"
+            "--dart-define=APP_VERSION=$version" `
+            "--dart-define=CLIENT_DOWNLOAD_ENDPOINT=$env:CLIENT_DOWNLOAD_ENDPOINT"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $releaseDir = Join-Path $PWD "build\windows\x64\runner\Release"
@@ -286,6 +290,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
+          CLIENT_DOWNLOAD_ENDPOINT: ${{ vars.CLIENT_DOWNLOAD_ENDPOINT }}
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
@@ -296,7 +301,8 @@ jobs:
             --target-platform=linux-x64 \
             --build-name="$version" \
             --build-number="$RUN_NUMBER" \
-            --dart-define=APP_VERSION="$version"
+            --dart-define=APP_VERSION="$version" \
+            --dart-define=CLIENT_DOWNLOAD_ENDPOINT="$CLIENT_DOWNLOAD_ENDPOINT"
 
           mkdir -p dist
           bash packaging/linux/build-deb.sh \
@@ -330,6 +336,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
+          CLIENT_DOWNLOAD_ENDPOINT: ${{ vars.CLIENT_DOWNLOAD_ENDPOINT }}
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
@@ -341,6 +348,7 @@ jobs:
             --build-name="$version" \
             --build-number="$RUN_NUMBER" \
             --dart-define=APP_VERSION="$version" \
+            --dart-define=CLIENT_DOWNLOAD_ENDPOINT="$CLIENT_DOWNLOAD_ENDPOINT" \
             --dart-define=TOSPINO_SELLER_ENV=release
 
           mkdir -p dist
