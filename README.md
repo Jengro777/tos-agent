@@ -113,6 +113,8 @@ Release 包含以下产物：
 
 Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给 Cloudflare Pages
 或 Wrangler 上传。Web Release 构建固定使用正式商家环境，并将应用版本写入页面版本号。
+Cloudflare 不自行监听分支构建；GitHub Actions 在版本变化且全部构建成功后，使用固定
+Flutter `3.50.0` 生成的 `build/web` 部署 Pages。
 
 macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
 如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。
@@ -123,8 +125,9 @@ macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和�
 仓库是私有的，下载地址通过 Cloudflare Pages Function 代理私有 Release，只向用户返回
 四个桌面安装包都已经上传的完整版本。新版本打包未完成时继续提供上一个完整版本。
 
-Cloudflare 的 `GITHUB_TOKEN` 配置、部署方式和 `CLIENT_DOWNLOAD_ENDPOINT` 构建变量
-说明见 [`docs/client-downloads.md`](docs/client-downloads.md)。
+Cloudflare 的严格发布规则、`GITHUB_TOKEN` 配置、部署方式和
+`CLIENT_DOWNLOAD_ENDPOINT` 构建变量说明见
+[`docs/client-downloads.md`](docs/client-downloads.md)。
 
 ## 店铺登录环境
 

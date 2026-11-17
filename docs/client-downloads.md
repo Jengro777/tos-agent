@@ -1,7 +1,7 @@
-# 私有仓库客户端下载
+# 客户端下载与 Cloudflare 发布
 
-项目仓库是私有仓库，网页端不能直接保存 GitHub Token。客户端下载通过 Cloudflare
-Pages Function 代理 GitHub Release：
+项目仓库是私有仓库，网页端不能保存 GitHub Token。下载接口由仓库根目录的
+`functions/` 通过 GitHub API 代理 Release 资产。
 
 ```text
 GET /api/client-download/latest
@@ -11,29 +11,78 @@ GET /api/client-download/v0.1.4/macos-amd64
 GET /api/client-download/v0.1.4/linux
 ```
 
-`latest` 会检查最近的 Release，只选择 Windows x64、macOS Intel、macOS Apple
-Silicon 和 Linux x64 四个安装包都已经上传的版本。新版本仍然缺少任一安装包时，接口
-继续返回上一个完整版本；上传状态不是 `uploaded` 或大小为零的资产也不会被选中。
+`latest` 只选择 Windows x64、macOS Intel、macOS Apple Silicon 和 Linux x64
+安装包均为 `uploaded` 且大小大于零的 Release。新版本未完整上传时会返回上一个完整
+版本。
 
-## Cloudflare Pages 配置
+## 严格发布规则
 
-1. Pages 项目的仓库根目录需要保留 `functions/`，静态资源输出目录为 `build/web`。
-2. 在 Pages 项目的 `Settings > Environment variables` 中添加加密变量
-   `GITHUB_TOKEN`。
-3. GitHub Token 使用 Fine-grained token，只授予 `Jengro777/tos-agent` 仓库的
-   `Contents: Read` 权限。
-4. 可选设置 `GITHUB_OWNER` 和 `GITHUB_REPO`，默认值分别为 `Jengro777` 和
-   `tos-agent`。
+Cloudflare 不监听 `main` 自动构建。唯一发布入口是 GitHub Actions：
 
-Cloudflare 仪表盘直接上传静态文件时不支持 Pages Functions。包含下载接口的项目需要
-使用 Git 集成，或者从仓库根目录通过 Wrangler 部署：
+1. 仅当 `pubspec.yaml` 被修改时启动工作流。
+2. 比较当前版本和上一个提交的版本。
+3. 版本没有变化时，测试、打包、GitHub Release 和 Cloudflare 部署全部跳过。
+4. 版本发生变化时，使用固定 Flutter SDK `3.50.0` 打包。
+5. 应用版本和所有安装包版本都从 `pubspec.yaml` 读取，不接受 Cloudflare 或
+   GitHub 自动生成的其他版本号。
+6. macOS、Windows、Linux、Web 全部构建成功后，才创建 GitHub Release。
+7. Release 发布后，上传已经由 GitHub Actions 构建好的 `build/web`。
 
-```bash
-npx wrangler pages deploy build/web --project-name=<pages-project-name> --branch=main
+Flutter SDK 版本集中配置在 `.github/workflows/release.yml` 的：
+
+```yaml
+env:
+  FLUTTER_VERSION: "3.50.0"
 ```
 
-Web 构建默认请求同域接口 `/api/client-download/latest`。桌面客户端构建需要把
-`CLIENT_DOWNLOAD_ENDPOINT` GitHub Actions 仓库变量设置为完整的公开接口地址：
+应用版本由 `pubspec.yaml` 的 `version` 决定。例如 `version: 0.1.5` 会生成：
+
+```text
+v0.1.5
+tospino-agent-v0.1.5-macos-amd64.zip
+tospino-agent-v0.1.5-macos-arm64.zip
+tospino-agent-v0.1.5-windows-amd64-setup.exe
+tospino-agent_0.1.5_amd64.deb
+tospino-agent-web-v0.1.5.zip
+```
+
+## Cloudflare Pages
+
+Cloudflare Pages 项目只接收 GitHub Actions 上传的预构建文件，不执行 Flutter
+构建。Cloudflare 侧不需要提前创建项目：首次满足版本发布条件时，工作流会检查项目，
+不存在则自动创建，然后再上传 Web。
+
+在 GitHub 仓库的 `Settings > Secrets and variables > Actions` 配置：
+
+```text
+CLOUDFLARE_ACCOUNT_ID=<secret>
+CLOUDFLARE_API_TOKEN=<secret>
+CLOUDFLARE_PAGES_PROJECT=tos-agent
+```
+
+`CLOUDFLARE_API_TOKEN` 需要 Cloudflare Pages `Edit` 权限。
+
+工作流在版本变化并且所有构建成功后执行：
+
+```bash
+npx wrangler pages deploy build/cloudflare-web \
+  --project-name=tos-agent \
+  --branch=main
+```
+
+Cloudflare Pages 项目的运行时变量中还需要添加加密变量：
+
+```text
+GITHUB_TOKEN=<Fine-grained Token>
+```
+
+该 Token 只需要 `Jengro777/tos-agent` 仓库的 `Contents: Read` 权限，用于下载接口
+读取私有 Release。
+
+## 桌面客户端下载地址
+
+Web 端自动请求同域接口，不需要额外配置。桌面客户端需要把 GitHub Actions
+Repository Variable `CLIENT_DOWNLOAD_ENDPOINT` 设置为：
 
 ```text
 https://<pages-domain>/api/client-download/latest
@@ -41,15 +90,13 @@ https://<pages-domain>/api/client-download/latest
 
 例如：
 
-```bash
-flutter build windows --release \
-  --dart-define=CLIENT_DOWNLOAD_ENDPOINT=https://download.example.com/api/client-download/latest
+```text
+https://tos-agent.pages.dev/api/client-download/latest
 ```
 
-## 发布顺序保证
+## 注意
 
-- 版本号没有变化时不会构建或发布安装包。
-- 新版本的桌面和 Web 构建全部完成后，现有工作流才会创建 GitHub Release。
-- 即使 Release 创建后仍有文件正在上传，下载接口也必须检测到全部桌面安装包后才把
-  它作为最新版本返回。
-- 下载地址携带具体 tag，用户打开某个版本的链接后不会在下载过程中切换到另一个版本。
+- 不要在 Cloudflare Git 集成中开启自动生产部署。
+- 不要使用 Cloudflare 仪表盘拖拽上传包含下载接口的项目；Pages Functions 需要通过
+  当前工作流的 Wrangler 部署。
+- Cloudflare 构建命令和部署命令都不需要配置。
