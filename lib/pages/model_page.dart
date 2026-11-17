@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../models/model_capabilities.dart';
+import '../models/seller_account.dart';
+import '../services/ai_gateway_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
 class ModelPage extends StatefulWidget {
-  const ModelPage({super.key});
+  const ModelPage({
+    super.key,
+    required this.activeStore,
+    required this.aiGatewayService,
+  });
+
+  final SellerSession activeStore;
+  final AiGatewayService aiGatewayService;
 
   @override
   State<ModelPage> createState() => _ModelPageState();
@@ -14,21 +23,23 @@ class ModelPage extends StatefulWidget {
 class _ModelPageState extends State<ModelPage> {
   final Set<int> _visibleApiKeys = {};
   final Set<String> _testingModelIds = {};
-  final Map<String, String> _modelTestMessages = {};
+  final Map<String, _ModelTestResult> _modelTestMessages = {};
   int _nextModelId = 2;
   final List<_ModelConfig> _models = [
     const _ModelConfig(
       id: 'model-0',
       supplier: _ModelSupplier.deepSeek,
       modelName: 'DeepSeek Flash',
-      apiKey: 'sk-local-demo-deepseek',
+      apiKey: '',
+      managed: true,
       isDefault: true,
     ),
     const _ModelConfig(
       id: 'model-1',
       supplier: _ModelSupplier.openAi,
       modelName: 'GPT-6.1 Terra',
-      apiKey: 'sk-local-demo-openai',
+      apiKey: '',
+      managed: true,
       isDefault: false,
     ),
   ];
@@ -47,6 +58,7 @@ class _ModelPageState extends State<ModelPage> {
           supplier: draft.supplier,
           modelName: draft.modelName,
           apiKey: draft.apiKey,
+          managed: false,
           isDefault: _models.isEmpty,
         ),
       );
@@ -89,6 +101,10 @@ class _ModelPageState extends State<ModelPage> {
 
   void _removeModel(int index) {
     final removed = _models[index];
+    if (removed.managed) {
+      _showMessage('系统默认模型不可移除');
+      return;
+    }
     setState(() {
       _models.removeAt(index);
       _visibleApiKeys.clear();
@@ -107,17 +123,47 @@ class _ModelPageState extends State<ModelPage> {
       _testingModelIds.add(model.id);
       _modelTestMessages.remove(model.id);
     });
-    await Future<void>.delayed(const Duration(milliseconds: 650));
-    if (!mounted) return;
-    final stillConnected = _models.any((item) => item.id == model.id);
-    setState(() {
-      _testingModelIds.remove(model.id);
-      if (stillConnected) {
-        _modelTestMessages[model.id] = '连接成功 · 响应正常';
+    try {
+      if (model.managed) {
+        final provider = switch (model.supplier) {
+          _ModelSupplier.openAi => 'openai',
+          _ModelSupplier.deepSeek => 'deepseek',
+          _ModelSupplier.compatible => null,
+        };
+        if (provider == null) {
+          throw const AiGatewayException('兼容服务不支持系统默认凭据');
+        }
+        await widget.aiGatewayService.testConnection(
+          session: widget.activeStore,
+          provider: provider,
+          model: model.modelName,
+        );
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 650));
       }
-    });
-    if (stillConnected) {
-      _showMessage('${model.modelName} 连接成功');
+      if (!mounted) return;
+      final stillConnected = _models.any((item) => item.id == model.id);
+      setState(() {
+        _testingModelIds.remove(model.id);
+        if (stillConnected) {
+          _modelTestMessages[model.id] = const _ModelTestResult(
+            message: '连接成功 · 响应正常',
+            succeeded: true,
+          );
+        }
+      });
+      if (stillConnected) {
+        _showMessage('${model.modelName} 连接成功');
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _testingModelIds.remove(model.id);
+        _modelTestMessages[model.id] = _ModelTestResult(
+          message: '连接失败：$error',
+          succeeded: false,
+        );
+      });
     }
   }
 
@@ -237,7 +283,10 @@ class _ModelPageState extends State<ModelPage> {
               showApiKey: _visibleApiKeys.contains(index),
               isTesting: _testingModelIds.contains(_models[index].id),
               testMessage: _modelTestMessages[_models[index].id],
+              testSucceeded:
+                  _modelTestMessages[_models[index].id]?.succeeded ?? false,
               onToggleApiKey: () {
+                if (_models[index].managed) return;
                 setState(() {
                   if (!_visibleApiKeys.add(index)) {
                     _visibleApiKeys.remove(index);
@@ -311,7 +360,7 @@ class _HeaderEnvironment extends StatelessWidget {
         ),
         const SizedBox(width: 7),
         const Text(
-          '本地配置',
+          'Cloudflare AI Gateway',
           style: TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
       ],
@@ -351,7 +400,7 @@ class _CompatibilityNotice extends StatelessWidget {
           const SizedBox(width: 11),
           const Expanded(
             child: Text(
-              '供应商仅支持 OpenAI 兼容协议 API，API Key 仅用于当前会话中的本地演示配置。',
+              'OpenAI 和 DeepSeek 使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
@@ -392,6 +441,7 @@ class _ModelCard extends StatelessWidget {
     required this.showApiKey,
     required this.isTesting,
     required this.testMessage,
+    required this.testSucceeded,
     required this.onToggleApiKey,
     required this.onTest,
     required this.onModelChanged,
@@ -402,7 +452,8 @@ class _ModelCard extends StatelessWidget {
   final _ModelConfig config;
   final bool showApiKey;
   final bool isTesting;
-  final String? testMessage;
+  final _ModelTestResult? testMessage;
+  final bool testSucceeded;
   final VoidCallback onToggleApiKey;
   final VoidCallback onTest;
   final ValueChanged<String> onModelChanged;
@@ -546,34 +597,39 @@ class _ModelCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const _ConnectedBadge(),
+              _ConnectedBadge(managed: config.managed),
               const SizedBox(width: 6),
-              PopupMenuButton<String>(
-                key: const Key('model-card-actions'),
-                tooltip: '模型操作',
-                color: Colors.white,
-                surfaceTintColor: Colors.white,
-                icon: const Icon(
-                  Icons.more_horiz_rounded,
-                  size: 20,
-                  color: AppColors.textMuted,
-                ),
-                onSelected: (value) {
-                  if (value == 'default') onSetDefault();
-                  if (value == 'remove') onRemove();
-                },
-                itemBuilder: (context) => [
-                  if (!config.isDefault)
-                    const PopupMenuItem(
-                      value: 'default',
-                      child: Text('设为默认模型'),
-                    ),
-                  const PopupMenuItem(
-                    value: 'remove',
-                    child: Text('移除模型', style: TextStyle(color: AppColors.red)),
+              if (!config.isDefault || !config.managed)
+                PopupMenuButton<String>(
+                  key: const Key('model-card-actions'),
+                  tooltip: '模型操作',
+                  color: Colors.white,
+                  surfaceTintColor: Colors.white,
+                  icon: const Icon(
+                    Icons.more_horiz_rounded,
+                    size: 20,
+                    color: AppColors.textMuted,
                   ),
-                ],
-              ),
+                  onSelected: (value) {
+                    if (value == 'default') onSetDefault();
+                    if (value == 'remove') onRemove();
+                  },
+                  itemBuilder: (context) => [
+                    if (!config.isDefault)
+                      const PopupMenuItem(
+                        value: 'default',
+                        child: Text('设为默认模型'),
+                      ),
+                    if (!config.managed)
+                      const PopupMenuItem(
+                        value: 'remove',
+                        child: Text(
+                          '移除模型',
+                          style: TextStyle(color: AppColors.red),
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
           const SizedBox(height: 18),
@@ -583,22 +639,30 @@ class _ModelCard extends StatelessWidget {
             builder: (context, constraints) {
               final details = _ModelMetadata(
                 label: 'API Key',
-                value: showApiKey
+                value: config.managed
+                    ? '系统托管 · 加密不可见'
+                    : showApiKey
                     ? config.apiKey
                     : _maskedApiKey(config.apiKey),
-                trailing: IconButton(
-                  key: const Key('toggle-model-api-key'),
-                  onPressed: onToggleApiKey,
-                  tooltip: showApiKey ? '隐藏 API Key' : '显示 API Key',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    showApiKey
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    size: 17,
-                    color: AppColors.textMuted,
-                  ),
-                ),
+                trailing: config.managed
+                    ? const Icon(
+                        Icons.lock_rounded,
+                        size: 15,
+                        color: AppColors.green600,
+                      )
+                    : IconButton(
+                        key: const Key('toggle-model-api-key'),
+                        onPressed: onToggleApiKey,
+                        tooltip: showApiKey ? '隐藏 API Key' : '显示 API Key',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          showApiKey
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 17,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
               );
               final protocol = const _ModelMetadata(
                 label: '接口协议',
@@ -651,17 +715,19 @@ class _ModelCard extends StatelessWidget {
           Row(
             children: [
               if (testMessage != null) ...[
-                const Icon(
-                  Icons.check_circle_rounded,
+                Icon(
+                  testSucceeded
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
                   size: 14,
-                  color: AppColors.green600,
+                  color: testSucceeded ? AppColors.green600 : AppColors.red,
                 ),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    testMessage!,
-                    style: const TextStyle(
-                      color: AppColors.green600,
+                    testMessage!.message,
+                    style: TextStyle(
+                      color: testSucceeded ? AppColors.green600 : AppColors.red,
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),
@@ -812,7 +878,9 @@ class _ModelMetadata extends StatelessWidget {
 }
 
 class _ConnectedBadge extends StatelessWidget {
-  const _ConnectedBadge();
+  const _ConnectedBadge({required this.managed});
+
+  final bool managed;
 
   @override
   Widget build(BuildContext context) {
@@ -823,14 +891,18 @@ class _ConnectedBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFBBF7D0)),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_rounded, size: 12, color: AppColors.green600),
-          SizedBox(width: 4),
+          Icon(
+            managed ? Icons.lock_rounded : Icons.check_circle_rounded,
+            size: 12,
+            color: AppColors.green600,
+          ),
+          const SizedBox(width: 4),
           Text(
-            '已连接',
-            style: TextStyle(
+            managed ? '系统托管' : '已连接',
+            style: const TextStyle(
               color: AppColors.green600,
               fontSize: 10,
               fontWeight: FontWeight.w600,
@@ -1386,6 +1458,7 @@ class _ModelConfig {
     required this.supplier,
     required this.modelName,
     required this.apiKey,
+    required this.managed,
     required this.isDefault,
   });
 
@@ -1393,6 +1466,7 @@ class _ModelConfig {
   final _ModelSupplier supplier;
   final String modelName;
   final String apiKey;
+  final bool managed;
   final bool isDefault;
 
   _ModelConfig copyWith({String? modelName, bool? isDefault}) {
@@ -1401,9 +1475,17 @@ class _ModelConfig {
       supplier: supplier,
       modelName: modelName ?? this.modelName,
       apiKey: apiKey,
+      managed: managed,
       isDefault: isDefault ?? this.isDefault,
     );
   }
+}
+
+class _ModelTestResult {
+  const _ModelTestResult({required this.message, required this.succeeded});
+
+  final String message;
+  final bool succeeded;
 }
 
 class _ModelDraft {

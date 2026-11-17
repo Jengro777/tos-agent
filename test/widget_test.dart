@@ -449,7 +449,15 @@ void main() {
       ),
       findsNWidgets(4),
     );
-    expect(find.text('已连接'), findsNWidgets(2));
+    expect(find.text('系统托管'), findsNWidgets(2));
+    expect(find.text('系统托管 · 加密不可见'), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-0')),
+        matching: find.byKey(const Key('model-card-actions')),
+      ),
+      findsNothing,
+    );
     expect(find.text('模型能力'), findsNWidgets(2));
     expect(find.text('图片理解'), findsNWidgets(2));
     expect(find.text('视频理解'), findsNWidgets(2));
@@ -535,6 +543,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('移除模型'), findsNothing);
     await tester.tap(find.text('设为默认模型'));
     await tester.pumpAndSettle();
 

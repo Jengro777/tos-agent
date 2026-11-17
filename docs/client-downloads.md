@@ -81,17 +81,17 @@ GITHUB_TOKEN=<Fine-grained Token>
 
 ## 桌面客户端下载地址
 
-Web 端自动请求同域接口，不需要额外配置。桌面客户端需要把 GitHub Actions
-Repository Variable `CLIENT_DOWNLOAD_ENDPOINT` 设置为：
-
-```text
-https://<pages-domain>/api/client-download/latest
-```
-
-例如：
+Web 端自动请求同域接口，桌面客户端默认使用：
 
 ```text
 https://tos-agent.pages.dev/api/client-download/latest
+```
+
+使用自定义域名时，可通过 GitHub Actions Repository Variable
+`CLIENT_DOWNLOAD_ENDPOINT` 覆盖：
+
+```text
+https://<custom-domain>/api/client-download/latest
 ```
 
 ## 注意

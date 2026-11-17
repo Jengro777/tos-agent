@@ -1,0 +1,112 @@
+# OpenAI / DeepSeek 系统默认模型
+
+系统默认模型由 Cloudflare Pages Function 在服务端调用 Provider：
+
+```text
+Flutter Web
+→ POST /api/ai/chat
+→ Cloudflare Pages Function
+→ OpenAI / DeepSeek
+```
+
+Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub 构建参数或
+浏览器响应。模型页面中的默认模型显示为“系统托管”，不提供查看密钥和移除密钥操作。
+
+## 最简配置
+
+在 Pages 项目的生产环境 `Variables and Secrets` 中配置：
+
+| 名称 | 类型 | 内容 |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Secret | OpenAI Project Secret Key |
+| `DEEPSEEK_API_KEY` | Secret | DeepSeek API Key |
+| `AI_ALLOWED_ORIGINS` | Variable | 可选，额外允许的来源，逗号分隔 |
+
+Worker 会直接调用：
+
+```text
+OpenAI   → https://api.openai.com/v1/responses
+DeepSeek → https://api.deepseek.com/chat/completions
+```
+
+Web 端默认请求同域 `/api/ai/chat`。桌面客户端默认请求：
+
+```text
+https://tos-agent.pages.dev/api/ai/chat
+```
+
+使用自定义域名时，可以通过 GitHub Actions Repository Variable
+`AI_CHAT_ENDPOINT` 覆盖。
+
+如果在 Pages 中没有配置某个 Provider 的 Secret，Worker 才尝试对应的 AI Gateway
+BYOK。AI Gateway 现在是可选回退，不再是运行系统默认模型的必要条件。
+
+可选的 AI Gateway 环境变量：
+
+```text
+CF_AIG_ACCOUNT_ID
+CF_AIG_GATEWAY_ID
+CF_AIG_AUTHORIZATION
+CF_AIG_BYOK_ALIAS
+```
+
+## 模型标识映射
+
+前端显示名称和 Provider 模型 ID 默认映射如下：
+
+| 前端名称 | Provider | 默认模型 ID | 覆盖变量 |
+| --- | --- | --- | --- |
+| `GPT-6.1 Terra` | OpenAI | `gpt-6.1-terra` | `OPENAI_MODEL_TERRA` |
+| `GPT-6.1 Sol` | OpenAI | `gpt-6.1-sol` | `OPENAI_MODEL_SOL` |
+| `GPT-6 Astra` | OpenAI | `gpt-6-astra` | `OPENAI_MODEL_ASTRA` |
+| `GPT-5.6` | OpenAI | `gpt-5.6` | `OPENAI_MODEL_5_6` |
+| `DeepSeek Flash` | DeepSeek | `deepseek-flash` | `DEEPSEEK_MODEL_FLASH` |
+| `DeepSeek V4 Pro` | DeepSeek | `deepseek-v4-pro` | `DEEPSEEK_MODEL_PRO` |
+
+如果 Provider 要求不同的模型 ID，在 Pages 项目中添加对应的普通 Variable 覆盖默认值，
+不需要修改前端。
+
+## API 请求
+
+```http
+POST /api/ai/chat
+Authorization: Bearer <当前店铺 Access Token>
+Content-Type: application/json
+```
+
+```json
+{
+  "provider": "openai",
+  "model": "GPT-6.1 Terra",
+  "maxOutputTokens": 1200,
+  "payload": {
+    "instructions": "system prompt",
+    "input": "user prompt",
+    "text": {
+      "format": {
+        "type": "json_schema",
+        "name": "product_response",
+        "strict": true,
+        "schema": {}
+      }
+    }
+  }
+}
+```
+
+Worker 会：
+
+- 拒绝非白名单 Provider、模型和来源。
+- 只转发允许的请求字段。
+- 限制请求体、Prompt 和输出 Token 大小。
+- 默认从 Pages Secret 读取 Provider Key，并在服务端携带 `Authorization: Bearer`。
+- 只有对应 Pages Secret 不存在时，才尝试 AI Gateway BYOK。
+- 超时时间为 60 秒，并返回可诊断的 `requestId`。
+
+## 防滥用
+
+拥有网页访问权限的用户仍然可以消耗系统默认模型额度，因此必须同时在 Cloudflare 为
+`/api/ai/chat` 配置 Rate Limiting，并在 AI Gateway 或 Provider 账户设置预算。当前
+Function 会校验请求携带 Bearer Token、模型白名单和输出上限，但这些不能替代服务端
+会话真实性校验。正式开放额度前，应让 Worker 调用商家后台的 Token 校验或
+Introspection 接口。

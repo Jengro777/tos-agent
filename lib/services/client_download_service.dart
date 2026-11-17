@@ -118,7 +118,7 @@ class ClientDownloadService {
     if (kIsWeb) {
       return Uri.base.resolve('/api/client-download/latest');
     }
-    return null;
+    return Uri.parse('https://tos-agent.pages.dev/api/client-download/latest');
   }
 
   static Future<bool> _launchExternal(Uri uri) {

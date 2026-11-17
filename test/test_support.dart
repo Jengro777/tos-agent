@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
+import 'package:ai_product_publisher/services/ai_gateway_service.dart';
 import 'package:ai_product_publisher/services/client_download_service.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
@@ -24,11 +25,13 @@ const authenticatedTestStore = SellerSession(
 
 AiProductPublisherApp testPublisherApp({
   SellerAuthService? sellerAuthService,
+  AiGatewayService? aiGatewayService,
   ClientDownloadService? clientDownloadService,
   MerchantApiService Function(SellerSession session)? merchantApiFactory,
 }) {
   return AiProductPublisherApp(
     sellerAuthService: sellerAuthService,
+    aiGatewayService: aiGatewayService ?? _testAiGatewayService(),
     clientDownloadService: clientDownloadService,
     merchantApiFactory:
         merchantApiFactory ??
@@ -43,5 +46,29 @@ AiProductPublisherApp testPublisherApp({
           }),
         ),
     initialStores: const [authenticatedTestStore],
+  );
+}
+
+AiGatewayService _testAiGatewayService() {
+  return AiGatewayService(
+    endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+    client: MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'provider': 'deepseek',
+          'model': 'DeepSeek Flash',
+          'requestId': 'test-request',
+          'result': {
+            'choices': [
+              {
+                'message': {'content': 'OK'},
+              },
+            ],
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    ),
   );
 }

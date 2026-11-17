@@ -1,0 +1,293 @@
+const maxRequestBytes = 512 * 1024;
+const maxPromptCharacters = 200_000;
+
+const modelAliases = Object.freeze({
+  openai: {
+    'GPT-6.1 Terra': 'OPENAI_MODEL_TERRA',
+    'GPT-6.1 Sol': 'OPENAI_MODEL_SOL',
+    'GPT-6 Astra': 'OPENAI_MODEL_ASTRA',
+    'GPT-5.6': 'OPENAI_MODEL_5_6',
+  },
+  deepseek: {
+    'DeepSeek Flash': 'DEEPSEEK_MODEL_FLASH',
+    'DeepSeek V4 Pro': 'DEEPSEEK_MODEL_PRO',
+  },
+});
+
+const defaultModels = Object.freeze({
+  'OPENAI_MODEL_TERRA': 'gpt-6.1-terra',
+  'OPENAI_MODEL_SOL': 'gpt-6.1-sol',
+  'OPENAI_MODEL_ASTRA': 'gpt-6-astra',
+  'OPENAI_MODEL_5_6': 'gpt-5.6',
+  'DEEPSEEK_MODEL_FLASH': 'deepseek-flash',
+  'DEEPSEEK_MODEL_PRO': 'deepseek-v4-pro',
+});
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'application/json; charset=utf-8',
+    },
+  });
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function clampInteger(value, minimum, maximum, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(maximum, Math.max(minimum, Math.trunc(number)));
+}
+
+function allowedOrigin(request, env) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  const requestOrigin = new URL(request.url).origin;
+  if (origin === requestOrigin) return true;
+  const configured = (env.AI_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return configured.includes(origin);
+}
+
+function gatewayUrl(env, provider) {
+  const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
+  const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
+  if (!accountId || !gatewayId) {
+    throw new Error('AI Gateway account ID or gateway ID is not configured');
+  }
+  const endpoint = provider === 'openai'
+    ? 'openai/responses'
+    : 'deepseek/chat/completions';
+  return `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/${endpoint}`;
+}
+
+function upstreamConfig(env, provider) {
+  if (provider === 'openai') {
+    const directKey = env.OPENAI_API_KEY?.trim();
+    if (directKey) {
+      return {
+        url: 'https://api.openai.com/v1/responses',
+        headers: {
+          Authorization: `Bearer ${directKey}`,
+          'Content-Type': 'application/json',
+        },
+      };
+    }
+  }
+  if (provider === 'deepseek') {
+    const directKey = env.DEEPSEEK_API_KEY?.trim();
+    if (directKey) {
+      return {
+        url: 'https://api.deepseek.com/chat/completions',
+        headers: {
+          Authorization: `Bearer ${directKey}`,
+          'Content-Type': 'application/json',
+        },
+      };
+    }
+  }
+
+  return {
+    url: gatewayUrl(env, provider),
+    headers: gatewayHeaders(env),
+  };
+}
+
+function gatewayHeaders(env) {
+  const authorization = env.CF_AIG_AUTHORIZATION?.trim();
+  if (!authorization) {
+    throw new Error('AI Gateway authorization is not configured');
+  }
+  const headers = {
+    'cf-aig-authorization': `Bearer ${authorization}`,
+    'Content-Type': 'application/json',
+  };
+  const alias = env.CF_AIG_BYOK_ALIAS?.trim();
+  if (alias) headers['cf-aig-byok-alias'] = alias;
+  return headers;
+}
+
+function resolveModel(env, provider, requestedModel) {
+  const envKey = modelAliases[provider]?.[requestedModel];
+  if (!envKey) {
+    throw new Error(`Model ${requestedModel} is not allowed for ${provider}`);
+  }
+  return env[envKey]?.trim() || defaultModels[envKey];
+}
+
+function openAiPayload(payload, model, maxOutputTokens) {
+  const instructions = payload.instructions;
+  const input = payload.input;
+  if (typeof instructions !== 'string' || typeof input !== 'string') {
+    throw new Error('OpenAI payload requires string instructions and input');
+  }
+  if (instructions.length + input.length > maxPromptCharacters) {
+    throw new Error('AI request is too large');
+  }
+
+  const result = {
+    model,
+    instructions,
+    input,
+    max_output_tokens: maxOutputTokens,
+  };
+  if (isPlainObject(payload.text)) {
+    result.text = payload.text;
+  }
+  return result;
+}
+
+function deepSeekPayload(payload, model, maxOutputTokens) {
+  if (!Array.isArray(payload.messages) || payload.messages.length === 0) {
+    throw new Error('DeepSeek payload requires messages');
+  }
+  let totalCharacters = 0;
+  const messages = payload.messages.slice(0, 30).map((message) => {
+    if (!isPlainObject(message)) throw new Error('Invalid DeepSeek message');
+    const role = message.role;
+    const content = message.content;
+    if (
+      !['system', 'user', 'assistant'].includes(role) ||
+      typeof content !== 'string'
+    ) {
+      throw new Error('Invalid DeepSeek message');
+    }
+    totalCharacters += content.length;
+    return { role, content };
+  });
+  if (totalCharacters > maxPromptCharacters) {
+    throw new Error('AI request is too large');
+  }
+
+  const result = { model, messages, max_tokens: maxOutputTokens };
+  if (payload.response_format?.type === 'json_object') {
+    result.response_format = { type: 'json_object' };
+  }
+  if (payload.temperature != null) {
+    result.temperature = Math.min(
+      1.5,
+      Math.max(0, Number(payload.temperature) || 0),
+    );
+  }
+  return result;
+}
+
+async function chat({ request, env }) {
+  if (!allowedOrigin(request, env)) {
+    return jsonResponse({ error: '不允许的请求来源' }, 403);
+  }
+
+  const authorization = request.headers.get('Authorization')?.trim() ?? '';
+  if (!authorization.startsWith('Bearer ')) {
+    return jsonResponse({ error: '请先登录店铺账号' }, 401);
+  }
+
+  const contentLength = Number(request.headers.get('Content-Length') ?? 0);
+  if (contentLength > maxRequestBytes) {
+    return jsonResponse({ error: 'AI 请求内容过大' }, 413);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'AI 请求格式无效' }, 400);
+  }
+  if (!isPlainObject(body) || !isPlainObject(body.payload)) {
+    return jsonResponse({ error: 'AI 请求格式无效' }, 400);
+  }
+
+  const provider = body.provider;
+  if (!['openai', 'deepseek'].includes(provider)) {
+    return jsonResponse({ error: '不支持的 AI 服务商' }, 400);
+  }
+
+  let model;
+  try {
+    model = resolveModel(env, provider, body.model);
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 400);
+  }
+
+  const maxOutputTokens = clampInteger(
+    body.maxOutputTokens,
+    64,
+    4096,
+    1200,
+  );
+  let upstreamPayload;
+  try {
+    upstreamPayload = provider === 'openai'
+      ? openAiPayload(body.payload, model, maxOutputTokens)
+      : deepSeekPayload(body.payload, model, maxOutputTokens);
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 400);
+  }
+
+  let url;
+  let headers;
+  try {
+    const upstream = upstreamConfig(env, provider);
+    url = upstream.url;
+    headers = upstream.headers;
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 503);
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(upstreamPayload),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    return jsonResponse({ error: 'AI 服务连接超时，请稍后重试' }, 504);
+  }
+
+  const text = await upstream.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    result = { error: text.slice(0, 500) };
+  }
+  if (!upstream.ok) {
+    const message = result?.error?.message ?? result?.message ?? result?.error;
+    return jsonResponse(
+      { error: typeof message === 'string' ? message : 'AI 服务请求失败' },
+      upstream.status >= 400 && upstream.status < 500 ? 400 : 502,
+    );
+  }
+
+  return jsonResponse({
+    provider,
+    model: body.model,
+    requestId:
+      upstream.headers.get('cf-aig-request-id') ??
+      upstream.headers.get('x-request-id'),
+    result,
+  });
+}
+
+export function onRequestPost(context) {
+  return chat(context);
+}
+
+export function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'models/seller_account.dart';
 import 'pages/app_shell_page.dart';
+import 'services/ai_gateway_service.dart';
 import 'services/client_download_service.dart';
 import 'services/merchant_api_service.dart';
 import 'services/seller_auth_service.dart';
@@ -12,12 +13,14 @@ class AiProductPublisherApp extends StatelessWidget {
   const AiProductPublisherApp({
     super.key,
     this.sellerAuthService,
+    this.aiGatewayService,
     this.clientDownloadService,
     this.merchantApiFactory,
     this.initialStores = const [],
   });
 
   final SellerAuthService? sellerAuthService;
+  final AiGatewayService? aiGatewayService;
   final ClientDownloadService? clientDownloadService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
   final List<SellerSession> initialStores;
@@ -31,6 +34,7 @@ class AiProductPublisherApp extends StatelessWidget {
       scrollBehavior: const _AppScrollBehavior(),
       home: AppShellPage(
         sellerAuthService: sellerAuthService,
+        aiGatewayService: aiGatewayService,
         clientDownloadService: clientDownloadService,
         merchantApiFactory: merchantApiFactory,
         initialStores: initialStores,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_version.dart';
 import '../models/merchant_product.dart';
 import '../models/seller_account.dart';
+import '../services/ai_gateway_service.dart';
 import '../services/client_download_service.dart';
 import '../services/seller_auth_service.dart';
 import '../services/merchant_api_service.dart';
@@ -22,12 +23,14 @@ class AppShellPage extends StatefulWidget {
   const AppShellPage({
     super.key,
     this.sellerAuthService,
+    this.aiGatewayService,
     this.clientDownloadService,
     this.merchantApiFactory,
     this.initialStores = const [],
   });
 
   final SellerAuthService? sellerAuthService;
+  final AiGatewayService? aiGatewayService;
   final ClientDownloadService? clientDownloadService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
   final List<SellerSession> initialStores;
@@ -38,6 +41,7 @@ class AppShellPage extends StatefulWidget {
 
 class _AppShellPageState extends State<AppShellPage> {
   late final SellerAuthService _sellerAuthService;
+  late final AiGatewayService _aiGatewayService;
   late final ClientDownloadService _clientDownloadService;
   int _selectedIndex = 0;
   String? _editingDraftName;
@@ -100,6 +104,7 @@ class _AppShellPageState extends State<AppShellPage> {
   void initState() {
     super.initState();
     _sellerAuthService = widget.sellerAuthService ?? SellerAuthService();
+    _aiGatewayService = widget.aiGatewayService ?? AiGatewayService();
     _clientDownloadService =
         widget.clientDownloadService ?? ClientDownloadService();
     for (final store in widget.initialStores) {
@@ -114,6 +119,9 @@ class _AppShellPageState extends State<AppShellPage> {
   void dispose() {
     if (widget.clientDownloadService == null) {
       _clientDownloadService.close();
+    }
+    if (widget.aiGatewayService == null) {
+      _aiGatewayService.close();
     }
     super.dispose();
   }
@@ -161,7 +169,10 @@ class _AppShellPageState extends State<AppShellPage> {
         refreshRevision: _reviewRefreshRevision,
         loadReviewDetail: _loadReviewDetail,
       ),
-      const ModelPage(),
+      ModelPage(
+        activeStore: _activeStore!,
+        aiGatewayService: _aiGatewayService,
+      ),
       PromptPage(
         publishProductPrompt: _publishProductSystemPrompt,
         assistantPrompt: _assistantSystemPrompt,
