@@ -431,14 +431,21 @@ jobs:
             exit 1
           fi
 
-          project_exists="$(
+          project_exists() {
             npx --yes wrangler pages project list --json |
-              jq --arg project "$CLOUDFLARE_PAGES_PROJECT" \
-                'any(.[]; .name == $project)'
-          )"
-          if [[ "$project_exists" != "true" ]]; then
-            npx --yes wrangler pages project create "$CLOUDFLARE_PAGES_PROJECT" \
-              --production-branch=main
+              jq -e --arg project "$CLOUDFLARE_PAGES_PROJECT" \
+                '.. | objects | select(.name? == $project)' \
+                >/dev/null
+          }
+          if ! project_exists; then
+            if ! npx --yes wrangler pages project create \
+              "$CLOUDFLARE_PAGES_PROJECT" \
+              --production-branch=main; then
+              if ! project_exists; then
+                echo "Cloudflare Pages project is unavailable." >&2
+                exit 1
+              fi
+            fi
           fi
 
           npx --yes wrangler pages deploy build/cloudflare-web \
