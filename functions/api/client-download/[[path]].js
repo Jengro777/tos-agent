@@ -193,17 +193,18 @@ export async function onRequestGet({ request, env, params }) {
       : [params.path].filter(Boolean);
 
     if (parts.length === 1 && parts[0] === 'latest') {
-      return latestManifest(env, request);
+      return await latestManifest(env, request);
     }
     if (
       parts.length === 2 &&
       /^v[0-9A-Za-z._-]+$/.test(parts[0]) &&
       Object.hasOwn(clientPlatforms, parts[1])
     ) {
-      return releaseAsset(env, request, parts[0], parts[1]);
+      return await releaseAsset(env, request, parts[0], parts[1]);
     }
     return jsonResponse({ error: '无效的客户端下载地址' }, 404);
   } catch (error) {
+    console.error('Client download request failed:', error);
     const missingToken = error instanceof Error &&
       error.message === 'GITHUB_TOKEN is not configured';
     return jsonResponse(
