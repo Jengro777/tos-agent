@@ -5,10 +5,10 @@
 
 ```text
 GET /api/client-download/latest
-GET /api/client-download/v0.1.7/windows
-GET /api/client-download/v0.1.7/macos-arm64
-GET /api/client-download/v0.1.7/macos-amd64
-GET /api/client-download/v0.1.7/linux
+GET /api/client-download/v<version>/windows
+GET /api/client-download/v<version>/macos-arm64
+GET /api/client-download/v<version>/macos-amd64
+GET /api/client-download/v<version>/linux
 ```
 
 `latest` 只选择 Windows x64、macOS Intel、macOS Apple Silicon 和 Linux x64
@@ -35,15 +35,15 @@ env:
   FLUTTER_VERSION: "3.50.0"
 ```
 
-应用版本由 `pubspec.yaml` 的 `version` 决定。例如 `version: 0.1.7` 会生成：
+应用版本只由 `pubspec.yaml` 的 `version` 决定。例如 `version: 1.2.3` 会生成：
 
 ```text
-v0.1.7
-tospino-agent-v0.1.7-macos-amd64.zip
-tospino-agent-v0.1.7-macos-arm64.zip
-tospino-agent-v0.1.7-windows-amd64-setup.exe
-tospino-agent_0.1.7_amd64.deb
-tospino-agent-web-v0.1.7.zip
+v1.2.3
+tospino-agent-v1.2.3-macos-amd64.zip
+tospino-agent-v1.2.3-macos-arm64.zip
+tospino-agent-v1.2.3-windows-amd64-setup.exe
+tospino-agent_1.2.3_amd64.deb
+tospino-agent-web-v1.2.3.zip
 ```
 
 ## Cloudflare Pages

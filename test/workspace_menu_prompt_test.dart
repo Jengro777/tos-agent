@@ -19,7 +19,7 @@ void main() {
     expect(find.byKey(const Key('sidebar-nav-2')), findsOneWidget);
     expect(find.byKey(const Key('sidebar-nav-3')), findsNothing);
     expect(find.byKey(const Key('app-version-label')), findsOneWidget);
-    expect(find.text('版本号 0.1.7'), findsOneWidget);
+    expect(find.textContaining('版本号'), findsOneWidget);
     final versionRect = tester.getRect(
       find.byKey(const Key('app-version-label')),
     );

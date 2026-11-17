@@ -2,6 +2,7 @@
 
 run_device := if os() == "windows" { "windows" } else { if os() == "macos" { "macos" } else { "linux" } }
 web_port := "8080"
+app_version := shell("awk '/^version:/ {print $2; exit}' pubspec.yaml | cut -d+ -f1")
 
 # List available recipes.
 default:
@@ -13,19 +14,19 @@ deps:
 
 # Run the desktop app for the current host OS, or pass another Flutter device.
 run device=run_device:
-    flutter run -d {{ device }}
+    flutter run -d {{ device }} --dart-define=APP_VERSION={{ app_version }}
 
 # Run the Linux desktop app.
 linux:
-    flutter run -d linux
+    flutter run -d linux --dart-define=APP_VERSION={{ app_version }}
 
 # Run the macOS desktop app.
 macos:
-    flutter run -d macos
+    flutter run -d macos --dart-define=APP_VERSION={{ app_version }}
 
 # Run the Windows desktop app.
 windows:
-    flutter run -d windows
+    flutter run -d windows --dart-define=APP_VERSION={{ app_version }}
 
 # Install Debian/Ubuntu/Deepin Linux build dependencies.
 linux-deps:
@@ -34,7 +35,7 @@ linux-deps:
 
 # Run the app through Flutter's web server.
 web port=web_port:
-    flutter run -d web-server --web-hostname 0.0.0.0 --web-port {{ port }}
+    flutter run -d web-server --web-hostname 0.0.0.0 --web-port {{ port }} --dart-define=APP_VERSION={{ app_version }}
 
 # Format Dart source and tests.
 format:
@@ -57,23 +58,23 @@ check: format-check analyze test
 
 # Build the desktop bundle for the current host OS.
 build: deps
-    flutter build {{ run_device }} --release
+    flutter build {{ run_device }} --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
 
 # Build the Linux desktop bundle.
 build-linux: deps
-    flutter build linux --release
+    flutter build linux --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
 
 # Build the macOS desktop bundle.
 build-macos: deps
-    flutter build macos --release
+    flutter build macos --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
 
 # Build the Windows desktop bundle.
 build-windows: deps
-    flutter build windows --release
+    flutter build windows --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
 
 # Build the production Web bundle.
 build-web: deps
-    flutter build web --release
+    flutter build web --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
 
 # Build and serve the production bundle locally.
 preview port=web_port: build-web
