@@ -312,6 +312,50 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
 
+  web:
+    name: Web static package
+    needs:
+      - prepare
+      - tag
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Build Web package
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          flutter config --enable-web
+          flutter pub get
+          flutter build web \
+            --release \
+            --base-href=/ \
+            --build-name="$version" \
+            --build-number="$RUN_NUMBER" \
+            --dart-define=APP_VERSION="$version" \
+            --dart-define=TOSPINO_SELLER_ENV=release
+
+          mkdir -p dist
+          (
+            cd build/web
+            zip -r "../../dist/tospino-agent-web-v${version}.zip" .
+          )
+          unzip -t "dist/tospino-agent-web-v${version}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-web
+          path: dist/*.zip
+          if-no-files-found: error
+
   release:
     name: Publish GitHub release
     needs:
@@ -319,6 +363,7 @@ jobs:
       - macos
       - windows
       - linux
+      - web
     runs-on: ubuntu-22.04
     permissions:
       contents: write

@@ -109,6 +109,10 @@ Release 包含以下产物：
 - macOS Apple Silicon：`tospino-agent-v0.1.3-macos-arm64.zip`
 - Windows x64 安装器：`tospino-agent-v0.1.3-windows-amd64-setup.exe`
 - Debian/Deepin x64 安装包：`tospino-agent_0.1.3_amd64.deb`
+- Web / Cloudflare Pages：`tospino-agent-web-v0.1.3.zip`
+
+Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给 Cloudflare Pages
+或 Wrangler 上传。Web Release 构建固定使用正式商家环境，并将应用版本写入页面版本号。
 
 macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
 如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。
