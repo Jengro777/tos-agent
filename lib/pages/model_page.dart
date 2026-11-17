@@ -32,6 +32,7 @@ class _ModelPageState extends State<ModelPage> {
       modelName: 'DeepSeek Flash',
       apiKey: '',
       managed: true,
+      credentialLabel: '系统默认',
       isDefault: true,
     ),
     const _ModelConfig(
@@ -40,6 +41,7 @@ class _ModelPageState extends State<ModelPage> {
       modelName: 'GPT-6.1 Terra',
       apiKey: '',
       managed: true,
+      credentialLabel: '系统默认',
       isDefault: false,
     ),
   ];
@@ -59,6 +61,7 @@ class _ModelPageState extends State<ModelPage> {
           modelName: draft.modelName,
           apiKey: draft.apiKey,
           managed: false,
+          credentialLabel: draft.credentialLabel,
           isDefault: _models.isEmpty,
         ),
       );
@@ -588,7 +591,7 @@ class _ModelCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      config.supplier.label,
+                      '${config.supplier.label} · ${config.credentialLabel}',
                       style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 11,
@@ -640,10 +643,10 @@ class _ModelCard extends StatelessWidget {
               final details = _ModelMetadata(
                 label: 'API Key',
                 value: config.managed
-                    ? '系统托管 · 加密不可见'
+                    ? '${config.supplier.label} 系统密钥 · 加密不可见'
                     : showApiKey
-                    ? config.apiKey
-                    : _maskedApiKey(config.apiKey),
+                    ? '${config.credentialLabel} · ${config.apiKey}'
+                    : '${config.credentialLabel} · ${_maskedApiKey(config.apiKey)}',
                 trailing: config.managed
                     ? const Icon(
                         Icons.lock_rounded,
@@ -980,6 +983,8 @@ class _AddModelDialog extends StatefulWidget {
 
 class _AddModelDialogState extends State<_AddModelDialog> {
   final TextEditingController _apiKeyController = TextEditingController();
+  final TextEditingController _credentialLabelController =
+      TextEditingController(text: '个人密钥');
   _ModelSupplier _supplier = _ModelSupplier.deepSeek;
   String _modelName = _ModelSupplier.deepSeek.models.first;
   bool _obscureApiKey = true;
@@ -991,6 +996,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   @override
   void dispose() {
     _apiKeyController.dispose();
+    _credentialLabelController.dispose();
     super.dispose();
   }
 
@@ -1029,7 +1035,8 @@ class _AddModelDialogState extends State<_AddModelDialog> {
 
   void _save() {
     final apiKey = _apiKeyController.text.trim();
-    if (apiKey.isEmpty) {
+    final credentialLabel = _credentialLabelController.text.trim();
+    if (apiKey.isEmpty || credentialLabel.isEmpty) {
       setState(() {
         _hasTriedSave = true;
         _testMessage = null;
@@ -1037,7 +1044,12 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       return;
     }
     Navigator.of(context).pop(
-      _ModelDraft(supplier: _supplier, apiKey: apiKey, modelName: _modelName),
+      _ModelDraft(
+        supplier: _supplier,
+        apiKey: apiKey,
+        modelName: _modelName,
+        credentialLabel: credentialLabel,
+      ),
     );
   }
 
@@ -1151,6 +1163,33 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                           ),
                       ],
                       onChanged: _changeSupplier,
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      '凭据名称',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('model-credential-label-input'),
+                      controller: _credentialLabelController,
+                      cursorColor: AppColors.textStrong,
+                      style: const TextStyle(
+                        color: AppColors.textStrong,
+                        fontSize: 13,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: '例如：工作账号、备用密钥',
+                        errorText:
+                            _hasTriedSave &&
+                                _credentialLabelController.text.trim().isEmpty
+                            ? '请输入凭据名称'
+                            : null,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     const Text(
@@ -1459,6 +1498,7 @@ class _ModelConfig {
     required this.modelName,
     required this.apiKey,
     required this.managed,
+    required this.credentialLabel,
     required this.isDefault,
   });
 
@@ -1467,6 +1507,7 @@ class _ModelConfig {
   final String modelName;
   final String apiKey;
   final bool managed;
+  final String credentialLabel;
   final bool isDefault;
 
   _ModelConfig copyWith({String? modelName, bool? isDefault}) {
@@ -1476,6 +1517,7 @@ class _ModelConfig {
       modelName: modelName ?? this.modelName,
       apiKey: apiKey,
       managed: managed,
+      credentialLabel: credentialLabel,
       isDefault: isDefault ?? this.isDefault,
     );
   }
@@ -1493,11 +1535,13 @@ class _ModelDraft {
     required this.supplier,
     required this.apiKey,
     required this.modelName,
+    required this.credentialLabel,
   });
 
   final _ModelSupplier supplier;
   final String apiKey;
   final String modelName;
+  final String credentialLabel;
 }
 
 String _maskedApiKey(String apiKey) {

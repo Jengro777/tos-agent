@@ -47,12 +47,36 @@ class ProductPublisherPage extends StatefulWidget {
 
 class _ProductPublisherPageState extends State<ProductPublisherPage> {
   static const _modelOptions = [
-    _PublisherModelOption(model: 'DeepSeek Flash', provider: '深度求索'),
-    _PublisherModelOption(model: 'DeepSeek V4 Pro', provider: '深度求索'),
-    _PublisherModelOption(model: 'GPT-6.1 Terra', provider: 'OpenAI'),
-    _PublisherModelOption(model: 'GPT-6.1 Sol', provider: 'OpenAI'),
-    _PublisherModelOption(model: 'GPT-6 Astra', provider: 'OpenAI'),
-    _PublisherModelOption(model: 'GPT-5.6', provider: 'OpenAI'),
+    _PublisherModelOption(
+      model: 'DeepSeek Flash',
+      provider: '深度求索',
+      credential: 'DEEPSEEK_API_KEY · 系统默认',
+    ),
+    _PublisherModelOption(
+      model: 'DeepSeek V4 Pro',
+      provider: '深度求索',
+      credential: 'DEEPSEEK_API_KEY · 系统默认',
+    ),
+    _PublisherModelOption(
+      model: 'GPT-6.1 Terra',
+      provider: 'OpenAI',
+      credential: 'OPENAI_API_KEY · 系统默认',
+    ),
+    _PublisherModelOption(
+      model: 'GPT-6.1 Sol',
+      provider: 'OpenAI',
+      credential: 'OPENAI_API_KEY · 系统默认',
+    ),
+    _PublisherModelOption(
+      model: 'GPT-6 Astra',
+      provider: 'OpenAI',
+      credential: 'OPENAI_API_KEY · 系统默认',
+    ),
+    _PublisherModelOption(
+      model: 'GPT-5.6',
+      provider: 'OpenAI',
+      credential: 'OPENAI_API_KEY · 系统默认',
+    ),
   ];
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -139,8 +163,11 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     }
     final modelOption = _modelOptions.firstWhere(
       (option) => option.model == _defaultModel,
-      orElse: () =>
-          _PublisherModelOption(model: _defaultModel, provider: '兼容服务'),
+      orElse: () => _PublisherModelOption(
+        model: _defaultModel,
+        provider: '兼容服务',
+        credential: '个人密钥',
+      ),
     );
     final capabilities = ModelCapabilities.resolve(
       provider: modelOption.provider,
@@ -446,7 +473,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
               final option = _modelOptions.firstWhere(
                 (item) => item.model == model,
               );
-              _showMessage('默认模型已切换为 ${option.model}（${option.provider}）');
+              _showMessage(
+                '默认模型已切换为 ${option.model}'
+                '（${option.provider} · ${option.credential}）',
+              );
             },
             onBack: widget.onBack,
             isDraft: widget.draftName != null,
@@ -855,7 +885,7 @@ class _DefaultModelSelector extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 210,
+            width: 190,
             child: AppSelect<String>(
               key: const Key('publisher-default-model-select'),
               value: value,
@@ -865,12 +895,12 @@ class _DefaultModelSelector extends StatelessWidget {
                   DropdownMenuItem(
                     key: Key('publisher-default-model-option-$index'),
                     value: options[index].model,
-                    child: Text(
-                      '${options[index].model} · ${options[index].provider}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: _PublisherModelOptionLabel(option: options[index]),
                   ),
+              ],
+              selectedItemBuilder: (context) => [
+                for (final option in options)
+                  _PublisherSelectedModelLabel(option: option),
               ],
               onChanged: (model) {
                 if (model != null) onChanged(model);
@@ -882,7 +912,7 @@ class _DefaultModelSelector extends StatelessWidget {
     }
     if (width >= 760) {
       return SizedBox(
-        width: 155,
+        width: 180,
         child: AppSelect<String>(
           key: const Key('publisher-default-model-select'),
           value: value,
@@ -891,12 +921,12 @@ class _DefaultModelSelector extends StatelessWidget {
             for (final option in options)
               DropdownMenuItem(
                 value: option.model,
-                child: Text(
-                  '${option.model} · ${option.provider}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: _PublisherModelOptionLabel(option: option),
               ),
+          ],
+          selectedItemBuilder: (context) => [
+            for (final option in options)
+              _PublisherSelectedModelLabel(option: option),
           ],
           onChanged: (model) {
             if (model != null) onChanged(model);
@@ -920,7 +950,7 @@ class _DefaultModelSelector extends StatelessWidget {
         for (final option in options)
           PopupMenuItem(
             value: option.model,
-            child: Text('${option.model} · ${option.provider}'),
+            child: _PublisherModelOptionLabel(option: option),
           ),
       ],
     );
@@ -928,10 +958,84 @@ class _DefaultModelSelector extends StatelessWidget {
 }
 
 class _PublisherModelOption {
-  const _PublisherModelOption({required this.model, required this.provider});
+  const _PublisherModelOption({
+    required this.model,
+    required this.provider,
+    required this.credential,
+  });
 
   final String model;
   final String provider;
+  final String credential;
+}
+
+class _PublisherModelOptionLabel extends StatelessWidget {
+  const _PublisherModelOptionLabel({required this.option});
+
+  final _PublisherModelOption option;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${option.model} · ${option.provider}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.textStrong,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          option.credential,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: AppColors.textFaint, fontSize: 9),
+        ),
+      ],
+    );
+  }
+}
+
+class _PublisherSelectedModelLabel extends StatelessWidget {
+  const _PublisherSelectedModelLabel({required this.option});
+
+  final _PublisherModelOption option;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: '${option.provider} · ${option.credential}',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              option.model,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.textStrong,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          const Icon(
+            Icons.lock_outline_rounded,
+            size: 12,
+            color: AppColors.green600,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _GenerationCapabilityDialog extends StatelessWidget {

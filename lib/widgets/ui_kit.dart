@@ -381,6 +381,7 @@ class AppSelect<T> extends StatelessWidget {
     this.small = false,
     this.enabled = true,
     this.hint,
+    this.selectedItemBuilder,
   });
 
   final T? value;
@@ -389,6 +390,7 @@ class AppSelect<T> extends StatelessWidget {
   final bool small;
   final bool enabled;
   final String? hint;
+  final List<Widget> Function(BuildContext context)? selectedItemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -427,6 +429,7 @@ class AppSelect<T> extends StatelessWidget {
             fontWeight: FontWeight.w400,
             fontFamilyFallback: AppTheme.fontFallback,
           ),
+          selectedItemBuilder: selectedItemBuilder,
           items: items,
           onChanged: enabled ? onChanged : null,
         ),

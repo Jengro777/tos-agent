@@ -66,13 +66,20 @@ void main() {
 
       await tester.tap(find.byKey(const Key('publisher-default-model-select')));
       await tester.pumpAndSettle();
+      expect(find.text('OPENAI_API_KEY · 系统默认'), findsWidgets);
       await tester.tap(find.text('GPT-6.1 Terra · OpenAI'));
       await tester.pumpAndSettle();
       final modelSelector = tester.widget<AppSelect<String>>(
         find.byKey(const Key('publisher-default-model-select')),
       );
       expect(modelSelector.value, 'GPT-6.1 Terra');
-      expect(find.text('GPT-6.1 Terra · OpenAI'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('publisher-default-model-select')),
+          matching: find.text('GPT-6.1 Terra'),
+        ),
+        findsWidgets,
+      );
 
       await tester.tap(find.byKey(const Key('editor-tab-other')));
       await tester.pumpAndSettle();
@@ -450,7 +457,8 @@ void main() {
       findsNWidgets(4),
     );
     expect(find.text('系统托管'), findsNWidgets(2));
-    expect(find.text('系统托管 · 加密不可见'), findsNWidgets(2));
+    expect(find.text('深度求索 系统密钥 · 加密不可见'), findsOneWidget);
+    expect(find.text('OpenAI 系统密钥 · 加密不可见'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('model-card-0')),
@@ -499,6 +507,10 @@ void main() {
     expect(find.text('添加模型'), findsWidgets);
     expect(find.text('供应商（仅支持 OpenAI 兼容协议 API）'), findsOneWidget);
     expect(find.byKey(const Key('model-api-key-input')), findsOneWidget);
+    expect(
+      find.byKey(const Key('model-credential-label-input')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('model-name-select')), findsOneWidget);
     expect(find.text('保存后可在“已连接模型”区域切换默认模型。'), findsOneWidget);
 
