@@ -90,16 +90,20 @@ just build-web
 
 ## GitHub Release 自动打包
 
-推送与 `pubspec.yaml` 版本一致的标签会自动触发桌面端测试、三平台并行打包，并创建
-GitHub Release：
+修改 `pubspec.yaml` 中的 `version` 并推送 `main`，会自动触发桌面端测试、创建对应
+标签、三平台并行打包，并创建 GitHub Release：
 
 ```bash
-git tag v0.1.3
-git push origin v0.1.3
+git add pubspec.yaml
+git commit -m "版本号 0.1.4"
+git push origin main
 ```
 
-标签版本必须与 `pubspec.yaml` 的 `version` 一致，否则发布流程会提前失败。Release
-包含以下产物：
+推送时只有 `version` 与上一个提交相比确实发生变化，才会执行测试、创建 `v0.1.4`
+标签并打包；仅修改其他代码或只改 `pubspec.yaml` 的依赖时，不会重新打包。
+
+仍可手动推送与 `pubspec.yaml` 版本一致的标签，标签版本不一致时发布流程会提前失败。
+Release 包含以下产物：
 
 - macOS Intel：`tospino-agent-v0.1.3-macos-amd64.zip`
 - macOS Apple Silicon：`tospino-agent-v0.1.3-macos-arm64.zip`

@@ -2,6 +2,10 @@ name: Build desktop release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - pubspec.yaml
     tags:
       - "v*.*.*"
 
@@ -13,8 +17,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Check version change
+    runs-on: ubuntu-22.04
+    outputs:
+      should_release: ${{ steps.release.outputs.should_release }}
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Determine release version
+        id: release
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          raw_version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          version="${raw_version%%+*}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid pubspec version: $raw_version" >&2
+            exit 1
+          fi
+
+          should_release=false
+          release_tag=""
+
+          if [[ "$EVENT_NAME" == "push" && "$REF_TYPE" == "tag" ]]; then
+            release_tag="$REF_NAME"
+            if [[ "$release_tag" != "v$version" ]]; then
+              echo "Tag $release_tag does not match pubspec version $version" >&2
+              exit 1
+            fi
+            should_release=true
+            echo "Manual release tag matches pubspec version."
+          elif [[ "$EVENT_NAME" == "push" && "$REF_TYPE" == "branch" ]]; then
+            previous_raw=""
+            if git cat-file -e "HEAD^:pubspec.yaml" 2>/dev/null; then
+              previous_raw="$(
+                git show "HEAD^:pubspec.yaml" |
+                  awk '/^version:/ {print $2; exit}'
+              )"
+            fi
+            previous_version="${previous_raw%%+*}"
+            release_tag="v$version"
+
+            if [[ "$version" == "$previous_version" ]]; then
+              release_tag=""
+              echo "Version remains $version; skipping tests and packaging."
+            else
+              should_release=true
+              echo "Version changed from ${previous_version:-none} to $version."
+            fi
+          else
+            echo "Unsupported release event." >&2
+            exit 1
+          fi
+
+          echo "should_release=$should_release" >> "$GITHUB_OUTPUT"
+          echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   validate:
     name: Validate release
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -23,18 +96,6 @@ jobs:
         with:
           flutter-version: 3.50.0
           cache: true
-
-      - name: Check tag and package version
-        env:
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          version="${TAG_NAME#v}"
-          package_version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | cut -d+ -f1)"
-          if [[ "$version" != "$package_version" ]]; then
-            echo "Tag version $version does not match pubspec version $package_version" >&2
-            exit 1
-          fi
-          echo "Releasing $version"
 
       - name: Install dependencies
         run: flutter pub get
@@ -45,9 +106,46 @@ jobs:
       - name: Run tests
         run: flutter test --reporter compact
 
+  tag:
+    name: Create release tag
+    needs:
+      - prepare
+      - validate
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create tag if missing
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            existing_sha="$(git rev-list -n 1 "$RELEASE_TAG")"
+            if [[ "$existing_sha" != "$SOURCE_SHA" ]]; then
+              echo "Tag $RELEASE_TAG already points to $existing_sha, not $SOURCE_SHA." >&2
+              exit 1
+            fi
+            echo "Tag $RELEASE_TAG already exists at $SOURCE_SHA."
+          else
+            git tag "$RELEASE_TAG" "$SOURCE_SHA"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
+
   macos:
     name: macOS ${{ matrix.arch }}
-    needs: validate
+    needs:
+      - prepare
+      - tag
     strategy:
       fail-fast: false
       matrix:
@@ -69,13 +167,13 @@ jobs:
 
       - name: Build macOS ${{ matrix.arch }}
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
           EXPECTED_ARCH: ${{ matrix.expected_arch }}
           ARCH_LABEL: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          version="${TAG_NAME#v}"
+          version="${RELEASE_TAG#v}"
           flutter config --enable-macos-desktop
           flutter pub get
           flutter build macos \
@@ -106,7 +204,9 @@ jobs:
 
   windows:
     name: Windows amd64
-    needs: validate
+    needs:
+      - prepare
+      - tag
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -119,11 +219,11 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           $ErrorActionPreference = "Stop"
-          $version = $env:TAG_NAME -replace "^v", ""
+          $version = $env:RELEASE_TAG -replace "^v", ""
           flutter config --enable-windows-desktop
           flutter pub get
           flutter build windows --release `
@@ -159,7 +259,9 @@ jobs:
 
   linux:
     name: Debian and Deepin amd64
-    needs: validate
+    needs:
+      - prepare
+      - tag
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -182,11 +284,11 @@ jobs:
 
       - name: Build Debian package
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          version="${TAG_NAME#v}"
+          version="${RELEASE_TAG#v}"
           flutter config --enable-linux-desktop
           flutter pub get
           flutter build linux \
@@ -213,6 +315,7 @@ jobs:
   release:
     name: Publish GitHub release
     needs:
+      - prepare
       - macos
       - windows
       - linux
@@ -233,8 +336,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Tospino AI ${{ github.ref_name }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Tospino AI ${{ needs.prepare.outputs.tag }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: dist/*
