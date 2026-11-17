@@ -3,6 +3,8 @@ const repositoryDefaults = {
   repo: 'tos-agent',
 };
 
+const githubUserAgent = 'tospino-agent-client-download';
+
 export const clientPlatforms = Object.freeze({
   windows: {
     assetPattern: /^tospino-agent-v.+-windows-amd64-setup\.exe$/,
@@ -62,6 +64,7 @@ function githubHeaders(env, accept = 'application/vnd.github+json') {
   return {
     Accept: accept,
     Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+    'User-Agent': githubUserAgent,
     'X-GitHub-Api-Version': '2022-11-28',
   };
 }

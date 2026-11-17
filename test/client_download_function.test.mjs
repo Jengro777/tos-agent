@@ -49,6 +49,35 @@ test('returns 502 instead of throwing when GitHub rejects the request', async ()
   });
 });
 
+test('sends the headers required by the GitHub REST API', async () => {
+  let request;
+  globalThis.fetch = async (url, init) => {
+    request = { url, init };
+    return new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  const response = await onRequestGet({
+    request: latestRequest(),
+    env: { GITHUB_TOKEN: 'test-token' },
+    params: { path: ['latest'] },
+  });
+
+  assert.equal(response.status, 404);
+  assert.equal(
+    request.url,
+    'https://api.github.com/repos/Jengro777/tos-agent/releases?per_page=20',
+  );
+  assert.deepEqual(request.init.headers, {
+    Accept: 'application/vnd.github+json',
+    Authorization: 'Bearer test-token',
+    'User-Agent': 'tospino-agent-client-download',
+    'X-GitHub-Api-Version': '2022-11-28',
+  });
+});
+
 test('returns the latest complete release manifest', async () => {
   const assetNames = {
     windows: 'tospino-agent-v1.2.3-windows-amd64-setup.exe',
