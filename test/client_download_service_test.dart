@@ -21,20 +21,20 @@ void main() {
           );
           return http.Response(
             jsonEncode({
-              'version': '0.1.4',
-              'tag': 'v0.1.4',
+              'version': '0.1.5',
+              'tag': 'v0.1.5',
               'publishedAt': '2026-11-16T10:00:00Z',
               'assets': {
                 'windows': {
                   'name': 'setup.exe',
                   'size': 128,
                   'downloadUrl':
-                      'https://download.example.com/api/client-download/v0.1.4/windows',
+                      'https://download.example.com/api/client-download/v0.1.5/windows',
                 },
                 'linux': {
                   'name': 'client.deb',
                   'size': 64,
-                  'downloadUrl': '/api/client-download/v0.1.4/linux',
+                  'downloadUrl': '/api/client-download/v0.1.5/linux',
                 },
               },
             }),
@@ -50,18 +50,18 @@ void main() {
 
       final release = await service.fetchLatestRelease();
 
-      expect(release.version, '0.1.4');
-      expect(release.tag, 'v0.1.4');
+      expect(release.version, '0.1.5');
+      expect(release.tag, 'v0.1.5');
       expect(release.assets['windows']?.size, 128);
       expect(
         release.assets['linux']?.uri.toString(),
-        'https://download.example.com/api/client-download/v0.1.4/linux',
+        'https://download.example.com/api/client-download/v0.1.5/linux',
       );
 
       await service.openDownload(release.assets['windows']!);
       expect(
         openedUri.toString(),
-        'https://download.example.com/api/client-download/v0.1.4/windows',
+        'https://download.example.com/api/client-download/v0.1.5/windows',
       );
     },
   );

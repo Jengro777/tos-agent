@@ -95,21 +95,21 @@ just build-web
 
 ```bash
 git add pubspec.yaml
-git commit -m "版本号 0.1.4"
+git commit -m "版本号 0.1.5"
 git push origin main
 ```
 
-推送时只有 `version` 与上一个提交相比确实发生变化，才会执行测试、创建 `v0.1.4`
+推送时只有 `version` 与上一个提交相比确实发生变化，才会执行测试、创建 `v0.1.5`
 标签并打包；仅修改其他代码或只改 `pubspec.yaml` 的依赖时，不会重新打包。
 
 仍可手动推送与 `pubspec.yaml` 版本一致的标签，标签版本不一致时发布流程会提前失败。
 Release 包含以下产物：
 
-- macOS Intel：`tospino-agent-v0.1.4-macos-amd64.zip`
-- macOS Apple Silicon：`tospino-agent-v0.1.4-macos-arm64.zip`
-- Windows x64 安装器：`tospino-agent-v0.1.4-windows-amd64-setup.exe`
-- Debian/Deepin x64 安装包：`tospino-agent_0.1.4_amd64.deb`
-- Web / Cloudflare Pages：`tospino-agent-web-v0.1.4.zip`
+- macOS Intel：`tospino-agent-v0.1.5-macos-amd64.zip`
+- macOS Apple Silicon：`tospino-agent-v0.1.5-macos-arm64.zip`
+- Windows x64 安装器：`tospino-agent-v0.1.5-windows-amd64-setup.exe`
+- Debian/Deepin x64 安装包：`tospino-agent_0.1.5_amd64.deb`
+- Web / Cloudflare Pages：`tospino-agent-web-v0.1.5.zip`
 
 Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给 Cloudflare Pages
 或 Wrangler 上传。Web Release 构建固定使用正式商家环境，并将应用版本写入页面版本号。

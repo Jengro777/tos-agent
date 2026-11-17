@@ -5,10 +5,10 @@
 
 ```text
 GET /api/client-download/latest
-GET /api/client-download/v0.1.4/windows
-GET /api/client-download/v0.1.4/macos-arm64
-GET /api/client-download/v0.1.4/macos-amd64
-GET /api/client-download/v0.1.4/linux
+GET /api/client-download/v0.1.5/windows
+GET /api/client-download/v0.1.5/macos-arm64
+GET /api/client-download/v0.1.5/macos-amd64
+GET /api/client-download/v0.1.5/linux
 ```
 
 `latest` 只选择 Windows x64、macOS Intel、macOS Apple Silicon 和 Linux x64
