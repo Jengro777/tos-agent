@@ -49,8 +49,13 @@ tospino-agent-web-v0.1.7.zip
 ## Cloudflare Pages
 
 Cloudflare Pages 项目只接收 GitHub Actions 上传的预构建文件，不执行 Flutter
-构建。Cloudflare 侧不需要提前创建项目：首次满足版本发布条件时，工作流会检查项目，
-不存在则自动创建，然后再上传 Web。
+构建。Pages 项目需要提前创建一次：
+
+```bash
+npx wrangler pages project create tos-agent --production-branch main
+```
+
+项目已存在后，工作流会直接上传预构建 Web，不再重复创建项目。
 
 在 GitHub 仓库的 `Settings > Secrets and variables > Actions` 配置：
 
