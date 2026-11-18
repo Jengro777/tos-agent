@@ -74,7 +74,7 @@ build-windows: deps
 
 # Build the production Web bundle.
 build-web: deps
-    flutter build web --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
+    flutter build web --wasm --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
 
 # Build and serve the production bundle locally.
 preview port=web_port: build-web
