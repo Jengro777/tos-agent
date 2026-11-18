@@ -336,15 +336,21 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     widget.onAiTargetSelected(target, const {});
   }
 
-  Widget _lockedSection({required Key maskKey, required Widget child}) {
+  void _showUnderDevelopment() {
+    widget.onMessage('开发中，暂不开放');
+  }
+
+  Widget _lockedControl({required Key maskKey, required Widget child}) {
     return Semantics(
       enabled: false,
       child: Stack(
         children: [
           child,
           Positioned.fill(
-            child: AbsorbPointer(
+            child: GestureDetector(
               key: maskKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: _showUnderDevelopment,
               child: const MouseRegion(
                 cursor: SystemMouseCursors.forbidden,
                 child: ColoredBox(color: Colors.transparent),
@@ -354,6 +360,10 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
         ],
       ),
     );
+  }
+
+  Widget _lockedSection({required Key maskKey, required Widget child}) {
+    return _lockedControl(maskKey: maskKey, child: child);
   }
 
   Widget _buildUnitCard() {
@@ -374,43 +384,30 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
             ),
           ),
           const FieldLabel('基准单位', small: true, required: true),
-          Semantics(
-            label: '基准单位 PCS，暂时不可修改',
-            enabled: false,
-            child: Stack(
-              children: [
-                AppSelect<String>(
-                  key: const Key('base-unit-select'),
-                  value: _baseUnit,
-                  small: true,
-                  hint: '请选择',
-                  items: const [
-                    DropdownMenuItem(value: 'PCS', child: Text('PCS')),
-                  ],
-                  onChanged: null,
-                ),
-                Positioned.fill(
-                  child: AbsorbPointer(
-                    key: const Key('base-unit-disabled-mask'),
-                    child: const MouseRegion(
-                      cursor: SystemMouseCursors.forbidden,
-                      child: ColoredBox(color: Colors.transparent),
-                    ),
-                  ),
-                ),
-              ],
+          _lockedControl(
+            maskKey: const Key('base-unit-disabled-mask'),
+            child: AppSelect<String>(
+              key: const Key('base-unit-select'),
+              value: _baseUnit,
+              small: true,
+              hint: '请选择',
+              items: const [DropdownMenuItem(value: 'PCS', child: Text('PCS'))],
+              onChanged: null,
             ),
           ),
           const SizedBox(height: 8),
           const FieldLabel('上级单位 (换算关系：1 上级单位 = ? 基准单位)', small: true),
           Align(
             alignment: Alignment.centerLeft,
-            child: AppButton(
-              label: '添加上级单位',
-              icon: Icons.add_rounded,
-              onPressed: _addUnitRow,
-              variant: AppButtonVariant.soft,
-              small: true,
+            child: _lockedControl(
+              maskKey: const Key('add-parent-unit-disabled-mask'),
+              child: AppButton(
+                label: '添加上级单位',
+                icon: Icons.add_rounded,
+                onPressed: _addUnitRow,
+                variant: AppButtonVariant.soft,
+                small: true,
+              ),
             ),
           ),
           for (final row in _unitRows) ...[

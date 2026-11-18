@@ -55,22 +55,18 @@ void main() {
     expect(baseUnit.value, 'PCS');
     expect(baseUnit.items, hasLength(1));
     expect(baseUnit.items.single.value, 'PCS');
-    expect(
-      tester
-          .widget<AbsorbPointer>(
-            find.byKey(const Key('base-unit-disabled-mask')),
-          )
-          .absorbing,
-      isTrue,
-    );
     for (final maskKey in [
+      'base-unit-disabled-mask',
+      'add-parent-unit-disabled-mask',
       'other-compliance-disabled-mask',
       'other-linked-codes-disabled-mask',
     ]) {
-      expect(
-        tester.widget<AbsorbPointer>(find.byKey(Key(maskKey))).absorbing,
-        isTrue,
-      );
+      final mask = find.byKey(Key(maskKey));
+      await tester.ensureVisible(mask);
+      expect(mask, findsOneWidget);
+      await tester.tap(mask);
+      await tester.pumpAndSettle();
+      expect(find.text('开发中，暂不开放'), findsOneWidget);
     }
   });
 }
