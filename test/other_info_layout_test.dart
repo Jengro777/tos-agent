@@ -1,3 +1,4 @@
+import 'package:ai_product_publisher/widgets/ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,5 +48,29 @@ void main() {
       tester.getRect(domesticTransport).top,
       greaterThanOrEqualTo(tester.getRect(transportSettings).bottom),
     );
+
+    final baseUnit = tester.widget<AppSelect<String>>(
+      find.byKey(const Key('base-unit-select')),
+    );
+    expect(baseUnit.value, 'PCS');
+    expect(baseUnit.items, hasLength(1));
+    expect(baseUnit.items.single.value, 'PCS');
+    expect(
+      tester
+          .widget<AbsorbPointer>(
+            find.byKey(const Key('base-unit-disabled-mask')),
+          )
+          .absorbing,
+      isTrue,
+    );
+    for (final maskKey in [
+      'other-compliance-disabled-mask',
+      'other-linked-codes-disabled-mask',
+    ]) {
+      expect(
+        tester.widget<AbsorbPointer>(find.byKey(Key(maskKey))).absorbing,
+        isTrue,
+      );
+    }
   });
 }

@@ -188,6 +188,28 @@ void main() {
     expect(product.skus, hasLength(5));
   });
 
+  testWidgets('refreshes platform categories before every generation', (
+    tester,
+  ) async {
+    _setView(tester);
+    var categoryRequests = 0;
+    final gateway = _gateway((_) async => _modelReply(_nailListing()));
+    addTearDown(gateway.close);
+    await tester.pumpWidget(
+      _host(gateway, onCategoryRequest: () => categoryRequests++),
+    );
+    await tester.pumpAndSettle();
+    expect(categoryRequests, 1);
+
+    await _startGeneration(tester);
+    await tester.pumpAndSettle();
+    expect(categoryRequests, 2);
+
+    await tester.tap(find.text('重新分析'));
+    await tester.pumpAndSettle();
+    expect(categoryRequests, 3);
+  });
+
   testWidgets(
     'gateway failure preserves existing fields and cannot report success',
     (tester) async {
@@ -326,6 +348,7 @@ Widget _host(
   AiGatewayService gateway, {
   SellerSession store = authenticatedTestStore,
   String model = 'GPT-6.1 Terra',
+  VoidCallback? onCategoryRequest,
 }) => MaterialApp(
   theme: AppTheme.light,
   home: ProductPublisherPage(
@@ -337,6 +360,7 @@ Widget _host(
       session: session,
       client: MockClient((request) async {
         if (request.url.path.endsWith('/product/category/list/tree')) {
+          onCategoryRequest?.call();
           return _jsonResponse({
             'code': 0,
             'data': [

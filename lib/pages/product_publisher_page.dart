@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controllers/ai_chat_controller.dart';
 import '../models/ai_optimization.dart';
+import '../models/merchant_catalog.dart';
 import '../models/merchant_product.dart';
 import '../models/model_capabilities.dart';
 import '../models/seller_account.dart';
@@ -230,8 +231,11 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     try {
       final session = await widget.onEnsureActiveStore?.call() ?? store;
       if (!isCurrent()) return;
-      await _loadMerchantCatalog();
+      final catalog = await _loadLatestCatalog(session);
       if (!isCurrent()) return;
+      if (catalog.categories.isEmpty) {
+        throw const MerchantApiException('平台分类目录为空，请刷新分类后重试');
+      }
       final generated = await ProductGenerationService(gateway: _aiGateway)
           .generate(
             session: session,
@@ -240,8 +244,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             userPrompt: userPrompt,
             sourceDescription: sourceDescription,
             uploads: uploads,
-            categories: _categories,
-            brands: _brands,
+            categories: catalog.categories,
+            brands: catalog.brands,
           );
       if (!isCurrent()) return;
       final currentMaterials = _materialPanelKey.currentState;
@@ -393,6 +397,15 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         MerchantApiService(session: session);
   }
 
+  Future<MerchantCategoryRate> _loadCategoryRate(String categoryId) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    return _merchantService(session).loadCategoryRate(categoryId);
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -431,14 +444,11 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       final session =
           await widget.onEnsureActiveStore?.call() ?? widget.activeStore!;
       final service = _merchantService(session);
-      final results = await Future.wait([
-        service.loadCategories(),
-        service.loadBrands(),
-      ]);
+      final catalog = await _loadCatalog(service);
       if (!mounted || widget.activeStore?.key != session.key) return;
       setState(() {
-        _categories = results[0] as List<MerchantCategory>;
-        _brands = results[1] as List<MerchantBrand>;
+        _categories = catalog.categories;
+        _brands = catalog.brands;
       });
     } on Object catch (error) {
       if (mounted && widget.activeStore?.key == storeKey) {
@@ -446,6 +456,28 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         _showMessage('平台分类与品牌加载失败：$error');
       }
     }
+  }
+
+  Future<MerchantCatalog> _loadLatestCatalog(SellerSession session) async {
+    final catalog = await _loadCatalog(_merchantService(session));
+    if (mounted && widget.activeStore?.key == session.key) {
+      setState(() {
+        _categories = catalog.categories;
+        _brands = catalog.brands;
+      });
+    }
+    return catalog;
+  }
+
+  Future<MerchantCatalog> _loadCatalog(MerchantApiService service) async {
+    final results = await Future.wait([
+      service.loadCategories(),
+      service.loadBrands(),
+    ]);
+    return MerchantCatalog(
+      categories: List.unmodifiable(results[0] as List<MerchantCategory>),
+      brands: List.unmodifiable(results[1] as List<MerchantBrand>),
+    );
   }
 
   Future<void> _loadDraftDetail() async {
@@ -631,6 +663,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               productFormKey: _productFormKey,
                               categories: _categories,
                               brands: _brands,
+                              categoryRateLoader: _loadCategoryRate,
+                              tradeForm: widget.activeStore?.tradeForm,
                               desktop: false,
                               initialProductName: widget.draftName,
                               initialProductDetail: _draftDetail,
@@ -686,6 +720,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   productFormKey: _productFormKey,
                   categories: _categories,
                   brands: _brands,
+                  categoryRateLoader: _loadCategoryRate,
+                  tradeForm: widget.activeStore?.tradeForm,
                   desktop: true,
                   initialProductName: widget.draftName,
                   initialProductDetail: _draftDetail,

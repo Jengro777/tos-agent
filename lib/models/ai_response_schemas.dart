@@ -11,6 +11,7 @@ const publishProductResponseJsonSchema = <String, dynamic>{
         'sku',
         'brand',
         'category',
+        'category_id',
         'specifications',
         'attributes',
         'price',
@@ -41,7 +42,7 @@ const publishProductResponseJsonSchema = <String, dynamic>{
         },
         'category_id': {
           'type': 'string',
-          'description': 'Original platform category ID; internal reference, not display copy.',
+          'description': 'Platform category ID selected from category_catalog by matching the actual product. Empty only when no catalog category matches; never use the first item by default.',
         },
         'specifications': _englishObjectSchema,
         'attributes': _englishObjectSchema,
@@ -61,6 +62,7 @@ const publishProductResponseJsonSchema = <String, dynamic>{
         'parent_sku',
         'brand',
         'category',
+        'category_id',
         'variant_type',
         'variant_dimensions',
         'base_specifications',
@@ -94,7 +96,7 @@ const publishProductResponseJsonSchema = <String, dynamic>{
         },
         'category_id': {
           'type': 'string',
-          'description': 'Original platform category ID; internal reference, not display copy.',
+          'description': 'Platform category ID selected from category_catalog by matching the actual product. Empty only when no catalog category matches; never use the first item by default.',
         },
         'variant_type': {
           'type': 'string',

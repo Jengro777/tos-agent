@@ -39,6 +39,8 @@ class AiWorkspacePanel extends StatefulWidget {
     this.productFormKey,
     this.categories = const [],
     this.brands = const [],
+    this.categoryRateLoader,
+    this.tradeForm,
   });
 
   final bool desktop;
@@ -70,6 +72,9 @@ class AiWorkspacePanel extends StatefulWidget {
   final GlobalKey<ProductInfoTabState>? productFormKey;
   final List<MerchantCategory> categories;
   final List<MerchantBrand> brands;
+  final Future<MerchantCategoryRate> Function(String categoryId)?
+  categoryRateLoader;
+  final int? tradeForm;
 
   @override
   State<AiWorkspacePanel> createState() => _AiWorkspacePanelState();
@@ -120,6 +125,8 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 onMessage: widget.onMessage,
                 categories: widget.categories,
                 brands: widget.brands,
+                categoryRateLoader: widget.categoryRateLoader,
+                tradeForm: widget.tradeForm,
                 onRequiredFieldsChanged: widget.onRequiredFieldsChanged,
               ),
               OtherInfoTab(

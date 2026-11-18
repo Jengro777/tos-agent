@@ -45,12 +45,17 @@ void main() {
       'ai-select-other-domestic-transport',
       'ai-select-other-cross-border-transport',
       'ai-select-other-after-sale',
-      'ai-select-other-compliance',
-      'ai-select-other-linked-codes',
       'ai-select-other-sources-pricing',
     ];
     for (final targetKey in otherTargetKeys) {
       await _expectSelectableTarget(tester, targetKey);
+    }
+
+    for (final targetKey in [
+      'ai-select-other-compliance',
+      'ai-select-other-linked-codes',
+    ]) {
+      await _expectLockedTarget(tester, targetKey);
     }
   });
 }
@@ -69,6 +74,21 @@ Future<void> _expectSelectableTarget(
   expect(tester.widget<AiEditTargetButton>(finder).selected, isTrue);
   expect(
     find.descendant(of: finder, matching: find.text('AI 编辑中')),
+    findsOneWidget,
+  );
+}
+
+Future<void> _expectLockedTarget(WidgetTester tester, String targetKey) async {
+  final finder = find.byKey(Key(targetKey));
+  await tester.ensureVisible(finder);
+  expect(finder, findsOneWidget);
+
+  await tester.tap(finder, warnIfMissed: false);
+  await tester.pumpAndSettle();
+
+  expect(tester.widget<AiEditTargetButton>(finder).selected, isFalse);
+  expect(
+    find.descendant(of: finder, matching: find.text('AI 编辑')),
     findsOneWidget,
   );
 }

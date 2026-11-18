@@ -6,6 +6,7 @@ import '../models/merchant_product.dart';
 import '../services/file_upload.dart';
 import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
+import 'category_picker_dialog.dart';
 import 'ui_kit.dart';
 
 class ProductInfoTab extends StatefulWidget {
@@ -24,6 +25,8 @@ class ProductInfoTab extends StatefulWidget {
     required this.onMessage,
     this.categories = const [],
     this.brands = const [],
+    this.categoryRateLoader,
+    this.tradeForm,
     this.onRequiredFieldsChanged,
   });
 
@@ -40,6 +43,9 @@ class ProductInfoTab extends StatefulWidget {
   final ValueChanged<String> onMessage;
   final List<MerchantCategory> categories;
   final List<MerchantBrand> brands;
+  final Future<MerchantCategoryRate> Function(String categoryId)?
+  categoryRateLoader;
+  final int? tradeForm;
   final ValueChanged<bool>? onRequiredFieldsChanged;
 
   @override
@@ -63,6 +69,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   final _detailUrlController = TextEditingController();
 
   String? _category;
+  MerchantCategoryRate? _categoryRate;
+  bool _isLoadingCategoryRate = false;
+  bool _categoryRateFailed = false;
+  int _categoryRateRequest = 0;
   String? _brand;
   String? _origin;
   String? _salesUnit;
@@ -86,6 +96,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     }
     final detail = widget.initialProductDetail;
     if (detail != null) _applyProductDetail(detail);
+    _scheduleCategoryRateLoad();
     _scheduleRequiredFieldsNotification();
   }
 
@@ -98,6 +109,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     }
     if (_category != null && !_availableCategoryOptions.contains(_category)) {
       _category = null;
+      _categoryRate = null;
+      _isLoadingCategoryRate = false;
+      _categoryRateFailed = false;
     }
     if (_brand != null && !_availableBrandOptions.contains(_brand)) {
       _brand = null;
@@ -110,6 +124,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 (_category == null || _brand == null)))) {
       _applyProductDetail(detail);
     }
+    _scheduleCategoryRateLoad();
   }
 
   @override
@@ -162,6 +177,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _mediaImages.clear();
     _detailImages.clear();
     _category = null;
+    _categoryRate = null;
+    _isLoadingCategoryRate = false;
+    _categoryRateFailed = false;
+    _categoryRateRequest++;
     _brand = null;
     _origin = null;
     _salesUnit = null;
@@ -174,6 +193,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
 
   void applyGeneratedProduct(ProductFormSnapshot product) {
     setState(() => _populateProduct(product));
+    _scheduleCategoryRateLoad();
     _scheduleRequiredFieldsNotification();
   }
 
@@ -211,6 +231,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         detailImageUrls: detail.detailImageUrls,
       ),
     );
+    _scheduleCategoryRateLoad();
     _scheduleRequiredFieldsNotification();
   }
 
@@ -704,6 +725,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   Widget _buildCategoryCard() {
+    final selectedCategory = _findCategory(_category);
+    final rateText = _categoryRateText(_categoryRate);
     return AppCard(
       selected: _isAiTarget(AiEditTarget.productCategory),
       onTap: () => _selectAiTarget(AiEditTarget.productCategory),
@@ -720,14 +743,12 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             ),
           ),
           const FieldLabel('选择分类', required: true),
-          AppSelect<String>(
-            value: _category,
-            hint: '请选择商品分类',
-            items: [
-              for (final item in _availableCategoryOptions)
-                DropdownMenuItem(value: item, child: Text(item)),
-            ],
-            onChanged: (value) => setState(() => _category = value),
+          _CategorySelectionField(
+            category: selectedCategory,
+            rateText: rateText,
+            isLoadingRate: _isLoadingCategoryRate,
+            rateFailed: _categoryRateFailed,
+            onTap: _openCategoryPicker,
           ),
         ],
       ),
@@ -1554,8 +1575,215 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   List<String> get _availableCategoryOptions =>
       widget.categories.map((category) => category.path).toSet().toList();
 
+  MerchantCategory? _findCategory(String? path) {
+    final normalized = _normalizeCategoryPath(path ?? '');
+    if (normalized.isEmpty) return null;
+    for (final category in widget.categories) {
+      if (_normalizeCategoryPath(category.path) == normalized) return category;
+    }
+    return null;
+  }
+
+  Future<void> _openCategoryPicker() async {
+    if (widget.categories.isEmpty) {
+      widget.onMessage('平台分类尚未加载，请稍后重试');
+      return;
+    }
+    final selection = await showDialog<CategoryPickerSelection>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.38),
+      builder: (context) => CategoryPickerDialog(
+        categories: widget.categories,
+        selectedPath: _category ?? '',
+        initialRate: _categoryRate,
+        tradeForm: widget.tradeForm,
+        loadRate: widget.categoryRateLoader,
+      ),
+    );
+    if (selection == null || !mounted) return;
+    setState(() {
+      _category = selection.category.path;
+      _categoryRate = selection.rate;
+      _isLoadingCategoryRate = false;
+      _categoryRateFailed = false;
+    });
+    _notifyRequiredFields();
+  }
+
+  void _scheduleCategoryRateLoad() {
+    if (_category == null ||
+        _categoryRate != null ||
+        _isLoadingCategoryRate ||
+        _categoryRateFailed ||
+        widget.categoryRateLoader == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _categoryRate != null ||
+          _isLoadingCategoryRate ||
+          _categoryRateFailed ||
+          widget.categoryRateLoader == null) {
+        return;
+      }
+      final category = _findCategory(_category);
+      if (category != null) _loadCategoryRate(category);
+    });
+  }
+
+  Future<void> _loadCategoryRate(MerchantCategory category) async {
+    final loader = widget.categoryRateLoader;
+    if (loader == null) return;
+    final request = ++_categoryRateRequest;
+    setState(() {
+      _isLoadingCategoryRate = true;
+      _categoryRateFailed = false;
+    });
+    try {
+      final rate = await loader(category.id);
+      if (!mounted ||
+          request != _categoryRateRequest ||
+          _findCategory(_category)?.id != category.id) {
+        return;
+      }
+      setState(() {
+        _categoryRate = rate;
+        _isLoadingCategoryRate = false;
+      });
+    } on Object {
+      if (!mounted ||
+          request != _categoryRateRequest ||
+          _findCategory(_category)?.id != category.id) {
+        return;
+      }
+      setState(() {
+        _isLoadingCategoryRate = false;
+        _categoryRateFailed = true;
+      });
+    }
+  }
+
+  String _categoryRateText(MerchantCategoryRate? rate) {
+    if (rate == null) return '';
+    final vat = switch (widget.tradeForm) {
+      1 => rate.localTradeVat,
+      2 => rate.crossborderTradeVat,
+      _ => rate.localTradeVat ?? rate.crossborderTradeVat,
+    };
+    final vatLabel = switch (widget.tradeForm) {
+      1 => '本土增值税',
+      2 => '跨境增值税',
+      _ => '增值税',
+    };
+    return '$vatLabel ${_formatCategoryPercent(vat)}  ·  抽佣比例 '
+        '${_formatCategoryPercent(rate.commissionPercentage)}';
+  }
+
   List<String> get _availableBrandOptions =>
       widget.brands.map((brand) => brand.name).toSet().toList();
+}
+
+class _CategorySelectionField extends StatelessWidget {
+  const _CategorySelectionField({
+    required this.category,
+    required this.rateText,
+    required this.isLoadingRate,
+    required this.rateFailed,
+    required this.onTap,
+  });
+
+  final MerchantCategory? category;
+  final String rateText;
+  final bool isLoadingRate;
+  final bool rateFailed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      key: const Key('product-category-picker'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 42),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.account_tree_outlined,
+              size: 17,
+              color: AppColors.textFaint,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    category?.path ?? '请选择商品分类',
+                    style: TextStyle(
+                      color: category == null
+                          ? AppColors.textFaint
+                          : AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (rateText.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      rateText,
+                      key: const Key('product-category-rate'),
+                      style: const TextStyle(
+                        color: Color(0xFF0F8F8F),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ] else if (isLoadingRate || rateFailed) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      isLoadingRate ? '正在获取增值税与抽佣比例...' : '费率获取失败，重新选择可重试',
+                      style: TextStyle(
+                        color: isLoadingRate
+                            ? AppColors.textFaint
+                            : AppColors.red,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: AppColors.textFaint,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _normalizeCategoryPath(String value) => value
+    .split(RegExp(r'\s*>\s*'))
+    .map((part) => part.trim())
+    .where((part) => part.isNotEmpty)
+    .join('>')
+    .toLowerCase();
+
+String _formatCategoryPercent(double? value) {
+  if (value == null || !value.isFinite) return '0%';
+  final text = value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+  return '$text%';
 }
 
 const _helpStyle = TextStyle(

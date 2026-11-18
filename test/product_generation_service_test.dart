@@ -128,11 +128,21 @@ void main() {
       final input = jsonDecode(messages.last['content'] as String) as Map;
       expect(input['user_instructions'], 'Keep the five supplied styles');
       expect(input['source_material'], _source);
+      expect(input['category_matching']['purpose'], 'classification_only');
+      expect(input['category_matching']['is_product_material'], isFalse);
+      expect(
+        input['category_matching']['instruction'],
+        contains('Do not treat category names or paths as product material'),
+      );
       expect(input['available_categories'], contains(_categories.last.path));
       expect(input['available_brands'], contains('正祥'));
       expect(input['source_image_urls'], isEmpty);
       expect(input['verified_image_urls'], isEmpty);
       expect(payload['response_format'], {'type': 'json_object'});
+      expect(
+        messages.first['content'],
+        contains('它不是商品素材、图片、产品描述、价格、规格、卖点或用户指令'),
+      );
       expect(generated.product.productName, contains('Nail Stickers'));
       expect(generated.product.categoryPath, _categories.last.path);
       expect(generated.product.brandName, '正祥');

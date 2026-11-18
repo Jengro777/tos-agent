@@ -29,6 +29,18 @@ class MerchantCategory {
   final String path;
 }
 
+class MerchantCategoryRate {
+  const MerchantCategoryRate({
+    this.commissionPercentage,
+    this.localTradeVat,
+    this.crossborderTradeVat,
+  });
+
+  final double? commissionPercentage;
+  final double? localTradeVat;
+  final double? crossborderTradeVat;
+}
+
 class MerchantBrand {
   const MerchantBrand({required this.id, required this.name});
 

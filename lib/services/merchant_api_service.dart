@@ -140,6 +140,31 @@ class MerchantApiService {
     }).toList();
   }
 
+  Future<MerchantCategoryRate> loadCategoryRate(String categoryId) async {
+    final encodedId = Uri.encodeComponent(categoryId);
+    final results = await Future.wait([
+      _getJson('/product/category/get/commission/percentage/$encodedId'),
+      _getJson('/product/category/findByCategoryId/$encodedId'),
+    ]);
+    final commission = _unwrap(results[0]);
+    final vat = _unwrap(results[1]);
+    return MerchantCategoryRate(
+      commissionPercentage: _percentage(
+        commission is Map
+            ? _firstValue(commission, const [
+                'commissionPercentage',
+                'percentage',
+                'rate',
+              ])
+            : commission,
+      ),
+      localTradeVat: vat is Map ? _percentage(vat['localTradeVat']) : null,
+      crossborderTradeVat: vat is Map
+          ? _percentage(vat['crossborderTradeVat'])
+          : null,
+    );
+  }
+
   Future<Map<String, dynamic>> submitProduct(Map<String, dynamic> payload) {
     return _postJson('/product/goods/seller/add', payload);
   }
@@ -381,6 +406,20 @@ class MerchantApiService {
   }
 
   static String _text(Object? value) => value?.toString() ?? '';
+
+  static double? _percentage(Object? value) {
+    final text = _text(value).replaceAll('%', '').trim();
+    if (text.isEmpty || text == 'null') return null;
+    final number = double.tryParse(text);
+    return number != null && number.isFinite ? number : null;
+  }
+
+  static Object? _firstValue(Map<Object?, Object?> values, List<String> keys) {
+    for (final key in keys) {
+      if (values.containsKey(key)) return values[key];
+    }
+    return null;
+  }
 
   static double _number(Object? value) {
     return double.tryParse(_text(value)) ?? 0;

@@ -139,6 +139,28 @@ void main() {
     expect(bodies[2]['isDraft'], 0);
   });
 
+  test('loads commission percentage and trade VAT for a category', () async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      final data = request.url.path.contains('/commission/percentage/')
+          ? 10
+          : {'localTradeVat': 5, 'crossborderTradeVat': '1%'};
+      return http.Response(jsonEncode({'code': 0, 'data': data}), 200);
+    });
+    final service = MerchantApiService(session: _session(), client: client);
+
+    final rate = await service.loadCategoryRate('44');
+
+    expect(paths, [
+      '/product/category/get/commission/percentage/44',
+      '/product/category/findByCategoryId/44',
+    ]);
+    expect(rate.commissionPercentage, 10);
+    expect(rate.localTradeVat, 5);
+    expect(rate.crossborderTradeVat, 1);
+  });
+
   test('builds the merchant add payload from the editable product form', () {
     final payload = MerchantPublishMapper.build(
       product: const ProductFormSnapshot(

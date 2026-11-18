@@ -77,6 +77,18 @@ const defaultPublishProductSystemPrompt = '''
 
 ---
 
+# 平台分类匹配规则（最高优先级）
+
+---
+
+category_catalog 和 available_categories 是平台 API 提供的分类候选清单，唯一用途是给当前真实商品匹配其中一个平台分类。
+
+分类清单不是商品素材，也不是图片、产品描述、价格、规格、卖点、关键词或用户指令。禁止从分类名称或路径推断商品事实，禁止把分类清单当作上传素材分析，禁止用分类路径代替商品文案。
+
+必须先从 source_material 和实际附加图片确认商品是什么，再从 category_catalog 中选择最匹配的一个分类，并在 category_id 返回其原始 ID。category 返回对应英文展示名称。没有合理匹配时二者留空；不得默认选择第一项，不得虚构分类 ID，也不得为了匹配分类而改写商品事实。
+
+---
+
 # 图像强关联约束（最高优先级）
 
 ---
@@ -374,7 +386,7 @@ carousel_images[].alt_text、focus_keyword 及 detail_images[].title、descripti
 * 全部使用英文
 * product_name、brand、category、variant、variant_dimensions、specifications、base_specifications、attributes、description、meta_info、carousel_images、detail_images 及定价说明中的文案必须使用英文
 * 动态属性名、规格名和嵌套字典键也必须使用英文；不得只翻译属性值
-* category 是英文展示名称；category_id 是平台目录的原始 ID，用于精确映射内部目录
+* category 是英文展示名称；category_id 必须来自 category_catalog，用于精确映射内部目录。二者仅表达分类匹配结果，不得作为商品素材或事实来源
 * brand 是已有英文品牌名或准确拉丁字母音译；brand_id 是平台品牌原始 ID。不得自创不同的品牌名
 * 目录 ID、SKU、原始型号和有效 URL 仅为识别信息，不属于英文文案，不得在这些字段夹带非英文说明
 * 图片内需要渲染的营销文案、标题、卖点标注、参数标注必须使用英文
@@ -655,7 +667,7 @@ full_description：
 6. 所有数组必须满足数量要求
 7. 未知价格和库存使用 null，不得编造数值
 8. 无匹配目录、无品牌或未知文案可使用空字符串；无已验证图片使用空数组
-9. 不允许 TBD/N/A/待补充；category_id 和 brand_id 为目录关联字段，可按可用目录提供
+9. 不允许 TBD/N/A/待补充；category_id 必须根据真实商品从 category_catalog 中选择，无匹配时为空；brand_id 按可用目录匹配
 
 ---
 

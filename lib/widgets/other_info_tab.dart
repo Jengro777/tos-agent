@@ -61,7 +61,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
   final List<PickedUpload> _certificateFiles = [];
   final Set<String> _complianceCategories = {};
 
-  String? _baseUnit;
+  String? _baseUnit = 'PCS';
   String _weightUnit = 'kg';
   String _dimensionUnit = 'cm';
   String _preSale = '否';
@@ -149,7 +149,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     _priceTiers.clear();
     _certificateFiles.clear();
     _complianceCategories.clear();
-    _baseUnit = null;
+    _baseUnit = 'PCS';
     _weightUnit = 'kg';
     _dimensionUnit = 'cm';
     _preSale = '否';
@@ -336,6 +336,26 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     widget.onAiTargetSelected(target, const {});
   }
 
+  Widget _lockedSection({required Key maskKey, required Widget child}) {
+    return Semantics(
+      enabled: false,
+      child: Stack(
+        children: [
+          child,
+          Positioned.fill(
+            child: AbsorbPointer(
+              key: maskKey,
+              child: const MouseRegion(
+                cursor: SystemMouseCursors.forbidden,
+                child: ColoredBox(color: Colors.transparent),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildUnitCard() {
     return TinyCard(
       selected: _isAiTarget(AiEditTarget.units),
@@ -354,17 +374,32 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
             ),
           ),
           const FieldLabel('基准单位', small: true, required: true),
-          AppSelect<String>(
-            value: _baseUnit,
-            small: true,
-            hint: '请选择',
-            items: const [
-              DropdownMenuItem(value: '个', child: Text('个')),
-              DropdownMenuItem(value: '件', child: Text('件')),
-              DropdownMenuItem(value: '套', child: Text('套')),
-              DropdownMenuItem(value: '箱', child: Text('箱')),
-            ],
-            onChanged: (value) => setState(() => _baseUnit = value),
+          Semantics(
+            label: '基准单位 PCS，暂时不可修改',
+            enabled: false,
+            child: Stack(
+              children: [
+                AppSelect<String>(
+                  key: const Key('base-unit-select'),
+                  value: _baseUnit,
+                  small: true,
+                  hint: '请选择',
+                  items: const [
+                    DropdownMenuItem(value: 'PCS', child: Text('PCS')),
+                  ],
+                  onChanged: null,
+                ),
+                Positioned.fill(
+                  child: AbsorbPointer(
+                    key: const Key('base-unit-disabled-mask'),
+                    child: const MouseRegion(
+                      cursor: SystemMouseCursors.forbidden,
+                      child: ColoredBox(color: Colors.transparent),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           const FieldLabel('上级单位 (换算关系：1 上级单位 = ? 基准单位)', small: true),
@@ -856,270 +891,291 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
       '农药/化工',
       '其他',
     ];
-    return TinyCard(
-      selected: _isAiTarget(AiEditTarget.compliance),
-      onTap: () => _selectAiTarget(AiEditTarget.compliance),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () {
-              setState(() => _complianceExpanded = !_complianceExpanded);
-            },
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    size: 15,
-                    color: AppColors.purple,
-                  ),
-                  const SizedBox(width: 6),
-                  const Expanded(
-                    child: Text(
-                      '特殊商品合规',
-                      style: TextStyle(
-                        color: AppColors.gray700,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+    return _lockedSection(
+      maskKey: const Key('other-compliance-disabled-mask'),
+      child: TinyCard(
+        key: const Key('other-compliance-card'),
+        selected: _isAiTarget(AiEditTarget.compliance),
+        onTap: () => _selectAiTarget(AiEditTarget.compliance),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () {
+                setState(() => _complianceExpanded = !_complianceExpanded);
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 15,
+                      color: AppColors.purple,
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        '特殊商品合规',
+                        style: TextStyle(
+                          color: AppColors.gray700,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                  AiEditTargetButton(
-                    key: const Key('ai-select-other-compliance'),
-                    selected: _isAiTarget(AiEditTarget.compliance),
-                    onTap: () => _selectAiTarget(AiEditTarget.compliance),
-                  ),
-                  const SizedBox(width: 6),
-                  AnimatedRotation(
-                    turns: _complianceExpanded ? 0.25 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: const Icon(
-                      Icons.chevron_right_rounded,
-                      size: 17,
-                      color: AppColors.textFaint,
+                    AiEditTargetButton(
+                      key: const Key('ai-select-other-compliance'),
+                      selected: _isAiTarget(AiEditTarget.compliance),
+                      onTap: () => _selectAiTarget(AiEditTarget.compliance),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    AnimatedRotation(
+                      turns: _complianceExpanded ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 17,
+                        color: AppColors.textFaint,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          AnimatedCrossFade(
-            firstChild: const SizedBox(width: double.infinity),
-            secondChild: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const AppDivider(color: AppColors.gray100),
-                  const SizedBox(height: 12),
-                  const FieldLabel('合规类别（可多选）', small: true),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 7,
-                    children: [
-                      for (final category in categories)
-                        _ComplianceOption(
-                          label: category,
-                          selected: _complianceCategories.contains(category),
-                          onTap: () {
-                            setState(() {
-                              if (!_complianceCategories.add(category)) {
-                                _complianceCategories.remove(category);
-                              }
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ResponsiveFieldGrid(
-                    spacing: 12,
-                    runSpacing: 8,
-                    breakpoint: 500,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const FieldLabel('合规证书编号', small: true),
-                          AppTextField(
-                            controller: _certificateController,
-                            small: true,
-                            hint: '例: CCC-2026-XXXXX',
-                          ),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const FieldLabel('许可证号', small: true),
-                          AppTextField(
-                            controller: _licenseController,
-                            small: true,
-                            hint: '例: 食品经营许可证编号',
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const FieldLabel('资质证明文件', small: true),
-                  DashedBorderBox(
-                    onTap: _pickCertificates,
-                    color: AppColors.gray300,
-                    radius: 8,
-                    child: const Column(
+            AnimatedCrossFade(
+              firstChild: const SizedBox(width: double.infinity),
+              secondChild: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const AppDivider(color: AppColors.gray100),
+                    const SizedBox(height: 12),
+                    const FieldLabel('合规类别（可多选）', small: true),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 7,
                       children: [
-                        Icon(
-                          Icons.cloud_upload_outlined,
-                          size: 18,
-                          color: AppColors.purple,
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          '点击上传资质文件（JPG、PDF，最多5个）',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 11,
+                        for (final category in categories)
+                          _ComplianceOption(
+                            label: category,
+                            selected: _complianceCategories.contains(category),
+                            onTap: () {
+                              setState(() {
+                                if (!_complianceCategories.add(category)) {
+                                  _complianceCategories.remove(category);
+                                }
+                              });
+                            },
                           ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ResponsiveFieldGrid(
+                      spacing: 12,
+                      runSpacing: 8,
+                      breakpoint: 500,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const FieldLabel('合规证书编号', small: true),
+                            AppTextField(
+                              controller: _certificateController,
+                              small: true,
+                              hint: '例: CCC-2026-XXXXX',
+                            ),
+                          ],
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const FieldLabel('许可证号', small: true),
+                            AppTextField(
+                              controller: _licenseController,
+                              small: true,
+                              hint: '例: 食品经营许可证编号',
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ),
-                  if (_certificateFiles.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final file in _certificateFiles)
-                          InputChip(
-                            label: Text(file.name),
-                            avatar: const Icon(
-                              Icons.description_outlined,
-                              size: 14,
-                            ),
-                            onDeleted: () {
-                              setState(() => _certificateFiles.remove(file));
-                            },
-                            deleteIcon: const Icon(Icons.close, size: 13),
-                            labelStyle: const TextStyle(fontSize: 10),
-                            visualDensity: VisualDensity.compact,
-                            side: const BorderSide(color: AppColors.border),
+                    const SizedBox(height: 10),
+                    const FieldLabel('资质证明文件', small: true),
+                    DashedBorderBox(
+                      onTap: _pickCertificates,
+                      color: AppColors.gray300,
+                      radius: 8,
+                      child: const Column(
+                        children: [
+                          Icon(
+                            Icons.cloud_upload_outlined,
+                            size: 18,
+                            color: AppColors.purple,
                           ),
+                          SizedBox(height: 3),
+                          Text(
+                            '点击上传资质文件（JPG、PDF，最多5个）',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_certificateFiles.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final file in _certificateFiles)
+                            InputChip(
+                              label: Text(file.name),
+                              avatar: const Icon(
+                                Icons.description_outlined,
+                                size: 14,
+                              ),
+                              onDeleted: () {
+                                setState(() => _certificateFiles.remove(file));
+                              },
+                              deleteIcon: const Icon(Icons.close, size: 13),
+                              labelStyle: const TextStyle(fontSize: 10),
+                              visualDensity: VisualDensity.compact,
+                              side: const BorderSide(color: AppColors.border),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    ResponsiveFieldGrid(
+                      spacing: 12,
+                      runSpacing: 8,
+                      breakpoint: 500,
+                      children: [
+                        _smallSelectField('危险品标识', _dangerousGoods, const [
+                          '非危险品',
+                          '含锂电池',
+                          '易燃液体',
+                          '腐蚀性物质',
+                          '磁性物质',
+                          '其他危险品',
+                        ], (value) => setState(() => _dangerousGoods = value)),
+                        _smallSelectField(
+                          '出口合规认证',
+                          _exportCompliance,
+                          const [
+                            '不适用',
+                            'FDA 认证',
+                            'CE 认证',
+                            'RoHS 认证',
+                            'MSDS 报告',
+                            '其他',
+                          ],
+                          (value) => setState(() => _exportCompliance = value),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    InlineHint(
+                      background: AppColors.amber50,
+                      border: AppColors.amber200,
+                      padding: const EdgeInsets.all(10),
+                      children: const [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.only(top: 1),
+                              child: Icon(
+                                Icons.error_outline_rounded,
+                                size: 13,
+                                color: AppColors.amber,
+                              ),
+                            ),
+                            SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '特殊商品需提供相关资质证明，请确保商品符合目标市场的法律法规。如涉及食品、化妆品、医疗器械等，请上传相关许可证。',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  ResponsiveFieldGrid(
-                    spacing: 12,
-                    runSpacing: 8,
-                    breakpoint: 500,
-                    children: [
-                      _smallSelectField('危险品标识', _dangerousGoods, const [
-                        '非危险品',
-                        '含锂电池',
-                        '易燃液体',
-                        '腐蚀性物质',
-                        '磁性物质',
-                        '其他危险品',
-                      ], (value) => setState(() => _dangerousGoods = value)),
-                      _smallSelectField('出口合规认证', _exportCompliance, const [
-                        '不适用',
-                        'FDA 认证',
-                        'CE 认证',
-                        'RoHS 认证',
-                        'MSDS 报告',
-                        '其他',
-                      ], (value) => setState(() => _exportCompliance = value)),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  InlineHint(
-                    background: AppColors.amber50,
-                    border: AppColors.amber200,
-                    padding: const EdgeInsets.all(10),
-                    children: const [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(top: 1),
-                            child: Icon(
-                              Icons.error_outline_rounded,
-                              size: 13,
-                              color: AppColors.amber,
-                            ),
-                          ),
-                          SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '特殊商品需提供相关资质证明，请确保商品符合目标市场的法律法规。如涉及食品、化妆品、医疗器械等，请上传相关许可证。',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 11,
-                                height: 1.45,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
+              crossFadeState: _complianceExpanded
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              duration: const Duration(milliseconds: 220),
+              sizeCurve: Curves.easeOut,
             ),
-            crossFadeState: _complianceExpanded
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            duration: const Duration(milliseconds: 220),
-            sizeCurve: Curves.easeOut,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildLinkedCodesCard() {
-    return TinyCard(
-      selected: _isAiTarget(AiEditTarget.linkedCodes),
-      onTap: () => _selectAiTarget(AiEditTarget.linkedCodes),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionTitle(
-            '关联编码 (外部系统)',
-            icon: Icons.link_rounded,
-            small: true,
-            trailing: AiEditTargetButton(
-              key: const Key('ai-select-other-linked-codes'),
-              selected: _isAiTarget(AiEditTarget.linkedCodes),
-              onTap: () => _selectAiTarget(AiEditTarget.linkedCodes),
+    return _lockedSection(
+      maskKey: const Key('other-linked-codes-disabled-mask'),
+      child: TinyCard(
+        key: const Key('other-linked-codes-card'),
+        selected: _isAiTarget(AiEditTarget.linkedCodes),
+        onTap: () => _selectAiTarget(AiEditTarget.linkedCodes),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionTitle(
+              '关联编码 (外部系统)',
+              icon: Icons.link_rounded,
+              small: true,
+              trailing: AiEditTargetButton(
+                key: const Key('ai-select-other-linked-codes'),
+                selected: _isAiTarget(AiEditTarget.linkedCodes),
+                onTap: () => _selectAiTarget(AiEditTarget.linkedCodes),
+              ),
             ),
-          ),
-          ResponsiveFieldGrid(
-            spacing: 8,
-            runSpacing: 8,
-            breakpoint: 500,
-            children: [
-              _smallTextField('ERP 编码', _erpController, '例: ERP-20260526-001'),
-              _smallTextField('供应商编码', _supplierController, '例: SUP-CHN-00123'),
-              _smallTextField(
-                '海关编码 (HS Code)',
-                _hsCodeController,
-                '例: 8471.30.0100',
-              ),
-              _smallTextField(
-                '第三方平台编码',
-                _platformCodeController,
-                '例: PLAT-SKU-888001',
-              ),
-            ],
-          ),
-        ],
+            ResponsiveFieldGrid(
+              spacing: 8,
+              runSpacing: 8,
+              breakpoint: 500,
+              children: [
+                _smallTextField(
+                  'ERP 编码',
+                  _erpController,
+                  '例: ERP-20260526-001',
+                ),
+                _smallTextField(
+                  '供应商编码',
+                  _supplierController,
+                  '例: SUP-CHN-00123',
+                ),
+                _smallTextField(
+                  '海关编码 (HS Code)',
+                  _hsCodeController,
+                  '例: 8471.30.0100',
+                ),
+                _smallTextField(
+                  '第三方平台编码',
+                  _platformCodeController,
+                  '例: PLAT-SKU-888001',
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
