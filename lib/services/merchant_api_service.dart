@@ -154,17 +154,14 @@ class MerchantApiService {
         : data is Map && data['records'] is List
         ? data['records'] as List
         : const <Object>[];
-    for (final item in candidates.whereType<Map>()) {
-      final values = item.cast<String, dynamic>();
-      final name = _firstText([
-        values['cnSpecName'],
-        values['specName'],
-        values['name'],
-      ]);
-      if (name.isEmpty) continue;
-      return MerchantCategorySpecification.fromJson(values);
-    }
-    return null;
+    final specifications = [
+      for (final item in candidates.whereType<Map>())
+        if (_firstText([item['cnSpecName'], item['specName'], item['name']])
+            .isNotEmpty)
+          item.cast<String, dynamic>(),
+    ];
+    if (specifications.isEmpty) return null;
+    return MerchantCategorySpecification.fromJsonList(specifications);
   }
 
   Future<MerchantCategoryRate> loadCategoryRate(String categoryId) async {

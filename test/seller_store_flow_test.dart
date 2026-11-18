@@ -94,6 +94,32 @@ void main() {
       if (path.contains('/listGoodsAttributeByCategoryId')) {
         return _jsonResponse({'code': 0, 'data': <Object>[]});
       }
+      if (path.contains('/listGoodsSpecModelByCategoryId')) {
+        return _jsonResponse({
+          'code': 0,
+          'data': [
+            {
+              'id': 'spec-color',
+              'cnSpecName': '颜色',
+              'isPictureUpload': 0,
+              'isSellerUploadPicture': 1,
+              'specValues': [
+                {'cnName': 'Black'},
+                {'cnName': 'White'},
+              ],
+            },
+            {
+              'id': 'spec-size',
+              'cnSpecName': '尺寸',
+              'isPictureUpload': 0,
+              'isSellerUploadPicture': 1,
+              'specValues': [
+                {'cnName': 'Standard'},
+              ],
+            },
+          ],
+        });
+      }
       return _jsonResponse({'code': 0, 'msg': '商品发布成功'});
     });
 

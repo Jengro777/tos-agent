@@ -188,6 +188,16 @@ void main() {
                   {'cnName': 'White'},
                 ],
               },
+              {
+                'id': 'spec-size',
+                'cnSpecName': '尺寸',
+                'isPictureUpload': 0,
+                'isSellerUploadPicture': 1,
+                'specValues': [
+                  {'cnName': 'S'},
+                  {'cnName': 'M'},
+                ],
+              },
             ],
           }),
         ),
@@ -208,6 +218,7 @@ void main() {
     expect(specification?.imageRequired, isTrue);
     expect(specification?.imageUploadAllowed, isTrue);
     expect(specification?.values, ['Black', 'White']);
+    expect(specification?.boundNames, ['颜色', '尺寸']);
   });
 
   test('builds the merchant add payload from the editable product form', () {
@@ -319,6 +330,8 @@ void main() {
         mediaImageUrls: [],
         detailImageUrls: [],
         specName: 'Color',
+        secondarySpecName: 'Size',
+        specificationCount: 2,
         specImageRequired: true,
       ),
       categories: const [
@@ -340,7 +353,7 @@ void main() {
       'https://cdn.example.com/black.png',
       'https://cdn.example.com/white.png',
     ]);
-    expect(specs[1]['cnSpecName'], '规格2');
+    expect(specs[1]['cnSpecName'], 'Size');
     final firstSku = (payload['skus'] as List).first as Map;
     expect(
       (firstSku['goodsSkuSaleAttrValue'] as List).map(
@@ -391,6 +404,16 @@ void main() {
         ),
       ),
     );
+    expect(
+      () => _buildValidatedProduct(specificationCount: 2),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('必须填写两个对应的规格值'),
+        ),
+      ),
+    );
   });
 }
 
@@ -399,6 +422,7 @@ Map<String, dynamic> _buildValidatedProduct({
   List<String> carouselImages = const ['https://cdn.example.com/main.jpg'],
   double price = 29,
   bool requireSpecImage = false,
+  int specificationCount = 1,
 }) {
   return MerchantPublishMapper.build(
     product: ProductFormSnapshot(
@@ -422,6 +446,8 @@ Map<String, dynamic> _buildValidatedProduct({
       mediaImageUrls: const [],
       detailImageUrls: const [],
       specName: '颜色',
+      secondarySpecName: '尺寸',
+      specificationCount: specificationCount,
       specImageRequired: requireSpecImage,
     ),
     categories: const [

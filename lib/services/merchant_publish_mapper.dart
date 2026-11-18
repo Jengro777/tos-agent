@@ -19,6 +19,13 @@ class MerchantPublishMapper {
     if (product.title.isEmpty) {
       throw const FormatException('销售标题不能为空');
     }
+    if (product.specName.trim().isEmpty) {
+      throw const FormatException('规格名称1不能为空');
+    }
+    if (product.specificationCount == 2 &&
+        product.secondarySpecName.trim().isEmpty) {
+      throw const FormatException('规格名称2不能为空');
+    }
     final category = _matchCategory(categories, product.categoryPath);
     if (category == null) {
       throw const FormatException('请选择真实的平台商品分类');
@@ -39,6 +46,14 @@ class MerchantPublishMapper {
           'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」价格必须大于 0',
         );
       }
+      final parts = _skuSpecParts(sku);
+      if (parts.length != product.specificationCount) {
+        throw FormatException(
+          product.specificationCount == 2
+              ? 'SKU「${sku.combination}」必须填写两个对应的规格值，格式为“规格值1 / 规格值2”'
+              : 'SKU「${sku.combination}」必须填写一个规格值',
+        );
+      }
       if (product.specImageRequired && sku.picture.trim().isEmpty) {
         throw FormatException(
           '分类要求规格「${product.specName}」上传图片，'
@@ -49,13 +64,13 @@ class MerchantPublishMapper {
 
     final skuDrafts = product.skus;
     final specParts = [for (final sku in skuDrafts) _skuSpecParts(sku)];
-    final dimensionCount = specParts.fold<int>(
-      1,
-      (count, parts) => parts.length > count ? parts.length : count,
-    );
+    final dimensionCount = product.specificationCount;
     final specNames = [
       product.specName.trim().isEmpty ? '规格' : product.specName.trim(),
-      for (var index = 1; index < dimensionCount; index++) '规格${index + 1}',
+      if (dimensionCount > 1)
+        product.secondarySpecName.trim().isEmpty
+            ? '规格2'
+            : product.secondarySpecName.trim(),
     ];
     final specs = <Map<String, dynamic>>[];
     for (var dimension = 0; dimension < dimensionCount; dimension++) {

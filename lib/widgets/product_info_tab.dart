@@ -85,6 +85,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   bool _isLoadingCategorySpecification = false;
   bool _categorySpecificationFailed = false;
   int _categorySpecificationRequest = 0;
+  bool _specName1Bound = false;
+  bool _specName2Bound = false;
   String? _brand;
   String? _origin;
   String? _salesUnit;
@@ -131,6 +133,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _isLoadingCategorySpecification = false;
       _categorySpecificationFailed = false;
       _categorySpecificationRequest++;
+      if (_specName1Bound) _spec1Controller.clear();
+      if (_specName2Bound) _spec2Controller.clear();
+      _specName1Bound = false;
+      _specName2Bound = false;
     }
     if (_brand != null && !_availableBrandOptions.contains(_brand)) {
       _brand = null;
@@ -206,6 +212,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _isLoadingCategorySpecification = false;
     _categorySpecificationFailed = false;
     _categorySpecificationRequest++;
+    _specName1Bound = false;
+    _specName2Bound = false;
     _brand = null;
     _origin = null;
     _salesUnit = null;
@@ -280,11 +288,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _brand = product.brandName;
     }
 
-    final firstSpecs = <String>{};
     final secondSpecs = <String>{};
     for (final sku in product.skus) {
       final parts = sku.combination.split(' / ');
-      if (parts.first.trim().isNotEmpty) firstSpecs.add(parts.first.trim());
       if (parts.length > 1) {
         secondSpecs.add(parts.skip(1).join(' / ').trim());
       }
@@ -299,8 +305,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       );
     }
     _specMode = secondSpecs.isEmpty ? 1 : 2;
-    _spec1Controller.text = firstSpecs.join(',');
-    _spec2Controller.text = secondSpecs.join(',');
+    _spec1Controller.text = product.specName.trim();
+    _spec2Controller.text = product.secondarySpecName.trim();
+    _specName1Bound = false;
+    _specName2Bound = false;
     _attributes.addAll([
       for (final attribute in product.attributes.entries)
         _AttributeRow(attribute.key, attribute.value),
@@ -320,59 +328,6 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     previewUrl: url,
   );
 
-  void _generateSkus() {
-    final combinations = _combinationsFromSpecs();
-    if (combinations.isEmpty) {
-      widget.onMessage('请先输入规格值，多个值用逗号分隔');
-      return;
-    }
-
-    final previousRows = {
-      for (final row in _skuRows) row.combinationController.text.trim(): row,
-    };
-    final rows = [
-      for (final combination in combinations)
-        _SkuRow(
-          combination,
-          previousRows[combination]?.priceController.text ?? '',
-          previousRows[combination]?.stockController.text ?? '',
-          previousRows[combination]?.codeController.text ?? '',
-          picture: previousRows[combination]?.picture,
-          isDeleted: previousRows[combination]?.isDeleted ?? false,
-        ),
-    ];
-    for (final row in _skuRows) {
-      row.dispose();
-    }
-    setState(() {
-      _skuRows
-        ..clear()
-        ..addAll(rows);
-    });
-    widget.onMessage('已生成 ${combinations.length} 个 SKU');
-    _notifyRequiredFields();
-  }
-
-  List<String> _combinationsFromSpecs() {
-    final first = _splitSpecs(_spec1Controller.text);
-    final second = _splitSpecs(_spec2Controller.text);
-    if (first.isEmpty || (_specMode == 2 && second.isEmpty)) return const [];
-    if (_specMode == 1) return List.unmodifiable(first);
-    return List.unmodifiable([
-      for (final a in first)
-        for (final b in second) '$a / $b',
-    ]);
-  }
-
-  List<String> _splitSpecs(String text) {
-    return text
-        .split(RegExp(r'[,，]'))
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList();
-  }
-
   ProductFormSnapshot toPublishSnapshot({
     MerchantCategorySpecification? categorySpecification,
     List<String>? uploadedSkuImageUrls,
@@ -391,7 +346,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       skus: [
         for (var index = 0; index < activeRows.length; index++)
           MerchantSkuDraft(
-            combination: activeRows[index].combinationController.text.trim(),
+            combination: activeRows[index].combination,
             price:
                 double.tryParse(
                   activeRows[index].priceController.text.trim(),
@@ -427,7 +382,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           if (image.previewUrl?.trim().isNotEmpty == true)
             image.previewUrl!.trim(),
       ],
-      specName: specification?.name ?? '规格',
+      specName: _spec1Controller.text.trim().isEmpty
+          ? specification?.name ?? '规格'
+          : _spec1Controller.text.trim(),
+      secondarySpecName: _spec2Controller.text.trim(),
+      specificationCount: _specMode,
       specImageRequired: specification?.imageRequired ?? false,
     );
   }
@@ -437,39 +396,18 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   ];
 
   void _addSkuRow() {
-    final combinations = _combinationsFromSpecs();
-    if (combinations.isEmpty) {
-      widget.onMessage('请先填写规格值并生成组合');
+    if (_spec1Controller.text.trim().isEmpty ||
+        (_specMode == 2 && _spec2Controller.text.trim().isEmpty)) {
+      widget.onMessage('请先填写规格名称');
       return;
     }
-    final existing = {
-      for (final row in _skuRows) row.combinationController.text.trim(): row,
-    };
-    for (final combination in combinations) {
-      final row = existing[combination];
-      if (row == null) {
-        setState(() {
-          final index = _skuRows.length + 1;
-          _skuRows.add(
-            _SkuRow(
-              combination,
-              '',
-              '',
-              'SKU-${index.toString().padLeft(3, '0')}',
-            ),
-          );
-        });
-        _notifyRequiredFields();
-        return;
-      }
-      if (row.isDeleted) {
-        setState(() => row.isDeleted = false);
-        widget.onMessage('已恢复「$combination」');
-        _notifyRequiredFields();
-        return;
-      }
-    }
-    widget.onMessage('当前规格值已全部生成 SKU');
+    setState(() {
+      final index = _skuRows.length + 1;
+      _skuRows.add(
+        _SkuRow('', '', '', 'SKU-${index.toString().padLeft(3, '0')}'),
+      );
+    });
+    _notifyRequiredFields();
   }
 
   void _toggleSkuDeleted(_SkuRow row) {
@@ -514,7 +452,23 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     return _nameController.text.trim().isNotEmpty &&
         _validPrices.isNotEmpty &&
         _salesUnit != null &&
+        _spec1Controller.text.trim().isNotEmpty &&
+        (_specMode == 1 || _spec2Controller.text.trim().isNotEmpty) &&
+        activeRows.every(_hasValidSkuCombination) &&
         specImagesComplete;
+  }
+
+  bool _hasValidSkuCombination(_SkuRow row) {
+    final parts = _combinationValues(row.combination);
+    return parts.length == _specMode;
+  }
+
+  List<String> _combinationValues(String value) {
+    return value
+        .split(RegExp(r'\s*/\s*'))
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
   }
 
   void _notifyRequiredFields() {
@@ -580,7 +534,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       widget.onMessage('AI 图片生成尚未配置，请先上传规格图');
       return;
     }
-    final value = _firstSpecValue(row.combinationController.text);
+    final value = _firstSpecValue(row.combination);
     if (value.isEmpty) {
       widget.onMessage('请先填写规格组合，再生成规格图');
       return;
@@ -596,7 +550,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         SkuSpecImageRequest(
           productName: _nameController.text.trim(),
           categoryPath: category,
-          specName: _categorySpecification?.name ?? '规格',
+          specName: _spec1Controller.text.trim().isEmpty
+              ? _categorySpecification?.name ?? '规格'
+              : _spec1Controller.text.trim(),
           specValue: value,
           skuCode: row.codeController.text.trim(),
           referenceImageUrls: [
@@ -619,11 +575,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   void _setSkuImage(_SkuRow row, PickedUpload? image) {
-    final value = _firstSpecValue(row.combinationController.text);
+    final value = _firstSpecValue(row.combination);
     for (final candidate in _skuRows) {
       if (identical(candidate, row) ||
           (value.isNotEmpty &&
-              _firstSpecValue(candidate.combinationController.text) == value)) {
+              _firstSpecValue(candidate.combination) == value)) {
         candidate.picture = image;
       }
     }
@@ -1335,6 +1291,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 onGenerateImage: _generateSkuImage,
                 onClearImage: _clearSkuImage,
                 onToggleDeleted: _toggleSkuDeleted,
+                onCombinationChanged: (_) {
+                  setState(() {});
+                  _notifyRequiredFields();
+                },
                 onChanged: () {
                   setState(() {});
                   _notifyRequiredFields();
@@ -1470,26 +1430,43 @@ class ProductInfoTabState extends State<ProductInfoTab> {
 
   Widget _buildSpecField(int index) {
     final controller = index == 1 ? _spec1Controller : _spec2Controller;
+    final bound = index == 1 ? _specName1Bound : _specName2Bound;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FieldLabel('规格$index', required: true),
-        Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                controller: controller,
-                hint: index == 1 ? '用逗号分隔，如: 黑色,白色,红色' : '用逗号分隔，如: S,M,L',
-                onSubmitted: (_) => _generateSkus(),
-              ),
-            ),
-            const SizedBox(width: 8),
-            AppButton(
-              label: '生成',
-              onPressed: _generateSkus,
-              variant: AppButtonVariant.outline,
-            ),
-          ],
+        FieldLabel(
+          '规格名称$index',
+          required: true,
+          trailing: bound
+              ? const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 12,
+                      color: AppColors.purple600,
+                    ),
+                    SizedBox(width: 3),
+                    Text(
+                      '分类绑定',
+                      style: TextStyle(
+                        color: AppColors.purple600,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                )
+              : null,
+        ),
+        AppTextField(
+          key: Key('product-spec-name-$index'),
+          controller: controller,
+          hint: index == 1 ? '如：颜色' : '如：尺寸',
+          readOnly: bound,
+          onChanged: (_) {
+            setState(() {});
+            _notifyRequiredFields();
+          },
         ),
       ],
     );
@@ -1953,6 +1930,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _isLoadingCategorySpecification = false;
       _categorySpecificationFailed = false;
       _categorySpecificationRequest++;
+      if (_specName1Bound) _spec1Controller.clear();
+      if (_specName2Bound) _spec2Controller.clear();
+      _specName1Bound = false;
+      _specName2Bound = false;
     });
     _notifyRequiredFields();
     _scheduleCategorySpecificationLoad();
@@ -2069,6 +2050,17 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         _categorySpecification = specification;
         _categorySpecificationLoaded = true;
         _isLoadingCategorySpecification = false;
+        final names = specification?.boundNames ?? const <String>[];
+        if (names.isNotEmpty &&
+            (_specName1Bound || _spec1Controller.text.trim().isEmpty)) {
+          _spec1Controller.text = names.first;
+          _specName1Bound = true;
+        }
+        if (names.length > 1 &&
+            (_specName2Bound || _spec2Controller.text.trim().isEmpty)) {
+          _spec2Controller.text = names[1];
+          _specName2Bound = true;
+        }
       });
       _notifyRequiredFields();
     } on Object {
@@ -2413,6 +2405,14 @@ class _BatchSkuValueDialogState extends State<_BatchSkuValueDialog> {
   }
 }
 
+List<String> _combinationParts(String combination) {
+  final parts = combination
+      .split(RegExp(r'\s*/\s*'))
+      .map((part) => part.trim())
+      .toList();
+  return [parts.isEmpty ? '' : parts.first, if (parts.length > 1) parts[1]];
+}
+
 class _SkuRow {
   _SkuRow(
     String combination,
@@ -2420,21 +2420,35 @@ class _SkuRow {
     String stock,
     String code, {
     this.picture,
-    this.isDeleted = false,
-  }) : combinationController = TextEditingController(text: combination),
+  }) : primaryValueController = TextEditingController(
+         text: _combinationParts(combination).first,
+       ),
+       secondaryValueController = TextEditingController(
+         text: _combinationParts(combination).length > 1
+             ? _combinationParts(combination)[1]
+             : '',
+       ),
        priceController = TextEditingController(text: price),
        stockController = TextEditingController(text: stock),
        codeController = TextEditingController(text: code);
 
-  final TextEditingController combinationController;
+  final TextEditingController primaryValueController;
+  final TextEditingController secondaryValueController;
   final TextEditingController priceController;
   final TextEditingController stockController;
   final TextEditingController codeController;
   PickedUpload? picture;
-  bool isDeleted;
+  bool isDeleted = false;
+
+  String get combination {
+    final primary = primaryValueController.text.trim();
+    final secondary = secondaryValueController.text.trim();
+    return secondary.isEmpty ? primary : '$primary / $secondary';
+  }
 
   void dispose() {
-    combinationController.dispose();
+    primaryValueController.dispose();
+    secondaryValueController.dispose();
     priceController.dispose();
     stockController.dispose();
     codeController.dispose();
@@ -2452,6 +2466,7 @@ class _SkuTable extends StatelessWidget {
     required this.onGenerateImage,
     required this.onClearImage,
     required this.onToggleDeleted,
+    required this.onCombinationChanged,
     required this.onChanged,
   });
 
@@ -2464,11 +2479,12 @@ class _SkuTable extends StatelessWidget {
   final ValueChanged<_SkuRow> onGenerateImage;
   final ValueChanged<_SkuRow> onClearImage;
   final ValueChanged<_SkuRow> onToggleDeleted;
+  final ValueChanged<_SkuRow> onCombinationChanged;
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
-    const widths = [104.0, 112.0, 86.0, 76.0, 118.0, 44.0];
+    const widths = [104.0, 222.0, 86.0, 76.0, 118.0, 44.0];
     const labels = ['规格图', '规格组合', '价格 (￥)', '库存', 'SKU编码', '操作'];
     return Container(
       decoration: BoxDecoration(
@@ -2552,12 +2568,15 @@ class _SkuTable extends StatelessWidget {
                         onGenerate: () => onGenerateImage(rows[index]),
                         onClear: () => onClearImage(rows[index]),
                       ),
-                      _SkuCombinationCell(
+                      _SkuCombinationInputs(
                         width: widths[1],
                         rowIndex: index,
-                        text: rows[index].combinationController.text,
-                        hint: specMode == 2 ? '规格1 / 规格2' : '例: 黑色',
-                        deleted: rows[index].isDeleted,
+                        primaryController: rows[index].primaryValueController,
+                        secondaryController:
+                            rows[index].secondaryValueController,
+                        dual: specMode == 2,
+                        readOnly: rows[index].isDeleted,
+                        onChanged: () => onCombinationChanged(rows[index]),
                       ),
                       _SkuCell(
                         width: widths[2],
@@ -2722,20 +2741,24 @@ class _SkuImageCell extends StatelessWidget {
   }
 }
 
-class _SkuCombinationCell extends StatelessWidget {
-  const _SkuCombinationCell({
+class _SkuCombinationInputs extends StatelessWidget {
+  const _SkuCombinationInputs({
     required this.width,
     required this.rowIndex,
-    required this.text,
-    required this.hint,
-    required this.deleted,
+    required this.primaryController,
+    required this.secondaryController,
+    required this.dual,
+    required this.readOnly,
+    required this.onChanged,
   });
 
   final double width;
   final int rowIndex;
-  final String text;
-  final String hint;
-  final bool deleted;
+  final TextEditingController primaryController;
+  final TextEditingController secondaryController;
+  final bool dual;
+  final bool readOnly;
+  final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -2744,36 +2767,96 @@ class _SkuCombinationCell extends StatelessWidget {
       height: 48,
       child: Padding(
         padding: const EdgeInsets.all(5),
-        child: Container(
-          key: Key('sku-combination-$rowIndex'),
-          padding: const EdgeInsets.symmetric(horizontal: 7),
-          decoration: BoxDecoration(
-            color: deleted ? AppColors.gray100 : AppColors.gray50,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              Expanded(
+        child: Row(
+          children: [
+            Expanded(
+              child: _SkuValueField(
+                key: Key('sku-combination-primary-$rowIndex'),
+                controller: primaryController,
+                hint: dual ? '规格值1' : '如：黑色',
+                readOnly: readOnly,
+                invalid: !readOnly && primaryController.text.trim().isEmpty,
+                onChanged: onChanged,
+              ),
+            ),
+            if (dual) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
                 child: Text(
-                  text.isEmpty ? hint : text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  '/',
                   style: TextStyle(
-                    color: deleted ? AppColors.textFaint : AppColors.gray700,
-                    fontSize: 11.5,
-                    decoration: deleted ? TextDecoration.lineThrough : null,
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(width: 3),
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 12,
-                color: AppColors.textFaint,
+              Expanded(
+                child: _SkuValueField(
+                  key: Key('sku-combination-secondary-$rowIndex'),
+                  controller: secondaryController,
+                  hint: '规格值2',
+                  readOnly: readOnly,
+                  invalid: !readOnly && secondaryController.text.trim().isEmpty,
+                  onChanged: onChanged,
+                ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SkuValueField extends StatelessWidget {
+  const _SkuValueField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.readOnly,
+    required this.invalid,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final bool readOnly;
+  final bool invalid;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      readOnly: readOnly,
+      onChanged: (_) => onChanged(),
+      style: TextStyle(
+        color: readOnly ? AppColors.textFaint : AppColors.gray700,
+        fontSize: 11.5,
+      ),
+      decoration: InputDecoration(
+        filled: readOnly,
+        fillColor: readOnly ? AppColors.gray50 : null,
+        hintText: hint,
+        hintStyle: const TextStyle(color: AppColors.textFaint, fontSize: 10.5),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide(
+            color: invalid ? AppColors.red : AppColors.border,
           ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide(
+            color: invalid ? AppColors.red : AppColors.border,
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: const BorderSide(color: AppColors.purple),
         ),
       ),
     );

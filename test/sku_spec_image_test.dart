@@ -53,6 +53,7 @@ void main() {
                     name: '颜色',
                     imageRequired: true,
                     imageUploadAllowed: true,
+                    boundNames: ['颜色'],
                   ),
               skuSpecImageGenerator: (request) async {
                 generatedRequest = request;
@@ -101,6 +102,14 @@ void main() {
 
     expect(find.text('当前分类的「颜色」要求每个规格值上传图片。'), findsOneWidget);
     expect(find.byKey(const Key('sku-image-upload-0')), findsOneWidget);
+    final boundNameField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('product-spec-name-1')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(boundNameField.readOnly, isTrue);
+    expect(boundNameField.controller?.text, '颜色');
 
     await tester.ensureVisible(find.byKey(const Key('sku-image-ai-0')));
     await tester.pumpAndSettle();
@@ -152,28 +161,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.toPublishSnapshot().skus.map((sku) => sku.stock), [88, 88]);
 
-    expect(
+    await tester.ensureVisible(find.text('双规格'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('双规格'));
+    await tester.pumpAndSettle();
+    final editableNameField = tester.widget<TextField>(
       find.descendant(
-        of: find.byKey(const Key('sku-combination-0')),
+        of: find.byKey(const Key('product-spec-name-2')),
         matching: find.byType(TextField),
       ),
-      findsNothing,
     );
+    expect(editableNameField.readOnly, isFalse);
+    expect(editableNameField.controller?.text, isEmpty);
+    await tester.enterText(
+      find.byKey(const Key('sku-combination-primary-0')),
+      'Black',
+    );
+    await tester.enterText(
+      find.byKey(const Key('sku-combination-secondary-0')),
+      'S',
+    );
+    await tester.enterText(
+      find.byKey(const Key('sku-combination-primary-1')),
+      'White',
+    );
+    await tester.enterText(
+      find.byKey(const Key('sku-combination-secondary-1')),
+      'M',
+    );
+    await tester.pump();
+    expect(state.toPublishSnapshot().skus.map((sku) => sku.combination), [
+      'Black / S',
+      'White / M',
+    ]);
 
     await tester.ensureVisible(find.byKey(const Key('sku-toggle-delete-0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sku-toggle-delete-0')));
     await tester.pumpAndSettle();
     expect(state.toPublishSnapshot().skus.map((sku) => sku.combination), [
-      'White',
+      'White / M',
     ]);
     expect(find.textContaining('已删除 1 个'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('sku-toggle-delete-0')));
     await tester.pumpAndSettle();
     expect(state.toPublishSnapshot().skus.map((sku) => sku.combination), [
-      'Black',
-      'White',
+      'Black / S',
+      'White / M',
     ]);
     expect(find.textContaining('已删除'), findsNothing);
   });

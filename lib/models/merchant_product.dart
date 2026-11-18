@@ -71,6 +71,7 @@ class MerchantCategorySpecification {
     required this.imageRequired,
     required this.imageUploadAllowed,
     this.values = const [],
+    this.boundNames = const [],
   });
 
   factory MerchantCategorySpecification.fromJson(Map<String, dynamic> values) {
@@ -86,14 +87,15 @@ class MerchantCategorySpecification {
         if (name.isNotEmpty && !names.contains(name)) names.add(name);
       }
     }
+    final name = _firstText([
+      values['cnSpecName'],
+      values['specName'],
+      values['name'],
+      '规格',
+    ]);
     return MerchantCategorySpecification(
       id: _text(values['id']),
-      name: _firstText([
-        values['cnSpecName'],
-        values['specName'],
-        values['name'],
-        '规格',
-      ]),
+      name: name,
       imageRequired: _optionalFlag(
         _firstValue(values, const [
           'isPictureUpload',
@@ -111,6 +113,28 @@ class MerchantCategorySpecification {
         fallback: true,
       ),
       values: List.unmodifiable(names),
+      boundNames: List.unmodifiable([if (name.isNotEmpty) name]),
+    );
+  }
+
+  factory MerchantCategorySpecification.fromJsonList(
+    List<Map<String, dynamic>> values,
+  ) {
+    final first = MerchantCategorySpecification.fromJson(values.first);
+    final names = <String>[];
+    for (final value in values) {
+      final parsed = MerchantCategorySpecification.fromJson(value);
+      if (parsed.name.isNotEmpty && !names.contains(parsed.name)) {
+        names.add(parsed.name);
+      }
+    }
+    return MerchantCategorySpecification(
+      id: first.id,
+      name: first.name,
+      imageRequired: first.imageRequired,
+      imageUploadAllowed: first.imageUploadAllowed,
+      values: first.values,
+      boundNames: List.unmodifiable(names),
     );
   }
 
@@ -119,6 +143,7 @@ class MerchantCategorySpecification {
   final bool imageRequired;
   final bool imageUploadAllowed;
   final List<String> values;
+  final List<String> boundNames;
 }
 
 class MerchantProductDetail {
@@ -220,7 +245,9 @@ class ProductFormSnapshot {
     required this.attributes,
     required this.mediaImageUrls,
     required this.detailImageUrls,
-    this.specName = '规格',
+    this.specName = '',
+    this.secondarySpecName = '',
+    this.specificationCount = 1,
     this.specImageRequired = false,
   });
 
@@ -237,6 +264,8 @@ class ProductFormSnapshot {
   final List<String> mediaImageUrls;
   final List<String> detailImageUrls;
   final String specName;
+  final String secondarySpecName;
+  final int specificationCount;
   final bool specImageRequired;
 }
 

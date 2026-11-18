@@ -167,7 +167,7 @@ void main() {
       '产品名称(简短题)',
       'Title(销售标题)',
       '品牌',
-      '规格1',
+      '规格名称1',
       '规格组合',
       '价格 (￥)',
       '图片',
@@ -1079,6 +1079,28 @@ http.Response _merchantCatalogResponse(http.BaseRequest request) {
     data = {'configs': <Object>[]};
   } else if (path.contains('/listGoodsAttributeByCategoryId')) {
     data = <Object>[];
+  } else if (path.contains('/listGoodsSpecModelByCategoryId')) {
+    data = [
+      {
+        'id': 'spec-color',
+        'cnSpecName': '颜色',
+        'isPictureUpload': 0,
+        'isSellerUploadPicture': 1,
+        'specValues': [
+          {'cnName': 'Black'},
+          {'cnName': 'White'},
+        ],
+      },
+      {
+        'id': 'spec-size',
+        'cnSpecName': '尺寸',
+        'isPictureUpload': 0,
+        'isSellerUploadPicture': 1,
+        'specValues': [
+          {'cnName': 'Standard'},
+        ],
+      },
+    ];
   } else {
     return _jsonHttpResponse({'code': 0, 'msg': '商品发布成功'});
   }

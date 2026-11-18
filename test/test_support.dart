@@ -53,6 +53,28 @@ AiProductPublisherApp testPublisherApp({
               data = [
                 {'id': 7, 'brandName': 'SoundMax'},
               ];
+            } else if (path.contains('/listGoodsSpecModelByCategoryId')) {
+              data = [
+                {
+                  'id': 'spec-color',
+                  'cnSpecName': '颜色',
+                  'isPictureUpload': 0,
+                  'isSellerUploadPicture': 1,
+                  'specValues': [
+                    {'cnName': 'Black'},
+                    {'cnName': 'White'},
+                  ],
+                },
+                {
+                  'id': 'spec-size',
+                  'cnSpecName': '尺寸',
+                  'isPictureUpload': 0,
+                  'isSellerUploadPicture': 1,
+                  'specValues': [
+                    {'cnName': 'Standard'},
+                  ],
+                },
+              ];
             } else {
               data = <Object>[];
             }
