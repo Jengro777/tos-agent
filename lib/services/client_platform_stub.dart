@@ -1,0 +1,1 @@
+String? currentClientPlatform() => 'web';

@@ -18,6 +18,10 @@ class AiProductPublisherApp extends StatelessWidget {
     this.clientDownloadService,
     this.merchantApiFactory,
     this.initialStores = const [],
+    this.currentVersion,
+    this.updatePlatform,
+    this.checkForUpdates = true,
+    this.refreshPage,
   });
 
   final SellerAuthService? sellerAuthService;
@@ -25,6 +29,10 @@ class AiProductPublisherApp extends StatelessWidget {
   final ClientDownloadService? clientDownloadService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
   final List<SellerSession> initialStores;
+  final String? currentVersion;
+  final String? updatePlatform;
+  final bool checkForUpdates;
+  final Future<void> Function()? refreshPage;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +53,10 @@ class AiProductPublisherApp extends StatelessWidget {
         clientDownloadService: clientDownloadService,
         merchantApiFactory: merchantApiFactory,
         initialStores: initialStores,
+        currentVersion: currentVersion,
+        updatePlatform: updatePlatform,
+        checkForUpdates: checkForUpdates,
+        refreshPage: refreshPage,
       ),
     );
   }

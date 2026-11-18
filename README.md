@@ -146,6 +146,10 @@ macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和�
 仓库是私有的，下载地址通过 Cloudflare Pages Function 代理私有 Release，只向用户返回
 四个桌面安装包都已经上传的完整版本。新版本打包未完成时继续提供上一个完整版本。
 
+客户端启动后会主动检查最新完整版本。桌面端发现更新时，应用会按当前操作系统及
+macOS CPU 架构提示用户下载对应安装包；Web 端会提示刷新当前页面以加载最新版本。
+网络不可用或没有新版本时静默跳过检查。
+
 Cloudflare 的严格发布规则、`GITHUB_TOKEN` 配置、部署方式和
 `CLIENT_DOWNLOAD_ENDPOINT` 构建变量说明见
 [`docs/client-downloads.md`](docs/client-downloads.md)。

@@ -7,10 +7,14 @@ import '../models/merchant_product.dart';
 import '../models/seller_account.dart';
 import '../services/ai_gateway_service.dart';
 import '../services/client_download_service.dart';
+import '../services/client_platform.dart';
+import '../services/client_update_service.dart';
+import '../services/page_refresh.dart';
 import '../services/seller_auth_service.dart';
 import '../services/merchant_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/client_download_dialog.dart';
+import '../widgets/client_update_dialog.dart';
 import '../widgets/prompt_editor_dialog.dart';
 import '../widgets/seller_store_logo.dart';
 import '../widgets/seller_store_switcher_dialog.dart';
@@ -28,6 +32,10 @@ class AppShellPage extends StatefulWidget {
     this.clientDownloadService,
     this.merchantApiFactory,
     this.initialStores = const [],
+    this.currentVersion,
+    this.updatePlatform,
+    this.checkForUpdates = true,
+    this.refreshPage,
   });
 
   final SellerAuthService? sellerAuthService;
@@ -35,6 +43,10 @@ class AppShellPage extends StatefulWidget {
   final ClientDownloadService? clientDownloadService;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
   final List<SellerSession> initialStores;
+  final String? currentVersion;
+  final String? updatePlatform;
+  final bool checkForUpdates;
+  final Future<void> Function()? refreshPage;
 
   @override
   State<AppShellPage> createState() => _AppShellPageState();
@@ -114,6 +126,14 @@ class _AppShellPageState extends State<AppShellPage> {
       _storeOrder.add(store.key);
     }
     _activeStoreKey = _storeOrder.isEmpty ? null : _storeOrder.last;
+    if (widget.checkForUpdates) {
+      final platform = widget.updatePlatform ?? currentClientPlatform();
+      if (platform != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_checkForUpdates(platform));
+        });
+      }
+    }
   }
 
   @override
@@ -248,6 +268,26 @@ class _AppShellPageState extends State<AppShellPage> {
     unawaited(
       ClientDownloadDialog.show(context, service: _clientDownloadService),
     );
+  }
+
+  Future<void> _checkForUpdates(String platform) async {
+    try {
+      final update =
+          await ClientUpdateService(downloadService: _clientDownloadService)
+              .check(
+                currentVersion: widget.currentVersion ?? AppVersion.value,
+                platform: platform,
+              );
+      if (!mounted || update == null) return;
+      await ClientUpdateDialog.show(
+        context,
+        service: _clientDownloadService,
+        update: update,
+        refreshPage: widget.refreshPage ?? refreshCurrentPage,
+      );
+    } on Object catch (error) {
+      debugPrint('Client update check skipped: $error');
+    }
   }
 
   void _openDraftEditor(MerchantProductSummary draft) {
