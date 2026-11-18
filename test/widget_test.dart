@@ -5,6 +5,7 @@ import 'package:ai_product_publisher/app_version.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
+import 'package:ai_product_publisher/theme/app_theme.dart';
 import 'package:ai_product_publisher/widgets/ai_chat_panel.dart';
 import 'package:ai_product_publisher/widgets/ai_workspace_panel.dart';
 import 'package:ai_product_publisher/widgets/material_panel.dart';
@@ -18,6 +19,25 @@ import 'package:http/testing.dart';
 import 'test_support.dart';
 
 void main() {
+  test('interactive button themes use click cursors', () {
+    final theme = AppTheme.light;
+    final buttonStyles = [
+      theme.textButtonTheme.style,
+      theme.elevatedButtonTheme.style,
+      theme.outlinedButtonTheme.style,
+      theme.filledButtonTheme.style,
+      theme.iconButtonTheme.style,
+    ];
+
+    for (final style in buttonStyles) {
+      expect(style?.mouseCursor?.resolve(const {}), SystemMouseCursors.click);
+      expect(
+        style?.mouseCursor?.resolve(const {WidgetState.disabled}),
+        SystemMouseCursors.basic,
+      );
+    }
+  });
+
   testWidgets('renders the publisher workspace and switches tabs', (
     tester,
   ) async {
@@ -92,7 +112,7 @@ void main() {
     }
   });
 
-  testWidgets('shows required copy on login and product fields', (
+  testWidgets('shows required copy on product fields but not login', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -107,10 +127,35 @@ void main() {
     expect(find.text('tospino智能工作台'), findsOneWidget);
     expect(find.text('Tospino AI'), findsNothing);
     expect(find.byKey(const Key('login-app-version-label')), findsOneWidget);
-    expect(find.text('版本号 ${AppVersion.value}'), findsOneWidget);
-    expect(_requiredFieldLabel('店铺账号'), findsOneWidget);
-    expect(_requiredFieldLabel('密码'), findsOneWidget);
-    expect(find.textContaining('必填'), findsNWidgets(2));
+    expect(find.text('v${AppVersion.value}'), findsOneWidget);
+    expect(find.byKey(const Key('global-login-qr-entry')), findsOneWidget);
+    final loginCardRect = tester.getRect(
+      find.byKey(const Key('global-login-card')),
+    );
+    final qrEntryRect = tester.getRect(
+      find.byKey(const Key('global-login-qr-entry')),
+    );
+    final versionRect = tester.getRect(
+      find.byKey(const Key('login-app-version-label')),
+    );
+    final downloadRect = tester.getRect(
+      find.byKey(const Key('login-client-download')),
+    );
+    final environmentRect = tester.getRect(
+      find.byKey(const Key('global-login-environment')),
+    );
+    final submitRect = tester.getRect(
+      find.byKey(const Key('global-login-submit')),
+    );
+    expect(qrEntryRect.top, closeTo(loginCardRect.top, 0.5));
+    expect(qrEntryRect.right, closeTo(loginCardRect.right, 0.5));
+    expect(versionRect.left, lessThan(loginCardRect.left));
+    expect(versionRect.top, lessThan(loginCardRect.bottom));
+    expect(downloadRect.right, lessThan(loginCardRect.left));
+    expect(environmentRect.top, greaterThan(submitRect.bottom));
+    expect(_requiredFieldLabel('店铺账号'), findsNothing);
+    expect(_requiredFieldLabel('密码'), findsNothing);
+    expect(find.textContaining('必填'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

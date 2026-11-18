@@ -1391,86 +1391,92 @@ class _DomesticTransportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: AnimatedOpacity(
-        opacity: enabled ? 1 : 0.5,
-        duration: const Duration(milliseconds: 180),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: cardDecoration(
-            radius: 8,
-            color: const Color(0xFFFAFBFC),
-            borderColor: AppColors.border,
-            selected: selected,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionTitle(
-                '国内运输',
-                icon: Icons.local_shipping_outlined,
-                small: true,
-                margin: EdgeInsets.only(bottom: 12),
-                trailing: AiEditTargetButton(
-                  key: const Key('ai-select-other-domestic-transport'),
-                  selected: selected,
-                  onTap: onTap,
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1 : 0.5,
+          duration: const Duration(milliseconds: 180),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: cardDecoration(
+              radius: 8,
+              color: const Color(0xFFFAFBFC),
+              borderColor: AppColors.border,
+              selected: selected,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SectionTitle(
+                  '国内运输',
+                  icon: Icons.local_shipping_outlined,
+                  small: true,
+                  margin: EdgeInsets.only(bottom: 12),
+                  trailing: AiEditTargetButton(
+                    key: const Key('ai-select-other-domestic-transport'),
+                    selected: selected,
+                    onTap: onTap,
+                  ),
                 ),
-              ),
-              IgnorePointer(
-                ignoring: !enabled,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const FieldLabel('运输方式', small: true, required: true),
-                    AppSelect<String>(
-                      value: shipping,
-                      small: true,
-                      items: const [
-                        DropdownMenuItem(value: '快递', child: Text('快递')),
-                        DropdownMenuItem(value: '物流', child: Text('物流')),
-                        DropdownMenuItem(value: '自提', child: Text('自提')),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) onShippingChanged(value);
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    const FieldLabel('运费模板', small: true, required: true),
-                    AppSelect<String>(
-                      value: freight,
-                      small: true,
-                      items: const [
-                        DropdownMenuItem(value: '包邮', child: Text('包邮')),
-                        DropdownMenuItem(value: '按件计费', child: Text('按件计费')),
-                        DropdownMenuItem(value: '按重量计费', child: Text('按重量计费')),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) onFreightChanged(value);
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    InlineHint(
-                      children: [
-                        const InfoLine(
-                          '全国包邮，无额外费用',
-                          icon: Icons.check_circle_outline_rounded,
-                          color: AppColors.green600,
-                          fontSize: 11,
-                        ),
-                        InfoLine(
-                          freight == '包邮' ? '预计送达 3-7天' : '按当前运费模板计算',
-                          icon: Icons.schedule_rounded,
-                          fontSize: 10,
-                        ),
-                      ],
-                    ),
-                  ],
+                IgnorePointer(
+                  ignoring: !enabled,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const FieldLabel('运输方式', small: true, required: true),
+                      AppSelect<String>(
+                        value: shipping,
+                        small: true,
+                        items: const [
+                          DropdownMenuItem(value: '快递', child: Text('快递')),
+                          DropdownMenuItem(value: '物流', child: Text('物流')),
+                          DropdownMenuItem(value: '自提', child: Text('自提')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) onShippingChanged(value);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      const FieldLabel('运费模板', small: true, required: true),
+                      AppSelect<String>(
+                        value: freight,
+                        small: true,
+                        items: const [
+                          DropdownMenuItem(value: '包邮', child: Text('包邮')),
+                          DropdownMenuItem(value: '按件计费', child: Text('按件计费')),
+                          DropdownMenuItem(
+                            value: '按重量计费',
+                            child: Text('按重量计费'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) onFreightChanged(value);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      InlineHint(
+                        children: [
+                          const InfoLine(
+                            '全国包邮，无额外费用',
+                            icon: Icons.check_circle_outline_rounded,
+                            color: AppColors.green600,
+                            fontSize: 11,
+                          ),
+                          InfoLine(
+                            freight == '包邮' ? '预计送达 3-7天' : '按当前运费模板计算',
+                            icon: Icons.schedule_rounded,
+                            fontSize: 10,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1516,78 +1522,81 @@ class _CrossBorderTransportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: AnimatedOpacity(
-        opacity: enabled ? 1 : 0.5,
-        duration: const Duration(milliseconds: 180),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: cardDecoration(
-            radius: 8,
-            color: const Color(0xFFFAFBFC),
-            borderColor: AppColors.border,
-            selected: selected,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionTitle(
-                '跨境运输',
-                icon: Icons.directions_boat_outlined,
-                small: true,
-                margin: EdgeInsets.only(bottom: 12),
-                trailing: AiEditTargetButton(
-                  key: const Key('ai-select-other-cross-border-transport'),
-                  selected: selected,
-                  onTap: onTap,
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1 : 0.5,
+          duration: const Duration(milliseconds: 180),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: cardDecoration(
+              radius: 8,
+              color: const Color(0xFFFAFBFC),
+              borderColor: AppColors.border,
+              selected: selected,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SectionTitle(
+                  '跨境运输',
+                  icon: Icons.directions_boat_outlined,
+                  small: true,
+                  margin: EdgeInsets.only(bottom: 12),
+                  trailing: AiEditTargetButton(
+                    key: const Key('ai-select-other-cross-border-transport'),
+                    selected: selected,
+                    onTap: onTap,
+                  ),
                 ),
-              ),
-              IgnorePointer(
-                ignoring: !enabled,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _CrossLeg(
-                      title: '① 首程 (境内提货)',
-                      method: firstLeg,
-                      freight: firstFreight,
-                      methods: const ['上门提货', '快递'],
-                      freights: const ['按件计费', '按重量计费'],
-                      info: '采购商承担运费',
-                      days: '预计送达 1-3天',
-                      onMethodChanged: onFirstLegChanged,
-                      onFreightChanged: onFirstFreightChanged,
-                    ),
-                    const SizedBox(height: 10),
-                    _CrossLeg(
-                      title: '② 中程 (跨境运输 / 头程)',
-                      method: middleLeg,
-                      freight: middleFreight,
-                      methods: const ['空运', '海运', '陆运'],
-                      freights: const ['空运标准', '海运标准'],
-                      info: '适合高价值、时效敏感商品',
-                      days: '预计送达 7-15天',
-                      onMethodChanged: onMiddleLegChanged,
-                      onFreightChanged: onMiddleFreightChanged,
-                    ),
-                    const SizedBox(height: 10),
-                    _CrossLeg(
-                      title: '③ 尾程 (海外派送)',
-                      method: lastLeg,
-                      freight: lastFreight,
-                      methods: const ['当地快递', '邮政'],
-                      freights: const ['按件计费', '按重量计费'],
-                      info: '派送件数计算运费',
-                      days: '预计送达 3-7天',
-                      onMethodChanged: onLastLegChanged,
-                      onFreightChanged: onLastFreightChanged,
-                    ),
-                  ],
+                IgnorePointer(
+                  ignoring: !enabled,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _CrossLeg(
+                        title: '① 首程 (境内提货)',
+                        method: firstLeg,
+                        freight: firstFreight,
+                        methods: const ['上门提货', '快递'],
+                        freights: const ['按件计费', '按重量计费'],
+                        info: '采购商承担运费',
+                        days: '预计送达 1-3天',
+                        onMethodChanged: onFirstLegChanged,
+                        onFreightChanged: onFirstFreightChanged,
+                      ),
+                      const SizedBox(height: 10),
+                      _CrossLeg(
+                        title: '② 中程 (跨境运输 / 头程)',
+                        method: middleLeg,
+                        freight: middleFreight,
+                        methods: const ['空运', '海运', '陆运'],
+                        freights: const ['空运标准', '海运标准'],
+                        info: '适合高价值、时效敏感商品',
+                        days: '预计送达 7-15天',
+                        onMethodChanged: onMiddleLegChanged,
+                        onFreightChanged: onMiddleFreightChanged,
+                      ),
+                      const SizedBox(height: 10),
+                      _CrossLeg(
+                        title: '③ 尾程 (海外派送)',
+                        method: lastLeg,
+                        freight: lastFreight,
+                        methods: const ['当地快递', '邮政'],
+                        freights: const ['按件计费', '按重量计费'],
+                        info: '派送件数计算运费',
+                        days: '预计送达 3-7天',
+                        onMethodChanged: onLastLegChanged,
+                        onFreightChanged: onLastFreightChanged,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

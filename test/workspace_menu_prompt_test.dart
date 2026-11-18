@@ -1,4 +1,5 @@
 import 'package:ai_product_publisher/widgets/prompt_editor_dialog.dart';
+import 'package:ai_product_publisher/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,6 +34,30 @@ void main() {
     expect(find.text('店铺切换'), findsOneWidget);
     expect(find.byKey(const Key('workspace-menu-prompt')), findsOneWidget);
     expect(find.byKey(const Key('workspace-menu-model')), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    expect(find.byKey(const Key('store-logo-fallback')), findsWidgets);
+    expect(
+      tester
+          .widget<Icon>(find.byKey(const Key('workspace-menu-store-icon')))
+          .color,
+      AppColors.textMuted,
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('workspace-store-name'))).data,
+      'Tospino Test Store',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('workspace-store-登录账号'))).data,
+      'test-store',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('workspace-store-店铺编码'))).data,
+      'SC-0001',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('workspace-store-店铺 ID'))).data,
+      '10001',
+    );
     expect(
       tester.getRect(find.byKey(const Key('workspace-menu-model'))).bottom,
       lessThanOrEqualTo(

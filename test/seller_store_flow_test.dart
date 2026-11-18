@@ -19,6 +19,22 @@ void main() {
     final auth = SellerAuthService(
       environment: SellerEnvironment.test,
       client: MockClient((request) async {
+        if (request.url.path.endsWith('/store/findCurrent')) {
+          final authorization = request.headers['Authorization'] ?? '';
+          final login = authorization.contains('store-a')
+              ? 'store-a'
+              : 'store-b';
+          return _jsonResponse({
+            'code': 0,
+            'data': {
+              'id': '900-$login',
+              'storeName': login,
+              'storeCode': 'SC-$login',
+              'tradeForm': 2,
+              'sellerUser': {'account': 'login-$login'},
+            },
+          });
+        }
         final username =
             Uri.splitQueryString(request.body)['username'] ?? 'unknown';
         return _jsonResponse({
@@ -96,7 +112,7 @@ void main() {
     await _loginStore(tester, 'store-a');
     expect(find.byKey(const Key('global-login-page')), findsNothing);
     expect(find.text('store-a'), findsOneWidget);
-    expect(find.text('当前店铺 · ghana'), findsOneWidget);
+    expect(find.text('跨境店铺 · login-store-a'), findsOneWidget);
 
     await _loginStore(tester, 'store-b');
     expect(find.text('store-b'), findsOneWidget);
@@ -108,8 +124,29 @@ void main() {
     expect(find.byKey(const Key('store-logout')), findsNothing);
     expect(find.byKey(const Key('store-logout-store-a@ghana')), findsOneWidget);
     expect(find.byKey(const Key('store-logout-store-b@ghana')), findsOneWidget);
+    expect(find.text('当前店铺'), findsOneWidget);
+    expect(find.text('跨境店铺'), findsNWidgets(2));
+    expect(find.text('登录账号：login-store-a'), findsOneWidget);
+    expect(find.text('登录账号：login-store-b'), findsOneWidget);
+    expect(find.text('店铺编码：SC-store-a · 店铺 ID：900-store-a'), findsOneWidget);
+    expect(find.text('店铺编码：SC-store-b · 店铺 ID：900-store-b'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byIcon(Icons.check_circle_rounded),
+      ),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const Key('store-option-store-a@ghana')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('store-dialog-close')), findsOneWidget);
+    expect(
+      find.byKey(const Key('store-current-store-a@ghana')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('store-current-store-b@ghana')), findsNothing);
+    await tester.tap(find.byKey(const Key('store-dialog-close')));
     await tester.pumpAndSettle();
     expect(find.text('store-a'), findsOneWidget);
 
@@ -160,6 +197,162 @@ void main() {
     expect(find.byKey(const Key('global-login-page')), findsOneWidget);
     expect(find.byKey(const Key('store-switcher-card')), findsNothing);
   });
+
+  testWidgets('logs in with email and mobile verification codes', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final authRequests = <http.Request>[];
+    final auth = SellerAuthService(
+      environment: SellerEnvironment.test,
+      client: MockClient((request) async {
+        authRequests.add(request);
+        if (request.url.path.endsWith('/getEmailCode')) {
+          return _jsonResponse({'code': 0, 'data': '246810'});
+        }
+        if (request.url.path.endsWith('/getPhoneCode')) {
+          return _jsonResponse({'code': 0, 'data': '135790'});
+        }
+        if (request.url.path.endsWith('/auth/mobile/token/sms')) {
+          final mobile = request.url.queryParameters['mobile'] ?? 'unknown';
+          return _jsonResponse({
+            'code': 0,
+            'data': {
+              'access_token': 'access-$mobile',
+              'refresh_token': 'refresh-$mobile',
+              'token_type': 'Bearer',
+              'expires_in': 3600,
+              'scope': 'seller_server',
+            },
+          });
+        }
+        return _jsonResponse({'code': 0, 'data': <Object>[]});
+      }),
+    );
+    final merchantClient = MockClient(
+      (_) async => _jsonResponse({'code': 0, 'data': <Object>[]}),
+    );
+
+    await tester.pumpWidget(
+      AiProductPublisherApp(
+        sellerAuthService: auth,
+        merchantApiFactory: (session) =>
+            MerchantApiService(session: session, client: merchantClient),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('账号密码'), findsOneWidget);
+    expect(find.text('邮箱验证码'), findsOneWidget);
+    expect(find.text('手机验证码'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('global-login-mode-email')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-email')), findsOneWidget);
+    expect(find.byKey(const Key('global-login-password')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('global-login-email')),
+      'seller@example.com',
+    );
+    await tester.tap(find.byKey(const Key('global-login-send-email-code')));
+    await tester.pumpAndSettle();
+    expect(_fieldController(tester, 'global-login-email-code').text, '246810');
+    expect(
+      authRequests.map((request) => request.url.path),
+      contains('/admin/ums/checkcode/getEmailCode'),
+    );
+
+    await tester.tap(find.byKey(const Key('global-login-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-page')), findsNothing);
+    expect(find.text('seller@example.com'), findsOneWidget);
+
+    await _openStoreManager(tester);
+    await tester.tap(find.byKey(const Key('store-logout')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-page')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('global-login-mode-mobile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-phone-prefix')), findsOneWidget);
+    expect(find.byKey(const Key('global-login-phone')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('global-login-phone-prefix')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('global-login-country-search')),
+      'United States',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('global-login-country-option-US')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('global-login-phone')),
+      '551234567',
+    );
+    await tester.tap(find.byKey(const Key('global-login-send-phone-code')));
+    await tester.pumpAndSettle();
+    expect(_fieldController(tester, 'global-login-phone-code').text, '135790');
+    expect(
+      authRequests.map((request) => request.url.queryParameters),
+      anyElement(
+        equals({
+          'phone': '551234567',
+          'phonePrefix': '+1',
+          'userType': 'seller',
+          'type': '2',
+        }),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('global-login-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-page')), findsNothing);
+    expect(find.text('+1551234567'), findsOneWidget);
+  });
+
+  testWidgets('keeps all login methods usable on compact screens', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      AiProductPublisherApp(
+        sellerAuthService: SellerAuthService(
+          environment: SellerEnvironment.test,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('global-login-mode-email')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-email')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('global-login-mode-mobile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('global-login-phone')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+TextEditingController _fieldController(WidgetTester tester, String key) {
+  return tester
+      .widget<TextField>(
+        find.descendant(
+          of: find.byKey(Key(key)),
+          matching: find.byType(TextField),
+        ),
+      )
+      .controller!;
 }
 
 http.Response _jsonResponse(Map<String, dynamic> payload) {

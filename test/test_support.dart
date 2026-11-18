@@ -13,6 +13,11 @@ const authenticatedTestStore = SellerSession(
   username: 'test-store',
   site: 'ghana',
   environment: SellerEnvironment.test,
+  tradeForm: 2,
+  storeName: 'Tospino Test Store',
+  storeCode: 'SC-0001',
+  storeId: '10001',
+  loginAccount: 'test-store',
   token: SellerToken(
     accessToken: 'test-access',
     refreshToken: 'test-refresh',

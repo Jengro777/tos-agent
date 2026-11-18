@@ -45,6 +45,14 @@ abstract final class AppTheme {
     'sans-serif',
   ];
 
+  static WidgetStateProperty<MouseCursor> get _clickCursor {
+    return WidgetStateProperty.resolveWith((states) {
+      return states.contains(WidgetState.disabled)
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click;
+    });
+  }
+
   static ThemeData get light {
     const colorScheme = ColorScheme.light(
       primary: AppColors.purple,
@@ -117,6 +125,21 @@ abstract final class AppTheme {
         ),
       ),
       dividerColor: AppColors.border,
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(mouseCursor: _clickCursor),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ButtonStyle(mouseCursor: _clickCursor),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(mouseCursor: _clickCursor),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(mouseCursor: _clickCursor),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(mouseCursor: _clickCursor),
+      ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: AppColors.gray800,

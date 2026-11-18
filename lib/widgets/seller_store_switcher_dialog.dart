@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../models/seller_account.dart';
 import '../services/seller_auth_service.dart';
 import '../theme/app_theme.dart';
+import 'seller_login_form.dart';
+import 'seller_store_logo.dart';
 import 'ui_kit.dart';
 
 class SellerStoreSwitcherDialog extends StatefulWidget {
@@ -29,50 +31,20 @@ class SellerStoreSwitcherDialog extends StatefulWidget {
 }
 
 class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
-  late final TextEditingController _usernameController;
-  late final TextEditingController _passwordController;
+  late String? _activeStoreKey;
   bool _showLogin = false;
-  bool _loggingIn = false;
-  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _usernameController = TextEditingController(
-      text: widget.authService.environment.defaultUsername,
-    );
-    _passwordController = TextEditingController(
-      text: widget.authService.environment.defaultPassword,
-    );
+    _activeStoreKey = widget.activeStoreKey;
   }
 
   @override
-  void dispose() {
-    _usernameController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _login() async {
-    if (_loggingIn) return;
-    setState(() {
-      _loggingIn = true;
-      _error = null;
-    });
-    try {
-      final session = await widget.authService.login(
-        _usernameController.text,
-        _passwordController.text,
-      );
-      if (!mounted) return;
-      widget.onLoggedIn(session);
-      Navigator.of(context).pop();
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loggingIn = false;
-        _error = error.toString();
-      });
+  void didUpdateWidget(covariant SellerStoreSwitcherDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeStoreKey != widget.activeStoreKey) {
+      _activeStoreKey = widget.activeStoreKey;
     }
   }
 
@@ -147,7 +119,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
                   separatorBuilder: (_, _) => const SizedBox(height: 7),
                   itemBuilder: (context, index) {
                     final store = widget.stores[index];
-                    final selected = store.key == widget.activeStoreKey;
+                    final selected = store.key == _activeStoreKey;
                     return _StoreOption(
                       key: Key('store-option-${store.key}'),
                       store: store,
@@ -160,7 +132,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
                           : null,
                       onTap: () {
                         widget.onSelect(store.key);
-                        Navigator.of(context).pop();
+                        setState(() => _activeStoreKey = store.key);
                       },
                     );
                   },
@@ -174,7 +146,6 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
           onPressed: () {
             setState(() {
               _showLogin = true;
-              _error = null;
             });
           },
         ),
@@ -211,75 +182,29 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
             subtitle: '登录后可随时切换，发布操作只使用当前店铺 Token',
             onClose: () => Navigator.of(context).pop(),
           ),
-          const SizedBox(height: 14),
-          _EnvironmentBanner(environment: environment),
           const SizedBox(height: 16),
-          const FieldLabel('店铺账号', required: true),
-          AppTextField(
-            key: const Key('store-login-username'),
-            controller: _usernameController,
-            hint: '请输入店铺账号',
-            autofocus: true,
-            textInputAction: TextInputAction.next,
+          SellerLoginForm(
+            authService: widget.authService,
+            keyPrefix: 'store-login',
+            passwordSubmitLabel: '登录店铺',
+            idleMessage: environment.isTest
+                ? '开发模式使用测试店铺，可直接使用当前测试账号'
+                : '正式环境账号仅保存在当前会话',
+            onLoggedIn: (session) {
+              widget.onLoggedIn(session);
+              Navigator.of(context).pop();
+            },
           ),
           const SizedBox(height: 12),
-          const FieldLabel('密码', required: true),
-          AppTextField(
-            key: const Key('store-login-password'),
-            controller: _passwordController,
-            hint: '请输入密码',
-            obscureText: true,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _login(),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            key: const Key('store-login-status'),
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-            decoration: BoxDecoration(
-              color: _error == null
-                  ? AppColors.gray50
-                  : const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: _error == null
-                    ? AppColors.gray100
-                    : const Color(0xFFFECACA),
-              ),
-            ),
-            child: Text(
-              _loggingIn
-                  ? '正在连接店铺服务...'
-                  : _error ??
-                        (environment.isTest
-                            ? '开发模式使用测试店铺，可直接使用当前测试账号'
-                            : '正式环境账号仅保存在当前会话'),
-              style: TextStyle(
-                color: _error == null ? AppColors.textMuted : AppColors.red,
-                fontSize: 11,
-                height: 1.4,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          AppButton(
-            key: const Key('store-login-submit'),
-            label: _loggingIn ? '登录中...' : '登录店铺',
-            icon: Icons.login_rounded,
-            onPressed: _loggingIn ? null : _login,
-            variant: AppButtonVariant.primary,
-          ),
+          _EnvironmentBanner(environment: environment),
           const SizedBox(height: 7),
           TextButton(
             key: const Key('store-login-back'),
-            onPressed: _loggingIn
-                ? null
-                : () {
-                    setState(() {
-                      _showLogin = false;
-                      _error = null;
-                    });
-                  },
+            onPressed: () {
+              setState(() {
+                _showLogin = false;
+              });
+            },
             child: const Text('返回店铺列表'),
           ),
         ],
@@ -289,7 +214,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
 
   SellerSession? get _activeSession {
     for (final store in widget.stores) {
-      if (store.key == widget.activeStoreKey) return store;
+      if (store.key == _activeStoreKey) return store;
     }
     return null;
   }
@@ -371,6 +296,7 @@ class _EnvironmentBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      key: const Key('store-login-environment'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: environment.isTest ? AppColors.amber50 : AppColors.green50,
@@ -441,12 +367,11 @@ class _StoreOption extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                selected
-                    ? Icons.check_circle_rounded
-                    : Icons.storefront_outlined,
-                size: 17,
-                color: selected ? AppColors.purple600 : AppColors.textFaint,
+              SellerStoreLogo(
+                imageUrl: store.displayStoreLogoUrl,
+                size: 32,
+                backgroundColor: AppColors.purple50,
+                foregroundColor: AppColors.purple600,
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -454,7 +379,7 @@ class _StoreOption extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      store.username,
+                      store.displayStoreName,
                       style: TextStyle(
                         color: selected
                             ? AppColors.purple700
@@ -465,7 +390,33 @@ class _StoreOption extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${store.site} · ${store.environment.label}',
+                      '登录账号：${store.displayLoginAccount}',
+                      style: const TextStyle(
+                        color: AppColors.textFaint,
+                        fontSize: 9,
+                      ),
+                    ),
+                    if (store.displayStoreCode != null ||
+                        store.displayStoreId != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (store.displayStoreCode != null)
+                            '店铺编码：${store.displayStoreCode}',
+                          if (store.displayStoreId != null)
+                            '店铺 ID：${store.displayStoreId}',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textFaint,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Text(
+                      store.tradeTypeLabel,
                       style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 9,
@@ -475,9 +426,10 @@ class _StoreOption extends StatelessWidget {
                 ),
               ),
               if (selected)
-                const Text(
+                Text(
                   '当前店铺',
-                  style: TextStyle(
+                  key: Key('store-current-${store.key}'),
+                  style: const TextStyle(
                     color: AppColors.purple600,
                     fontSize: 9,
                     fontWeight: FontWeight.w600,

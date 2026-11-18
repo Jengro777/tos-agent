@@ -18,6 +18,24 @@ void main() {
     'seller login parses a wrapped token and sends the expected request',
     () async {
       final client = MockClient((request) async {
+        if (request.url.path.endsWith('/store/findCurrent')) {
+          expect(request.method, 'GET');
+          expect(request.headers['Authorization'], 'bearer access');
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'id': '9001',
+                'storeName': 'Tospino Test Store',
+                'storeCode': 'SC-0001',
+                'storeLogoUrl': 'https://cdn.example.com/store-logo.png',
+                'tradeForm': 2,
+                'sellerUser': {'account': 'login-account'},
+              },
+            }),
+            200,
+          );
+        }
         expect(
           request.url.toString(),
           'https://tospinomallapi-test.tospinomall.com'
@@ -61,6 +79,16 @@ void main() {
       expect(session.token.authorization, 'bearer access');
       expect(session.token.scope, 'seller_server');
       expect(session.token.expiresAt, isNotNull);
+      expect(session.tradeForm, 2);
+      expect(session.tradeTypeLabel, '跨境店铺');
+      expect(session.displayStoreName, 'Tospino Test Store');
+      expect(session.displayLoginAccount, 'login-account');
+      expect(session.displayStoreCode, 'SC-0001');
+      expect(session.displayStoreId, '9001');
+      expect(
+        session.displayStoreLogoUrl,
+        'https://cdn.example.com/store-logo.png',
+      );
     },
   );
 
@@ -104,6 +132,121 @@ void main() {
     expect(refreshed.refreshToken, 'old-refresh');
     expect(refreshed.expiresIn, 120);
   });
+
+  test('seller email code login uses the mobile token endpoint', () async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/store/findCurrent')) {
+        return http.Response(
+          jsonEncode({
+            'code': 0,
+            'data': {
+              'id': '9002',
+              'storeName': 'Local Test Store',
+              'storeCode': 'SC-0002',
+              'tradeForm': 1,
+              'sellerUser': {'account': 'email-login'},
+            },
+          }),
+          200,
+        );
+      }
+      expect(request.method, 'POST');
+      expect(request.url.path, '/auth/mobile/token/sms');
+      expect(request.url.queryParameters, {
+        'grant_type': 'mobile',
+        'mobile': 'seller-name@example.com',
+        'code': '123456',
+        'site': 'ghana',
+      });
+      expect(request.body, request.url.query);
+      return http.Response(
+        jsonEncode({
+          'access_token': 'code-access',
+          'refresh_token': 'code-refresh',
+          'token_type': 'Bearer',
+          'expires_in': 3600,
+          'scope': 'seller_server',
+        }),
+        200,
+      );
+    });
+    final auth = SellerAuthService(
+      client: client,
+      environment: SellerEnvironment.test,
+    );
+
+    final session = await auth.loginWithCode(
+      type: SellerCodeLoginType.email,
+      identifier: 'seller-name@example.com',
+      code: '123456',
+    );
+
+    expect(session.key, 'seller-name@example.com@ghana');
+    expect(session.token.accessToken, 'code-access');
+    expect(session.token.refreshToken, 'code-refresh');
+    expect(session.tradeForm, 1);
+    expect(session.tradeTypeLabel, '本土店铺');
+  });
+
+  test(
+    'seller phone code request sends the seller verification contract',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/admin/ums/checkcode/getPhoneCode');
+        expect(request.url.queryParameters, {
+          'phone': '551234567',
+          'phonePrefix': '+233',
+          'userType': 'seller',
+          'type': '2',
+        });
+        expect(request.headers['Authorization'], 'Basic dGVzdDp0ZXN0');
+        return http.Response(
+          jsonEncode({'code': 0, 'msg': 'ok', 'data': '654321'}),
+          200,
+        );
+      });
+      final auth = SellerAuthService(
+        client: client,
+        environment: SellerEnvironment.test,
+      );
+
+      final code = await auth.sendPhoneCode(
+        phonePrefix: '+233',
+        phone: '551234567',
+      );
+
+      expect(code, '654321');
+    },
+  );
+
+  test(
+    'seller email code request uses the email verification endpoint',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/admin/ums/checkcode/getEmailCode');
+        expect(request.url.queryParameters, {
+          'email': 'seller@example.com',
+          'userType': 'seller',
+          'type': '3',
+        });
+        expect(request.headers['Authorization'], 'Basic dGVzdDp0ZXN0');
+        return http.Response(
+          jsonEncode({'code': 0, 'msg': 'ok', 'data': '246810'}),
+          200,
+        );
+      });
+      final auth = SellerAuthService(
+        client: client,
+        environment: SellerEnvironment.test,
+      );
+
+      final code = await auth.sendEmailCode('seller@example.com');
+
+      expect(code, '246810');
+    },
+  );
 
   test('seller login surfaces API business errors', () async {
     final client = MockClient(

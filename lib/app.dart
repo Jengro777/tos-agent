@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:country_search/country_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models/seller_account.dart';
@@ -31,6 +32,12 @@ class AiProductPublisherApp extends StatelessWidget {
       title: 'Tospino Agent',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      locale: const Locale('zh', 'CN'),
+      localizationsDelegates: const [
+        CountryLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: const [Locale('zh', 'CN')],
       scrollBehavior: const _AppScrollBehavior(),
       home: AppShellPage(
         sellerAuthService: sellerAuthService,

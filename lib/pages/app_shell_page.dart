@@ -11,8 +11,9 @@ import '../services/seller_auth_service.dart';
 import '../services/merchant_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/client_download_dialog.dart';
-import '../widgets/seller_store_switcher_dialog.dart';
 import '../widgets/prompt_editor_dialog.dart';
+import '../widgets/seller_store_logo.dart';
+import '../widgets/seller_store_switcher_dialog.dart';
 import 'global_login_page.dart';
 import 'model_page.dart';
 import 'product_queue_pages.dart';
@@ -694,17 +695,10 @@ class _WorkspaceAccountMenu extends StatelessWidget {
         _WorkspaceMenuActionButton(
           itemKey: const Key('workspace-menu-stores'),
           onPressed: onManageStores,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.purple50,
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: const _WorkspaceMenuItem(
-              icon: Icons.storefront_rounded,
-              label: '店铺切换',
-              selected: true,
-            ),
+          child: const _WorkspaceMenuItem(
+            icon: Icons.storefront_rounded,
+            label: '店铺切换',
+            iconKey: Key('workspace-menu-store-icon'),
           ),
         ),
         _WorkspaceMenuActionButton(
@@ -788,52 +782,120 @@ class _WorkspaceMenuHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = activeStore;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            SellerStoreLogo(
+              imageUrl: store?.displayStoreLogoUrl,
+              size: 34,
+              fallbackIcon: store == null
+                  ? Icons.person_outline_rounded
+                  : Icons.storefront_rounded,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    store?.displayStoreName ?? '本地工作区',
+                    key: const Key('workspace-store-name'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textStrong,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    store == null ? '尚未登录店铺' : '当前店铺 · ${store.tradeTypeLabel}',
+                    style: const TextStyle(
+                      color: AppColors.textFaint,
+                      fontSize: 9,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.unfold_less_rounded,
+              size: 15,
+              color: AppColors.textFaint,
+            ),
+          ],
+        ),
+        if (store != null) ...[
+          const SizedBox(height: 9),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: AppColors.gray50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.gray100),
+            ),
+            child: Column(
+              children: [
+                _WorkspaceStoreMetaLine(
+                  label: '登录账号',
+                  value: store.displayLoginAccount,
+                ),
+                if (store.displayStoreCode != null) ...[
+                  const SizedBox(height: 4),
+                  _WorkspaceStoreMetaLine(
+                    label: '店铺编码',
+                    value: store.displayStoreCode!,
+                  ),
+                ],
+                if (store.displayStoreId != null) ...[
+                  const SizedBox(height: 4),
+                  _WorkspaceStoreMetaLine(
+                    label: '店铺 ID',
+                    value: store.displayStoreId!,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _WorkspaceStoreMetaLine extends StatelessWidget {
+  const _WorkspaceStoreMetaLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: activeStore == null ? AppColors.gray100 : AppColors.green50,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(
-            activeStore == null
-                ? Icons.person_outline_rounded
-                : Icons.storefront_rounded,
-            size: 17,
-            color: activeStore == null
-                ? AppColors.textMuted
-                : AppColors.green600,
+        SizedBox(
+          width: 48,
+          child: Text(
+            label,
+            style: const TextStyle(color: AppColors.textFaint, fontSize: 8),
           ),
         ),
-        const SizedBox(width: 9),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                activeStore?.username ?? '本地工作区',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textStrong,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                activeStore == null ? '尚未登录店铺' : '当前店铺 · ${activeStore!.site}',
-                style: const TextStyle(color: AppColors.textFaint, fontSize: 9),
-              ),
-            ],
+          child: Text(
+            value,
+            key: Key('workspace-store-$label'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-        ),
-        const Icon(
-          Icons.unfold_less_rounded,
-          size: 15,
-          color: AppColors.textFaint,
         ),
       ],
     );
@@ -844,35 +906,29 @@ class _WorkspaceMenuItem extends StatelessWidget {
   const _WorkspaceMenuItem({
     required this.icon,
     required this.label,
-    this.selected = false,
+    this.iconKey,
   });
 
   final IconData icon;
   final String label;
-  final bool selected;
+  final Key? iconKey;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(
-          icon,
-          size: 17,
-          color: selected ? AppColors.purple600 : AppColors.textMuted,
-        ),
+        Icon(icon, key: iconKey, size: 17, color: AppColors.textMuted),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             label,
-            style: TextStyle(
-              color: selected ? AppColors.purple700 : AppColors.textSecondary,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
               fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
-        if (selected)
-          const Icon(Icons.check_rounded, size: 16, color: AppColors.purple600),
       ],
     );
   }
@@ -898,10 +954,12 @@ class _StoreSwitcherCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            store == null ? Icons.cloud_outlined : Icons.cloud_done_outlined,
-            size: 16,
-            color: store == null ? AppColors.textFaint : AppColors.green600,
+          SellerStoreLogo(
+            imageUrl: store?.displayStoreLogoUrl,
+            size: 32,
+            fallbackIcon: store == null
+                ? Icons.person_outline_rounded
+                : Icons.storefront_rounded,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -909,7 +967,7 @@ class _StoreSwitcherCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  store?.username ?? '本地工作区',
+                  store?.displayStoreName ?? '本地工作区',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -920,7 +978,9 @@ class _StoreSwitcherCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  store == null ? '点击登录店铺' : '当前店铺 · ${store.site}',
+                  store == null
+                      ? '点击登录店铺'
+                      : '${store.tradeTypeLabel} · ${store.displayLoginAccount}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
