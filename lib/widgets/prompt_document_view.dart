@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
@@ -106,9 +106,8 @@ class PromptDocumentView extends StatelessWidget {
         final items = <String>[];
         var number = int.parse(numbered.group(1)!);
         while (index < lines.length) {
-          final match = RegExp(
-            r'^(\d+)\.\s+(.+)$',
-          ).firstMatch(lines[index].trim());
+          final match = RegExp(r'^(\d+)\.\s+(.+)$')
+              .firstMatch(lines[index].trim());
           if (match == null || int.parse(match.group(1)!) != number) break;
           items.add(match.group(2)!);
           number++;

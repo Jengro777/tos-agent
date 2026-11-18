@@ -87,8 +87,12 @@ class AiChatAttachment {
 
 enum AiChatAttachmentKind { image, file }
 
-typedef AiOptimizeCallback =
-    void Function(AiOptimizationKind kind, AiChatContext context);
+typedef AiOptimizeCallback = void Function(
+  AiOptimizationKind kind,
+  AiChatContext context,
+);
 
-typedef AiTargetSelected =
-    void Function(AiEditTarget target, Set<String> assetLabels);
+typedef AiTargetSelected = void Function(
+  AiEditTarget target,
+  Set<String> assetLabels,
+);

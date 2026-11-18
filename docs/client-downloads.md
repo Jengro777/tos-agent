@@ -28,7 +28,12 @@ Cloudflare 不监听 `main` 自动构建。唯一发布入口是 GitHub Actions�
 6. macOS、Windows、Linux、Web 全部构建成功后，才创建 GitHub Release。
 7. Release 发布后，上传已经由 GitHub Actions 构建好的 `build/web`。
 
-Flutter SDK 版本集中配置在 `.github/workflows/release.yml` 的：
+Web 使用 Flutter 3.50 的 WASM 生产构建，同时生成 JavaScript fallback。
+`web/flutter_bootstrap.js` 为 Chromium、Safari 和 Firefox 启用 WASM；
+`web/_headers` 为 Cloudflare Pages 配置 COOP/COEP、WASM MIME 类型和内容哈希缓存策略。
+
+Flutter SDK 版本在 `.github/workflows/ci.yml` 和
+`.github/workflows/release.yml` 中保持相同：
 
 ```yaml
 env:
@@ -83,6 +88,9 @@ GITHUB_TOKEN=<Fine-grained Token>
 
 该 Token 只需要 `Jengro777/tos-agent` 仓库的 `Contents: Read` 权限，用于下载接口
 读取私有 Release。
+
+`web/_headers` 会随 `build/web` 一起上传。Cloudflare Pages 必须保留该文件，否则
+WASM 多线程会回退为单线程，哈希资源也无法获得预期的长期缓存。
 
 ## 桌面客户端下载地址
 

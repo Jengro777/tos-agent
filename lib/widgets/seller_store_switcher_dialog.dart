@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/seller_account.dart';
 import '../services/seller_auth_service.dart';

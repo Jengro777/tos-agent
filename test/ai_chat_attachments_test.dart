@@ -1,7 +1,7 @@
 import 'package:ai_product_publisher/controllers/ai_chat_controller.dart';
 import 'package:ai_product_publisher/services/upload_types.dart';
 import 'package:ai_product_publisher/widgets/ai_chat_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

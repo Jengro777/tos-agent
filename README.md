@@ -64,7 +64,8 @@ just windows
 
 ## Web 运行
 
-无需安装 Chrome，使用 Flutter Web 服务启动：
+无需安装 Chrome，使用 Flutter Web 服务启动。开发服务启用 WASM，
+并在不支持所需 WebAssembly 能力的浏览器中自动回退到 JavaScript：
 
 ```bash
 just web
@@ -86,7 +87,23 @@ just build-web
 - Linux 构建结果：`build/linux/x64/release/bundle`
 - macOS 构建结果：`build/macos/Build/Products/Release/ai_product_publisher.app`
 - Windows 构建结果：`build/windows/x64/runner/Release`
-- Web 构建结果：`build/web`
+- Web 构建结果：`build/web`，包含 WASM、JavaScript fallback、内容哈希资源和
+  Cloudflare `_headers`
+
+本地 `just ci` 和 GitHub Actions 会执行 `flutter analyze --fatal-infos` 质量门槛。
+`just build-web` 会自动检查 WASM 入口、JavaScript fallback、
+`precache_manifest.json` 和 Cloudflare 响应头。安装 Chrome 后可以单独运行浏览器
+WASM 浏览器兼容测试：
+
+```bash
+just test-web
+```
+
+## 持续集成
+
+所有推送到 `main` 的提交和 Pull Request 都会由
+`.github/workflows/ci.yml` 执行格式化、严格静态分析、完整测试、浏览器素材导入测试
+和 WASM 生产构建。Release 工作流仍只在 `pubspec.yaml` 版本变化时打包桌面客户端。
 
 ## GitHub Release 自动打包
 
@@ -165,7 +182,8 @@ Release 构建默认连接正式环境。需要显式覆盖时，可以使用：
 
 ```bash
 flutter run --dart-define=TOSPINO_SELLER_ENV=test
-flutter build web --dart-define=TOSPINO_SELLER_ENV=release
+flutter build web --wasm --web-content-hash --no-deprecated-js-interop \
+  --dart-define=TOSPINO_SELLER_ENV=release
 ```
 
 ## 商家后台接口

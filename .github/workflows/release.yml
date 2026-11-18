@@ -106,11 +106,21 @@ jobs:
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed lib test
 
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+
       - name: Run tests
         run: flutter test --reporter compact
 
       - name: Test client download API
         run: node --test test/client_download_function.test.mjs
+
+      - name: Test browser material ingestion
+        run: >-
+          flutter test test/material_ingest_web_test.dart
+          --platform chrome
+          --wasm
+          --reporter compact
 
   tag:
     name: Create release tag
@@ -357,6 +367,8 @@ jobs:
           flutter pub get
           flutter build web \
             --wasm \
+            --web-content-hash \
+            --no-deprecated-js-interop \
             --release \
             --base-href=/ \
             --build-name="$version" \
@@ -365,6 +377,8 @@ jobs:
             --dart-define=CLIENT_DOWNLOAD_ENDPOINT="$CLIENT_DOWNLOAD_ENDPOINT" \
             --dart-define=AI_CHAT_ENDPOINT="$AI_CHAT_ENDPOINT" \
             --dart-define=TOSPINO_SELLER_ENV=release
+
+          bash tool/verify_web_build.sh build/web
 
           mkdir -p dist
           (

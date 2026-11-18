@@ -1,16 +1,19 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:async';
-import 'dart:html' as html;
+import 'dart:js_interop';
+
+import 'package:web/web.dart' as web;
 
 import 'upload_types.dart';
 
-Stream<List<PickedUpload>> watchMaterialDropOrPaste() {
-  late StreamController<List<PickedUpload>> controller;
-  StreamSubscription<html.Event>? dragOverSubscription;
-  StreamSubscription<html.Event>? dropSubscription;
-  StreamSubscription<html.Event>? pasteSubscription;
+const materialIngestSupported = true;
 
-  Future<void> emitFiles(Iterable<html.File> files) async {
+Stream<List<PickedUpload>> watchMaterialDropOrPaste() {
+  late final StreamController<List<PickedUpload>> controller;
+  StreamSubscription<web.DragEvent>? dragOverSubscription;
+  StreamSubscription<web.DragEvent>? dropSubscription;
+  StreamSubscription<web.ClipboardEvent>? pasteSubscription;
+
+  Future<void> emitFiles(Iterable<web.File> files) async {
     if (files.isEmpty || controller.isClosed) return;
     final picked = <PickedUpload>[];
     for (final file in files) {
@@ -20,31 +23,38 @@ Stream<List<PickedUpload>> watchMaterialDropOrPaste() {
   }
 
   void start() {
-    dragOverSubscription = html.document.onDragOver.listen((event) {
-      event.preventDefault();
-    });
-    dropSubscription = html.document.onDrop.listen((event) {
-      event.preventDefault();
-      final files = event.dataTransfer.files;
-      if (files == null) return;
-      if (files.isNotEmpty) emitFiles(files);
-    });
-    pasteSubscription = html.document.onPaste.listen((event) {
-      final clipboard = event.clipboardData;
-      if (clipboard == null) return;
-      final files = clipboard.files;
-      if (files == null) return;
-      final images = <html.File>[];
-      for (final file in files) {
-        if (file.type.startsWith('image/')) {
-          images.add(file);
-        }
-      }
-      if (images.isNotEmpty) {
-        event.preventDefault();
-        emitFiles(images);
-      }
-    });
+    dragOverSubscription =
+        const web.EventStreamProvider<web.DragEvent>('dragover')
+            .forTarget(web.document)
+            .listen((event) {
+              event.preventDefault();
+            });
+    dropSubscription = const web.EventStreamProvider<web.DragEvent>('drop')
+        .forTarget(web.document)
+        .listen((event) {
+          event.preventDefault();
+          final files = event.dataTransfer?.files;
+          if (files == null || files.length == 0) return;
+          unawaited(emitFiles(_filesFromList(files)));
+        });
+    pasteSubscription = web.EventStreamProviders.pasteEvent
+        .forTarget(web.document)
+        .listen((event) {
+          final clipboard = event.clipboardData;
+          if (clipboard == null) return;
+          final files = clipboard.files;
+          if (files.length == 0) return;
+          final images = <web.File>[];
+          for (final file in _filesFromList(files)) {
+            if (file.type.startsWith('image/')) {
+              images.add(file);
+            }
+          }
+          if (images.isNotEmpty) {
+            event.preventDefault();
+            unawaited(emitFiles(images));
+          }
+        });
   }
 
   Future<void> stop() async {
@@ -60,7 +70,14 @@ Stream<List<PickedUpload>> watchMaterialDropOrPaste() {
   return controller.stream;
 }
 
-Future<PickedUpload> _toPickedUpload(html.File file) async {
+Iterable<web.File> _filesFromList(web.FileList files) sync* {
+  for (var index = 0; index < files.length; index++) {
+    final file = files.item(index);
+    if (file != null) yield file;
+  }
+}
+
+Future<PickedUpload> _toPickedUpload(web.File file) async {
   final type = file.type.toLowerCase();
   final name = file.name.toLowerCase();
   final kind = switch (type) {
@@ -106,14 +123,29 @@ Future<PickedUpload> _toPickedUpload(html.File file) async {
   );
 }
 
-Future<String> _readDataUrl(html.File file) {
+Future<String> _readDataUrl(web.File file) {
   final completer = Completer<String>();
-  final reader = html.FileReader();
-  reader.onLoad.listen((_) {
-    final result = reader.result;
-    completer.complete(result is String ? result : '');
-  });
-  reader.onError.listen((_) => completer.complete(''));
-  reader.readAsDataUrl(file);
+  final reader = web.FileReader();
+  late final StreamSubscription<web.Event> loadSubscription;
+  late final StreamSubscription<web.Event> errorSubscription;
+
+  void complete(String value) {
+    if (!completer.isCompleted) completer.complete(value);
+    unawaited(loadSubscription.cancel());
+    unawaited(errorSubscription.cancel());
+  }
+
+  loadSubscription = web.EventStreamProviders.loadEvent
+      .forTarget(reader)
+      .listen((_) {
+        complete(switch (reader.result?.dartify()) {
+          final String value => value,
+          _ => '',
+        });
+      });
+  errorSubscription = web.EventStreamProviders.errorEvent
+      .forTarget(reader)
+      .listen((_) => complete(''));
+  reader.readAsDataURL(file);
   return completer.future;
 }

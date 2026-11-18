@@ -28,8 +28,7 @@ void main() {
                 'windows': {
                   'name': 'setup.exe',
                   'size': 128,
-                  'downloadUrl':
-                      'https://download.example.com/api/client-download/v9.9.9/windows',
+                  'downloadUrl': 'https://download.example.com/api/client-download/v9.9.9/windows',
                 },
                 'linux': {
                   'name': 'client.deb',

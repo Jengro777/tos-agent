@@ -1,2 +1,2 @@
 export 'material_ingest_stub.dart'
-    if (dart.library.html) 'material_ingest_web.dart';
+    if (dart.library.js_interop) 'material_ingest_web.dart';

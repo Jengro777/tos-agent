@@ -35,7 +35,7 @@ linux-deps:
 
 # Run the app through Flutter's web server.
 web port=web_port:
-    flutter run -d web-server --web-hostname 0.0.0.0 --web-port {{ port }} --dart-define=APP_VERSION={{ app_version }}
+    flutter run -d web-server --wasm --no-deprecated-js-interop --web-hostname 0.0.0.0 --web-port {{ port }} --dart-define=APP_VERSION={{ app_version }}
 
 # Format Dart source and tests.
 format:
@@ -47,11 +47,15 @@ format-check:
 
 # Run Flutter static analysis.
 analyze: deps
-    flutter analyze
+    flutter analyze --fatal-infos
 
 # Run all Flutter tests.
 test: deps
     flutter test
+
+# Run the browser-only WebAssembly compatibility tests.
+test-web: deps
+    flutter test test/material_ingest_web_test.dart --platform chrome --wasm
 
 # Run formatting, analysis, and tests.
 check: format-check analyze test
@@ -74,7 +78,8 @@ build-windows: deps
 
 # Build the production Web bundle.
 build-web: deps
-    flutter build web --wasm --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
+    flutter build web --wasm --web-content-hash --no-deprecated-js-interop --release --build-name={{ app_version }} --dart-define=APP_VERSION={{ app_version }}
+    bash tool/verify_web_build.sh build/web
 
 # Build and serve the production bundle locally.
 preview port=web_port: build-web

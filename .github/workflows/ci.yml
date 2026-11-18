@@ -1,0 +1,67 @@
+name: Flutter CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.50.0"
+
+jobs:
+  validate:
+    name: Analyze, test, and build web
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+
+      - name: Run tests
+        run: flutter test --reporter compact
+
+      - name: Test client download API
+        run: node --test test/client_download_function.test.mjs
+
+      - name: Test browser material ingestion
+        run: >-
+          flutter test test/material_ingest_web_test.dart
+          --platform chrome
+          --wasm
+          --reporter compact
+
+      - name: Build WebAssembly bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          version="${version%%+*}"
+          flutter build web \
+            --wasm \
+            --web-content-hash \
+            --no-deprecated-js-interop \
+            --release \
+            --base-href=/ \
+            --build-name="$version" \
+            --dart-define=APP_VERSION="$version"
+          bash tool/verify_web_build.sh build/web

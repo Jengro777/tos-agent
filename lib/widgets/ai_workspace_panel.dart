@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
@@ -142,9 +142,8 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
               children: [
                 Expanded(
                   child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(scrollbars: false),
+                    behavior: ScrollConfiguration.of(context)
+                        .copyWith(scrollbars: false),
                     child: SingleChildScrollView(
                       controller: widget.scrollController,
                       child: content,
