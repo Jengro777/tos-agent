@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../app_version.dart';
 import '../models/seller_account.dart';
 import '../services/client_download_service.dart';
 import '../services/seller_auth_service.dart';
@@ -230,7 +231,7 @@ class _CompactBrandHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Tospino AI',
+              'Tospino Agent',
               style: TextStyle(
                 color: AppColors.textStrong,
                 fontSize: 18,
@@ -240,7 +241,7 @@ class _CompactBrandHeader extends StatelessWidget {
             ),
             SizedBox(height: 2),
             Text(
-              '商品智能工作台',
+              'tospino智能工作台',
               style: TextStyle(color: AppColors.textMuted, fontSize: 11),
             ),
           ],
@@ -267,7 +268,7 @@ class _LoginBrandPanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tospino AI',
+                  'Tospino Agent',
                   style: TextStyle(
                     color: AppColors.textStrong,
                     fontSize: 21,
@@ -277,7 +278,7 @@ class _LoginBrandPanel extends StatelessWidget {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  '商品智能工作台',
+                  'tospino智能工作台',
                   style: TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 12,
@@ -471,7 +472,7 @@ class _LoginCard extends StatelessWidget {
                       ),
                       SizedBox(height: 3),
                       Text(
-                        '登录后进入商品智能工作台',
+                        '登录后进入tospino智能工作台',
                         style: TextStyle(
                           color: AppColors.textFaint,
                           fontSize: 11,
@@ -582,6 +583,17 @@ class _LoginCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 9),
+            Text(
+              '版本号 ${AppVersion.value}',
+              key: const Key('login-app-version-label'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textFaint,
+                fontSize: 10,
+                height: 1.2,
+              ),
             ),
           ],
         ),

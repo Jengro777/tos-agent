@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Tospino AI
+Name=Tospino Agent
 Comment=AI product publishing workspace
 Exec=/opt/tospino-agent/ai_product_publisher %U
 Icon=tospino-agent

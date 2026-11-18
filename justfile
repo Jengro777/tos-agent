@@ -1,4 +1,4 @@
-# Flutter development tasks for AI 智能商品生成与发布.
+# Flutter development tasks for Tospino Agent.
 
 run_device := if os() == "windows" { "windows" } else { if os() == "macos" { "macos" } else { "linux" } }
 web_port := "8080"

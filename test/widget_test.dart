@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ai_product_publisher/app.dart';
+import 'package:ai_product_publisher/app_version.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
@@ -102,6 +103,11 @@ void main() {
     await tester.pumpWidget(AiProductPublisherApp());
     await tester.pumpAndSettle();
 
+    expect(find.text('Tospino Agent'), findsOneWidget);
+    expect(find.text('tospino智能工作台'), findsOneWidget);
+    expect(find.text('Tospino AI'), findsNothing);
+    expect(find.byKey(const Key('login-app-version-label')), findsOneWidget);
+    expect(find.text('版本号 ${AppVersion.value}'), findsOneWidget);
     expect(_requiredFieldLabel('店铺账号'), findsOneWidget);
     expect(_requiredFieldLabel('密码'), findsOneWidget);
     expect(find.textContaining('必填'), findsNWidgets(2));

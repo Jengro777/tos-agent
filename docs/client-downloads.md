@@ -72,7 +72,8 @@ CLOUDFLARE_PAGES_PROJECT=tos-agent
 
 `CLOUDFLARE_API_TOKEN` 需要 Cloudflare Pages `Edit` 权限。
 
-工作流在版本变化并且所有构建成功后执行：
+工作流在修改了 `pubspec.yaml` 的 PR 合并到 `main`、版本号发生变化，并且所有构建
+成功后执行：
 
 ```bash
 npx wrangler pages deploy build/cloudflare-web \

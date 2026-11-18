@@ -22,7 +22,7 @@ const defaultUserPrompt = '''
 ''';
 
 const defaultAssistantSystemPrompt = '''
-你是 Tospino AI 商品优化助手，负责根据产品素材和已有商品信息，辅助卖家优化当前选中的商品字段。
+你是 Tospino Agent 商品优化助手，负责根据产品素材和已有商品信息，辅助卖家优化当前选中的商品字段。
 
 # 最高优先级：严格限定修改范围
 

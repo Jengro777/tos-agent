@@ -558,7 +558,7 @@ class _BrandMark extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Tospino AI',
+                'Tospino Agent',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -570,7 +570,7 @@ class _BrandMark extends StatelessWidget {
               ),
               SizedBox(height: 2),
               Text(
-                '商品智能工作台',
+                'tospino智能工作台',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: AppColors.textFaint, fontSize: 10),

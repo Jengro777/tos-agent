@@ -1,4 +1,4 @@
-# AI 智能商品生成与发布
+# Tospino Agent
 
 基于原始 PRD HTML 复刻的 Flutter 商品发布工作台，支持 Linux、macOS、Windows 桌面和 Web。
 
@@ -103,23 +103,24 @@ just test-web
 
 所有推送到 `main` 的提交和 Pull Request 都会由
 `.github/workflows/ci.yml` 执行格式化、严格静态分析、完整测试、浏览器素材导入测试
-和 WASM 生产构建。Release 工作流仍只在 `pubspec.yaml` 版本变化时打包桌面客户端。
+和 WASM 生产构建。Release 工作流只在修改了 `pubspec.yaml` 的 PR 合并到 `main`，
+且版本号发生变化时打包桌面客户端并部署。
 
 ## GitHub Release 自动打包
 
-修改 `pubspec.yaml` 中的 `version` 并推送 `main`，会自动触发桌面端测试、创建对应
-标签、三平台并行打包，并创建 GitHub Release：
+在分支中修改 `pubspec.yaml` 的 `version`，提交 PR 并合并到 `main` 后，才会触发
+桌面端测试、创建对应标签、三平台并行打包，并创建 GitHub Release：
 
 ```bash
 git add pubspec.yaml
 git commit -m "版本号 <version>"
-git push origin main
+git push origin <feature-branch>
 ```
 
-推送时只有 `version` 与上一个提交相比确实发生变化，才会执行测试、创建 `v<version>`
-标签并打包；仅修改其他代码或只改 `pubspec.yaml` 的依赖时，不会重新打包。
+只有 PR 已合并到 `main`，且 `version` 相对于合并前的 `main` 确实发生变化，才会执行
+测试、创建 `v<version>` 标签并打包；直接推送 `main`、仅修改其他代码、仅修改
+`pubspec.yaml` 的依赖或手动推送标签都不会触发部署。
 
-仍可手动推送与 `pubspec.yaml` 版本一致的标签，标签版本不一致时发布流程会提前失败。
 Release 包含以下产物：
 
 - macOS Intel：`tospino-agent-v<version>-macos-amd64.zip`

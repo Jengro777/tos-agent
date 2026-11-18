@@ -28,7 +28,7 @@ class AiProductPublisherApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AI 智能商品生成与发布',
+      title: 'Tospino Agent',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       scrollBehavior: const _AppScrollBehavior(),

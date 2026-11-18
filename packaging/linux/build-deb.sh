@@ -41,7 +41,7 @@ Architecture: amd64
 Installed-Size: $installed_size
 Depends: libc6 (>= 2.35), libgtk-3-0, libstdc++6
 Maintainer: Jengro <pm87@topsinop.com>
-Description: Tospino AI product publishing desktop application
+Description: Tospino Agent product publishing desktop application
  AI-powered desktop workspace for creating, saving, and publishing merchant products.
 EOF
 

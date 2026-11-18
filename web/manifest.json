@@ -1,11 +1,11 @@
 {
-    "name": "AI 智能商品生成与发布",
-    "short_name": "AI 商品生成",
+    "name": "Tospino Agent tospino智能工作台",
+    "short_name": "Tospino Agent",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F8FAFC",
     "theme_color": "#9333EA",
-    "description": "AI 智能商品生成与发布工作台",
+    "description": "Tospino Agent tospino智能工作台",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

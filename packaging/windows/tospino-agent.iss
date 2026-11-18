@@ -10,7 +10,7 @@
   #define OutputDir "..\..\dist"
 #endif
 
-#define AppName "Tospino AI"
+#define AppName "Tospino Agent"
 #define AppExeName "ai_product_publisher.exe"
 
 [Setup]
