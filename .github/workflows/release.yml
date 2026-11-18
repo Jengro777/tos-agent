@@ -1,9 +1,7 @@
 name: Build and deploy release
 
 on:
-  pull_request:
-    types:
-      - closed
+  push:
     branches:
       - main
     paths:
@@ -16,13 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ github.event.pull_request.number }}
+  group: desktop-release-main
   cancel-in-progress: false
 
 jobs:
   prepare:
     name: Check version change
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-22.04
     outputs:
       should_release: ${{ steps.release.outputs.should_release }}
@@ -32,14 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
 
       - name: Determine release version
         id: release
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
 
@@ -54,7 +50,9 @@ jobs:
           release_tag=""
 
           previous_raw=""
-          if git cat-file -e "$BASE_SHA:pubspec.yaml" 2>/dev/null; then
+          if [[ "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "No previous main revision exists."
+          elif git cat-file -e "$BASE_SHA:pubspec.yaml" 2>/dev/null; then
             previous_raw="$(
               git show "$BASE_SHA:pubspec.yaml" |
                 awk '/^version:/ {print $2; exit}'
@@ -84,7 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -125,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
           fetch-depth: 0
 
       - name: Create tag if missing
@@ -168,7 +166,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -225,7 +223,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -286,7 +284,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - name: Install Linux build dependencies
         run: |
@@ -347,7 +345,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -414,7 +412,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - uses: actions/download-artifact@v8
         with:

@@ -103,13 +103,15 @@ just test-web
 
 所有推送到 `main` 的提交和 Pull Request 都会由
 `.github/workflows/ci.yml` 执行格式化、严格静态分析、完整测试、浏览器素材导入测试
-和 WASM 生产构建。Release 工作流只在修改了 `pubspec.yaml` 的 PR 合并到 `main`，
-且版本号发生变化时打包桌面客户端并部署。
+和 WASM 生产构建。Release 工作流监听 `main` 的推送：只要推送修改了
+`pubspec.yaml`，且版本号相对推送前的 `main` 发生变化，就会打包桌面客户端并部署。
+PR 合并和直接提交到 `main` 都会触发同一条发布流程。
 
 ## GitHub Release 自动打包
 
-在分支中修改 `pubspec.yaml` 的 `version`，提交 PR 并合并到 `main` 后，才会触发
-桌面端测试、创建对应标签、三平台并行打包，并创建 GitHub Release：
+在任意分支修改 `pubspec.yaml` 的 `version`，提交 PR 并合并到 `main`，或者直接将
+版本提交推送到 `main`，都会触发桌面端测试、创建对应标签、三平台并行打包，并创建
+GitHub Release。PR 分支上的示例：
 
 ```bash
 git add pubspec.yaml
@@ -117,9 +119,19 @@ git commit -m "版本号 <version>"
 git push origin <feature-branch>
 ```
 
-只有 PR 已合并到 `main`，且 `version` 相对于合并前的 `main` 确实发生变化，才会执行
-测试、创建 `v<version>` 标签并打包；直接推送 `main`、仅修改其他代码、仅修改
-`pubspec.yaml` 的依赖或手动推送标签都不会触发部署。
+也可以直接推送 `main`：
+
+```bash
+git switch main
+git pull --ff-only
+git add pubspec.yaml
+git commit -m "版本号 <version>"
+git push origin main
+```
+
+只有 `version` 相对于推送前的 `main` 确实发生变化，才会执行测试、创建
+`v<version>` 标签并打包；仅修改其他代码、只调整 `pubspec.yaml` 的依赖但不改变
+版本号，或手动推送标签都不会触发部署。
 
 Release 包含以下产物：
 

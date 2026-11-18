@@ -32,13 +32,14 @@ GET /api/client-download/v<version>/linux
 Cloudflare 不监听 `main` 自动构建。唯一发布入口是 GitHub Actions：
 
 1. 仅当 `pubspec.yaml` 被修改时启动工作流。
-2. 比较当前版本和上一个提交的版本。
-3. 版本没有变化时，测试、打包、GitHub Release 和 Cloudflare 部署全部跳过。
-4. 版本发生变化时，使用固定 Flutter SDK `3.50.0` 打包。
-5. 应用版本和所有安装包版本都从 `pubspec.yaml` 读取，不接受 Cloudflare 或
+2. 监听 `main` 的 `push`，PR 合并和直接提交到 `main` 使用同一套发布流程。
+3. 比较当前版本和本次推送前 `main` 的版本。
+4. 版本没有变化时，测试、打包、GitHub Release 和 Cloudflare 部署全部跳过。
+5. 版本发生变化时，使用固定 Flutter SDK `3.50.0` 打包。
+6. 应用版本和所有安装包版本都从 `pubspec.yaml` 读取，不接受 Cloudflare 或
    GitHub 自动生成的其他版本号。
-6. macOS、Windows、Linux、Web 全部构建成功后，才创建 GitHub Release。
-7. Release 发布后，上传已经由 GitHub Actions 构建好的 `build/web`。
+7. macOS、Windows、Linux、Web 全部构建成功后，才创建 GitHub Release。
+8. Release 发布后，上传已经由 GitHub Actions 构建好的 `build/web`。
 
 Web 使用 Flutter 3.50 的 WASM 生产构建，同时生成 JavaScript fallback。
 `web/flutter_bootstrap.js` 为 Chromium、Safari 和 Firefox 启用 WASM；
@@ -84,8 +85,8 @@ CLOUDFLARE_PAGES_PROJECT=tos-agent
 
 `CLOUDFLARE_API_TOKEN` 需要 Cloudflare Pages `Edit` 权限。
 
-工作流在修改了 `pubspec.yaml` 的 PR 合并到 `main`、版本号发生变化，并且所有构建
-成功后执行：
+工作流在直接推送到 `main` 或 PR 合并产生 `main` 推送、版本号发生变化，并且所有
+构建成功后执行：
 
 ```bash
 npx wrangler pages deploy build/cloudflare-web \
