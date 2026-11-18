@@ -33,10 +33,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('仅优化商品分类'), findsOneWidget);
+    expect(find.text('局部 AI 优化尚未接入真实模型，请补充产品素材后重新生成，或直接编辑表单。'), findsOneWidget);
     expect(_fieldText(tester, 'product-name-input'), isEmpty);
     expect(_fieldText(tester, 'product-title-input'), isEmpty);
-    expect(find.text('数码产品 > 耳机 > 无线耳机'), findsOneWidget);
+    expect(find.text('请选择商品分类'), findsOneWidget);
+    expect(find.text('数码产品 > 耳机 > 无线耳机'), findsNothing);
   });
 }
 

@@ -30,12 +30,24 @@ Future<List<PickedUpload>> pickUploadFiles({
         name: file.name,
         size: await file.length(),
         kind: kind,
-        bytes: kind == UploadKind.image ? await file.readAsBytes() : null,
+        bytes: kind == UploadKind.image || isTextUploadName(file.name)
+            ? await file.readAsBytes()
+            : null,
       ),
     );
   }
   return picked;
 }
+
+bool isTextUploadName(String name) => const [
+  'txt',
+  'csv',
+  'tsv',
+  'json',
+  'html',
+  'htm',
+  'md',
+].contains(name.split('.').last.toLowerCase());
 
 UploadKind uploadKindForName(String name) {
   final lower = name.toLowerCase();
@@ -87,7 +99,20 @@ const _certificateGroup = XTypeGroup(
 
 const _materialGroup = XTypeGroup(
   label: 'Product materials',
-  extensions: ['jpg', 'jpeg', 'png', 'webp', 'xlsx', 'xls', 'csv'],
+  extensions: [
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'xlsx',
+    'xls',
+    'csv',
+    'txt',
+    'html',
+    'json',
+    'md',
+    'tsv',
+  ],
   mimeTypes: [
     'image/jpeg',
     'image/png',
@@ -95,10 +120,23 @@ const _materialGroup = XTypeGroup(
     'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'text/csv',
+    'text/plain',
+    'text/html',
+    'application/json',
   ],
   uniformTypeIdentifiers: [
     'public.image',
     'public.comma-separated-values-text',
   ],
-  webWildCards: ['image/*', '.xlsx', '.xls', '.csv'],
+  webWildCards: [
+    'image/*',
+    '.xlsx',
+    '.xls',
+    '.csv',
+    '.txt',
+    '.html',
+    '.json',
+    '.md',
+    '.tsv',
+  ],
 );

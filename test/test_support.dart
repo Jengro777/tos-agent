@@ -36,15 +36,28 @@ AiProductPublisherApp testPublisherApp({
 }) {
   return AiProductPublisherApp(
     sellerAuthService: sellerAuthService,
-    aiGatewayService: aiGatewayService ?? _testAiGatewayService(),
+    aiGatewayService: aiGatewayService ?? testAiGatewayService(),
     clientDownloadService: clientDownloadService,
     merchantApiFactory:
         merchantApiFactory ??
         (session) => MerchantApiService(
           session: session,
-          client: MockClient((_) async {
+          client: MockClient((request) async {
+            final path = request.url.path;
+            final Object data;
+            if (path.endsWith('/product/category/list/tree')) {
+              data = [
+                {'id': 44, 'cnName': '数码产品 > 耳机 > 无线耳机'},
+              ];
+            } else if (path.endsWith('/product/brand/seller/list/can/use')) {
+              data = [
+                {'id': 7, 'brandName': 'SoundMax'},
+              ];
+            } else {
+              data = <Object>[];
+            }
             return http.Response(
-              jsonEncode({'code': 0, 'data': <Object>[]}),
+              jsonEncode({'code': 0, 'data': data}),
               200,
               headers: {'content-type': 'application/json; charset=utf-8'},
             );
@@ -54,26 +67,210 @@ AiProductPublisherApp testPublisherApp({
   );
 }
 
-AiGatewayService _testAiGatewayService() {
+AiGatewayService testAiGatewayService() {
   return AiGatewayService(
     endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
-    client: MockClient(
-      (_) async => http.Response(
+    client: MockClient((request) async {
+      final auditReply = testAiAuditReply(request);
+      if (auditReply != null) return auditReply;
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final isConnectionTest = body['maxOutputTokens'] == 64;
+      final content = isConnectionTest
+          ? 'OK'
+          : jsonEncode(testGeneratedListing);
+      return http.Response(
         jsonEncode({
-          'provider': 'deepseek',
-          'model': 'DeepSeek Flash',
+          'provider': body['provider'],
+          'model': body['model'],
           'requestId': 'test-request',
-          'result': {
-            'choices': [
-              {
-                'message': {'content': 'OK'},
-              },
-            ],
-          },
+          'result': body['provider'] == 'openai'
+              ? {
+                  'status': 'completed',
+                  'output': [
+                    {
+                      'type': 'message',
+                      'content': [
+                        {'type': 'output_text', 'text': content},
+                      ],
+                    },
+                  ],
+                }
+              : {
+                  'choices': [
+                    {
+                      'finish_reason': 'stop',
+                      'message': {'content': content},
+                    },
+                  ],
+                },
         }),
         200,
-        headers: {'content-type': 'application/json'},
-      ),
-    ),
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }),
+  );
+}
+
+const testProductMaterial =
+    'SoundMax 无线蓝牙耳机，黑色和白色，标准款。'
+    '材质 ABS + Protein Leather；黑色 299 元库存 500，白色 319 元库存 420。'
+    '主图 https://cdn.example.com/soundmax-main.jpg '
+    '侧面 https://cdn.example.com/soundmax-side.jpg '
+    '详情 https://cdn.example.com/soundmax-size.jpg '
+    '场景 https://cdn.example.com/soundmax-scene.jpg';
+
+const testGeneratedListing = <String, dynamic>{
+  'product_type': 'multi',
+  'product_name': 'SoundMax Wireless Bluetooth Headphones',
+  'parent_sku': 'SM-WH',
+  'brand': 'SoundMax',
+  'brand_id': '7',
+  'category': 'Electronics > Headphones > Wireless Headphones',
+  'category_id': '44',
+  'variant_type': 'color_only',
+  'variant_dimensions': {
+    'colors': [
+      {'name': 'Black', 'hex': '#000000'},
+      {'name': 'White', 'hex': '#FFFFFF'},
+    ],
+    'sizes': <Object>[],
+  },
+  'base_specifications': {'material': 'ABS + Protein Leather'},
+  'attributes': {'Material': 'ABS + Protein Leather'},
+  'price_range': {'sale_CNY_min': 299, 'sale_CNY_max': 319},
+  'variants': [
+    {
+      'child_sku': 'SM-WH-BLK',
+      'color': 'Black',
+      'size': 'Standard',
+      'sale_CNY': 299,
+      'stock': 500,
+    },
+    {
+      'child_sku': 'SM-WH-WHT',
+      'color': 'White',
+      'size': 'Standard',
+      'sale_CNY': 319,
+      'stock': 420,
+    },
+  ],
+  'description': {
+    'seo_title': 'SoundMax Wireless Bluetooth Headphones',
+    'short_description': 'Wireless headphones for everyday listening.',
+    'key_features': [
+      'Comfortable fit',
+      'Wireless listening',
+      'Clear calls',
+      'Foldable design',
+      'Choice of colors',
+    ],
+    'full_description': 'SoundMax wireless Bluetooth headphones.',
+  },
+  'carousel_images': [
+    {
+      'order': 1,
+      'url': 'https://cdn.example.com/soundmax-main.jpg',
+      'alt_text': 'Main view',
+      'focus_keyword': 'wireless headphones',
+    },
+    {
+      'order': 2,
+      'url': 'https://cdn.example.com/soundmax-side.jpg',
+      'alt_text': 'Side view',
+      'focus_keyword': 'wireless headphones',
+    },
+  ],
+  'detail_images': [
+    {
+      'order': 1,
+      'type': 'dimensions',
+      'url': 'https://cdn.example.com/soundmax-size.jpg',
+      'title': 'Dimensions',
+      'description': 'Product dimensions.',
+    },
+    {
+      'order': 2,
+      'type': 'scene',
+      'url': 'https://cdn.example.com/soundmax-scene.jpg',
+      'title': 'In use',
+      'description': 'Everyday listening.',
+    },
+  ],
+  'meta_info': {
+    'tags': ['wireless headphones', 'SoundMax'],
+  },
+};
+
+/// Audit replies are distinct from generated product fixtures so tests cannot
+/// accidentally treat the product model's own captions as verification.
+http.Response? testAiAuditReply(http.Request request) {
+  final body = jsonDecode(request.body) as Map<String, dynamic>;
+  final payload = body['payload'] as Map;
+  final messages = payload['messages'];
+  final instructions = payload['instructions'] is String
+      ? payload['instructions'] as String
+      : messages is List
+      ? messages
+            .whereType<Map>()
+            .where((item) => item['role'] == 'system')
+            .map((item) => item['content'])
+            .join('\n')
+      : '';
+  final formatName = (payload['text'] as Map?)?['format'] is Map
+      ? ((payload['text'] as Map)['format'] as Map)['name']
+      : null;
+  final Map<String, dynamic> result;
+  if (instructions.contains('PRODUCT_COPY_LANGUAGE_AUDIT')) {
+    result = {'english_only': true, 'invalid_paths': <String>[]};
+  } else if (formatName == 'product_image_language_inspection' ||
+      instructions.contains('PRODUCT_IMAGE_LANGUAGE_AUDIT')) {
+    final input = payload['input'] as List;
+    final content = (input.single as Map)['content'] as List;
+    final count = content
+        .whereType<Map>()
+        .where((item) => item['type'] == 'input_image')
+        .length;
+    result = {
+      'results': [
+        for (var index = 0; index < count; index++)
+          {
+            'index': index,
+            'classification': 'no_text',
+            'fully_inspected': true,
+            'detected_text': '',
+          },
+      ],
+    };
+  } else {
+    return null;
+  }
+  final content = jsonEncode(result);
+  return http.Response(
+    jsonEncode({
+      'provider': body['provider'],
+      'model': body['model'],
+      'result': body['provider'] == 'openai'
+          ? {
+              'status': 'completed',
+              'output': [
+                {
+                  'type': 'message',
+                  'content': [
+                    {'type': 'output_text', 'text': content},
+                  ],
+                },
+              ],
+            }
+          : {
+              'choices': [
+                {
+                  'finish_reason': 'stop',
+                  'message': {'content': content},
+                },
+              ],
+            },
+    }),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
   );
 }

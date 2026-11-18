@@ -17,7 +17,7 @@ void main() {
 
       await tester.enterText(
         find.byKey(const Key('material-product-info-input')),
-        '生成前已有的产品素材',
+        '生成前已有的产品素材 https://cdn.example.com/product.jpg',
       );
       await tester.pump();
       await tester.tap(find.text('开始生成'));

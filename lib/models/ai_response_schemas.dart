@@ -1,6 +1,6 @@
 const publishProductResponseJsonSchema = <String, dynamic>{
   'type': 'object',
-  'description': 'A single-SKU or multi-SKU ecommerce product listing.',
+  'description': 'A single-SKU or multi-SKU ecommerce listing with English copy and verified no-text or English-text-only source images.',
   'oneOf': [
     {
       'type': 'object',
@@ -24,17 +24,32 @@ const publishProductResponseJsonSchema = <String, dynamic>{
           'type': 'string',
           'enum': ['single'],
         },
-        'product_name': {'type': 'string'},
+        'product_name': _englishCopySchema,
         'sku': {'type': 'string'},
-        'brand': {'type': 'string'},
-        'category': {'type': 'string'},
-        'specifications': {'type': 'object'},
-        'attributes': {'type': 'object'},
-        'price': {'type': 'object'},
+        'brand': {
+          'type': 'string',
+          'description': 'English brand name or accurate Latin transliteration; empty when unknown.',
+        },
+        'brand_id': {
+          'type': 'string',
+          'description': 'Original platform brand ID; internal reference, not display copy.',
+        },
+        'category': {
+          'type': 'string',
+          'description':
+              'English display category, never a non-English platform path.',
+        },
+        'category_id': {
+          'type': 'string',
+          'description': 'Original platform category ID; internal reference, not display copy.',
+        },
+        'specifications': _englishObjectSchema,
+        'attributes': _englishObjectSchema,
+        'price': _englishObjectSchema,
         'description': _publishDescriptionSchema,
         'carousel_images': _publishImageArraySchema,
         'detail_images': _publishDetailImageArraySchema,
-        'meta_info': {'type': 'object'},
+        'meta_info': _englishObjectSchema,
       },
     },
     {
@@ -62,26 +77,38 @@ const publishProductResponseJsonSchema = <String, dynamic>{
           'type': 'string',
           'enum': ['multi'],
         },
-        'product_name': {'type': 'string'},
+        'product_name': _englishCopySchema,
         'parent_sku': {'type': 'string'},
-        'brand': {'type': 'string'},
-        'category': {'type': 'string'},
+        'brand': {
+          'type': 'string',
+          'description': 'English brand name or accurate Latin transliteration; empty when unknown.',
+        },
+        'brand_id': {
+          'type': 'string',
+          'description': 'Original platform brand ID; internal reference, not display copy.',
+        },
+        'category': {
+          'type': 'string',
+          'description':
+              'English display category, never a non-English platform path.',
+        },
+        'category_id': {
+          'type': 'string',
+          'description': 'Original platform category ID; internal reference, not display copy.',
+        },
         'variant_type': {
           'type': 'string',
           'enum': ['color_only', 'size_only', 'color_and_size'],
         },
-        'variant_dimensions': {'type': 'object'},
-        'base_specifications': {'type': 'object'},
-        'attributes': {'type': 'object'},
-        'price_range': {'type': 'object'},
-        'variants': {
-          'type': 'array',
-          'items': {'type': 'object'},
-        },
+        'variant_dimensions': _englishObjectSchema,
+        'base_specifications': _englishObjectSchema,
+        'attributes': _englishObjectSchema,
+        'price_range': _englishObjectSchema,
+        'variants': {'type': 'array', 'items': _englishObjectSchema},
         'description': _publishDescriptionSchema,
         'carousel_images': _publishImageArraySchema,
         'detail_images': _publishDetailImageArraySchema,
-        'meta_info': {'type': 'object'},
+        'meta_info': _englishObjectSchema,
       },
     },
   ],
@@ -119,6 +146,16 @@ const assistantResponseJsonSchema = <String, dynamic>{
   },
 };
 
+const _englishCopySchema = <String, dynamic>{
+  'type': 'string',
+  'description': 'English-language copy only; no non-Latin-script text.',
+};
+
+const _englishObjectSchema = <String, dynamic>{
+  'type': 'object',
+  'description': 'All generated field names and textual values must be in English; retain factual identifiers only as identifiers.',
+};
+
 const _publishDescriptionSchema = <String, dynamic>{
   'type': 'object',
   'additionalProperties': false,
@@ -129,15 +166,15 @@ const _publishDescriptionSchema = <String, dynamic>{
     'full_description',
   ],
   'properties': {
-    'seo_title': {'type': 'string'},
-    'short_description': {'type': 'string'},
+    'seo_title': _englishCopySchema,
+    'short_description': _englishCopySchema,
     'key_features': {
       'type': 'array',
-      'items': {'type': 'string'},
+      'items': _englishCopySchema,
       'minItems': 5,
       'maxItems': 5,
     },
-    'full_description': {'type': 'string'},
+    'full_description': _englishCopySchema,
   },
 };
 
@@ -150,9 +187,12 @@ const _publishImageArraySchema = <String, dynamic>{
     'required': ['order', 'url', 'alt_text', 'focus_keyword'],
     'properties': {
       'order': {'type': 'integer'},
-      'url': {'type': 'string'},
-      'alt_text': {'type': 'string'},
-      'focus_keyword': {'type': 'string'},
+      'url': {
+        'type': 'string',
+        'description': 'An existing source image URL retained only after actual visual verification finds no visible text or English text only, including logos, labels and watermarks.',
+      },
+      'alt_text': _englishCopySchema,
+      'focus_keyword': _englishCopySchema,
     },
   },
 };
@@ -167,9 +207,12 @@ const _publishDetailImageArraySchema = <String, dynamic>{
     'properties': {
       'order': {'type': 'integer'},
       'type': {'type': 'string'},
-      'url': {'type': 'string'},
-      'title': {'type': 'string'},
-      'description': {'type': 'string'},
+      'url': {
+        'type': 'string',
+        'description': 'An existing source image URL retained only after actual visual verification finds no visible text or English text only, including logos, labels and watermarks.',
+      },
+      'title': _englishCopySchema,
+      'description': _englishCopySchema,
     },
   },
 };

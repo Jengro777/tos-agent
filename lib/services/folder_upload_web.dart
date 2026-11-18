@@ -49,7 +49,7 @@ Future<void> _readFolder(
       final name = relativePath.isEmpty ? file.name : relativePath;
       final kind = uploadKindForName(name);
       Uint8List? bytes;
-      if (kind == UploadKind.image) {
+      if (kind == UploadKind.image || isTextUploadName(name)) {
         final buffer = await file.arrayBuffer().toDart;
         bytes = Uint8List.view(buffer.toDart);
       }

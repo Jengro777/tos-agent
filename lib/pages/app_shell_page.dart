@@ -165,6 +165,8 @@ class _AppShellPageState extends State<AppShellPage> {
         onOpenStoreSwitcher: _openStoreSwitcher,
         onEnsureActiveStore: _ensureActiveStore,
         merchantApiFactory: _createMerchantApi,
+        aiGatewayService: _aiGatewayService,
+        publishProductSystemPrompt: _publishProductSystemPrompt,
       ),
       _editingDraftName == null
           ? DraftBoxPage(
@@ -184,6 +186,8 @@ class _AppShellPageState extends State<AppShellPage> {
               onOpenStoreSwitcher: _openStoreSwitcher,
               onEnsureActiveStore: _ensureActiveStore,
               merchantApiFactory: _createMerchantApi,
+              aiGatewayService: _aiGatewayService,
+              publishProductSystemPrompt: _publishProductSystemPrompt,
             ),
       PendingReviewPage(
         loadItems: _loadPendingReview,

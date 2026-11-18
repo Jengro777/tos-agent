@@ -120,7 +120,7 @@ class MaterialPanelState extends State<MaterialPanel> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      '同时支持图片、Excel、文本三种输入方式',
+                      '支持图片、CSV 和文字素材',
                       style: TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 10,
@@ -182,7 +182,7 @@ class MaterialPanelState extends State<MaterialPanel> {
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'JPG, PNG, WebP, XLSX, CSV',
+                        'JPG, PNG, WebP, CSV, TXT',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,

@@ -1,5 +1,6 @@
-const maxRequestBytes = 512 * 1024;
+const maxRequestBytes = 12 * 1024 * 1024;
 const maxPromptCharacters = 200_000;
+const maxInputImages = 20;
 
 const modelAliases = Object.freeze({
   openai: {
@@ -121,15 +122,80 @@ function resolveModel(env, provider, requestedModel) {
   return env[envKey]?.trim() || defaultModels[envKey];
 }
 
-function openAiPayload(payload, model, maxOutputTokens) {
-  const instructions = payload.instructions;
-  const input = payload.input;
-  if (typeof instructions !== 'string' || typeof input !== 'string') {
-    throw new Error('OpenAI payload requires string instructions and input');
+function openAiInput(input, instructions) {
+  let totalCharacters = instructions.length;
+  if (typeof input === 'string') {
+    totalCharacters += input.length;
+    if (totalCharacters > maxPromptCharacters) {
+      throw new Error('AI request is too large');
+    }
+    return input;
   }
-  if (instructions.length + input.length > maxPromptCharacters) {
+  if (!Array.isArray(input) || input.length === 0 || input.length > 30) {
+    throw new Error('OpenAI payload requires text or input messages');
+  }
+  let imageCount = 0;
+  const messages = input.map((message) => {
+    if (
+      !isPlainObject(message) ||
+      !['user', 'assistant'].includes(message.role) ||
+      !Array.isArray(message.content) ||
+      message.content.length === 0 ||
+      message.content.length > 100
+    ) {
+      throw new Error('Invalid OpenAI input message');
+    }
+    const content = message.content.map((part) => {
+      if (!isPlainObject(part)) throw new Error('Invalid OpenAI input content');
+      if (part.type === 'input_text' && typeof part.text === 'string') {
+        totalCharacters += part.text.length;
+        return { type: 'input_text', text: part.text };
+      }
+      if (part.type !== 'input_image' || typeof part.image_url !== 'string') {
+        throw new Error('Invalid OpenAI input content');
+      }
+      imageCount += 1;
+      if (imageCount > maxInputImages) throw new Error('Too many input images');
+      const url = part.image_url;
+      if (url.startsWith('data:')) {
+        const match = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
+        if (!match || match[1].length % 4 !== 0) {
+          throw new Error('Invalid OpenAI image data URL');
+        }
+      } else {
+        let parsed;
+        try {
+          parsed = new URL(url);
+        } catch {
+          throw new Error('Invalid OpenAI image URL');
+        }
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+          throw new Error('OpenAI image URL must use HTTPS');
+        }
+      }
+      const image = { type: 'input_image', image_url: url };
+      if (part.detail !== undefined) {
+        if (!['auto', 'low', 'high'].includes(part.detail)) {
+          throw new Error('Invalid OpenAI image detail');
+        }
+        image.detail = part.detail;
+      }
+      return image;
+    });
+    return { role: message.role, content };
+  });
+  if (totalCharacters > maxPromptCharacters) {
     throw new Error('AI request is too large');
   }
+  return messages;
+}
+
+function openAiPayload(payload, model, maxOutputTokens) {
+  const instructions = payload.instructions;
+  if (typeof instructions !== 'string') {
+    throw new Error('OpenAI payload requires string instructions');
+  }
+  const input = openAiInput(payload.input, instructions);
 
   const result = {
     model,
@@ -195,7 +261,23 @@ async function chat({ request, env }) {
 
   let body;
   try {
-    body = await request.json();
+    const reader = request.body?.getReader();
+    if (!reader) throw new Error('Empty request');
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let text = '';
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > maxRequestBytes) {
+        await reader.cancel();
+        return jsonResponse({ error: 'AI 请求内容过大' }, 413);
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    text += decoder.decode();
+    body = JSON.parse(text);
   } catch {
     return jsonResponse({ error: 'AI 请求格式无效' }, 400);
   }
@@ -218,7 +300,7 @@ async function chat({ request, env }) {
   const maxOutputTokens = clampInteger(
     body.maxOutputTokens,
     64,
-    4096,
+    16000,
     1200,
   );
   let upstreamPayload;

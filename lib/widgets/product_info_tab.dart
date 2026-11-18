@@ -47,15 +47,6 @@ class ProductInfoTab extends StatefulWidget {
 }
 
 class ProductInfoTabState extends State<ProductInfoTab> {
-  static const _categoryOptions = [
-    '数码产品 > 耳机 > 无线耳机',
-    '数码产品 > 耳机 > 有线耳机',
-    '数码产品 > 耳机 > 蓝牙耳机',
-    '家居生活 > 卫浴 > 浴缸',
-    '家居生活 > 卫浴 > 淋浴花洒',
-    '家居生活 > 家装建材 > 卫浴',
-  ];
-
   final _nameController = TextEditingController();
   final _titleController = TextEditingController();
   final _shelfLifeController = TextEditingController();
@@ -93,6 +84,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _nameController.text = initialName;
       _nameLength = initialName.length;
     }
+    final detail = widget.initialProductDetail;
+    if (detail != null) _applyProductDetail(detail);
     _scheduleRequiredFieldsNotification();
   }
 
@@ -103,26 +96,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _clearAll();
       _scheduleRequiredFieldsNotification();
     }
-    if (widget.analysisRun != oldWidget.analysisRun) {
-      _clearAll();
-      _scheduleRequiredFieldsNotification();
-    }
-    if (widget.isAnalysisComplete && !oldWidget.isAnalysisComplete) {
-      _applyDemoAnalysis();
-      _scheduleRequiredFieldsNotification();
-    }
-    if (widget.optimizationRevision != oldWidget.optimizationRevision &&
-        widget.optimizationKind != null) {
-      _applyOptimization(widget.optimizationKind!);
-    }
-    if (widget.categories.isNotEmpty &&
-        _category != null &&
-        !_availableCategoryOptions.contains(_category)) {
+    if (_category != null && !_availableCategoryOptions.contains(_category)) {
       _category = null;
     }
-    if (widget.brands.isNotEmpty &&
-        _brand != null &&
-        !_availableBrandOptions.contains(_brand)) {
+    if (_brand != null && !_availableBrandOptions.contains(_brand)) {
       _brand = null;
     }
     final detail = widget.initialProductDetail;
@@ -195,230 +172,103 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _titleLength = 0;
   }
 
-  void _applyDemoAnalysis() {
-    _category = _availableCategoryOptions.first;
-    _brand = _availableBrandOptions.first;
-    _origin = '中国';
-    _salesUnit = '个';
-    _nameController.text = 'SoundMax 无线蓝牙耳机';
-    _titleController.text =
-        'SoundMax Wireless Bluetooth Headphones with Active Noise Cancelling, '
-        '40-Hour Battery Life and Clear Calls';
-    _fnskuController.text = 'FN20261102001';
-    _barcodeController.text = '6901234567890';
-    _keywordsController.text =
-        'wireless headphones, noise cancelling, bluetooth, over ear, SoundMax';
-    _bulletsController.text =
-        '• Active noise cancelling blocks distracting background sound.\n'
-        '• Up to 40 hours of listening time on a single charge.\n'
-        '• Memory-foam ear cushions provide comfortable all-day wear.\n'
-        '• Clear voice pickup for calls, meetings and online classes.\n'
-        '• Foldable design and compact travel case for easy storage.';
-    _specMode = 2;
-    _spec1Controller.text = 'Black,White';
-    _spec2Controller.text = 'Standard';
-    _nameLength = _nameController.text.length;
-    _titleLength = _titleController.text.length;
-
-    _attributes.addAll([
-      _AttributeRow('Material', 'ABS + Protein Leather'),
-      _AttributeRow('Color', 'Black / White'),
-      _AttributeRow('Connectivity', 'Bluetooth 5.3'),
-    ]);
-
-    _skuRows.addAll([
-      _SkuRow('Black / Standard', '299', '500', 'SM-WH-BLK'),
-      _SkuRow('White / Standard', '319', '420', 'SM-WH-WHT'),
-    ]);
-
-    _mediaImages.addAll([
-      const PickedUpload(name: 'AI 白底主图', size: 0, kind: UploadKind.image),
-      const PickedUpload(name: 'AI 侧面展示', size: 0, kind: UploadKind.image),
-      const PickedUpload(name: 'AI 细节特写', size: 0, kind: UploadKind.image),
-    ]);
-    _detailImages.addAll([
-      const PickedUpload(name: 'AI 尺寸说明图', size: 0, kind: UploadKind.image),
-      const PickedUpload(name: 'AI 使用场景图', size: 0, kind: UploadKind.image),
-    ]);
-  }
-
-  void _applyProductDetail(MerchantProductDetail detail) {
-    _clearAll();
-    final fallbackName = widget.initialProductName?.trim() ?? '';
-    _nameController.text = detail.productName.isEmpty
-        ? fallbackName
-        : detail.productName;
-    _titleController.text = detail.title.isEmpty
-        ? _nameController.text
-        : detail.title;
-    _keywordsController.text = detail.keywords;
-    _bulletsController.text = detail.bullets;
-    _videoUrlController.text = detail.videoUrl;
-    _deliveryType = detail.deliveryType;
-    _origin = '中国';
-    _salesUnit = '个';
-    _nameLength = _nameController.text.length;
-    _titleLength = _titleController.text.length;
-
-    if (widget.categories.isNotEmpty) {
-      for (final category in widget.categories) {
-        if (category.id == detail.categoryId) {
-          _category = category.path;
-          break;
-        }
-      }
-    }
-    if (widget.brands.isNotEmpty) {
-      for (final brand in widget.brands) {
-        if (brand.id == detail.brandId ||
-            brand.name.toLowerCase() == detail.brandId.toLowerCase()) {
-          _brand = brand.name;
-          break;
-        }
-      }
-    }
-
-    _skuRows.addAll([
-      for (final sku in detail.skus)
-        _SkuRow(
-          sku.combination,
-          _formatNumber(sku.price),
-          _formatNumber(sku.stock),
-          sku.code,
-        ),
-    ]);
-    _attributes.addAll([
-      for (final attribute in detail.attributes.entries)
-        _AttributeRow(attribute.key, attribute.value),
-    ]);
-    _mediaImages.addAll([
-      for (final url in detail.mediaImageUrls)
-        PickedUpload(
-          name: url.split('/').last,
-          size: 0,
-          kind: UploadKind.image,
-          previewUrl: url,
-        ),
-    ]);
-    _detailImages.addAll([
-      for (final url in detail.detailImageUrls)
-        PickedUpload(
-          name: url.split('/').last,
-          size: 0,
-          kind: UploadKind.image,
-          previewUrl: url,
-        ),
-    ]);
+  void applyGeneratedProduct(ProductFormSnapshot product) {
+    setState(() => _populateProduct(product));
     _scheduleRequiredFieldsNotification();
   }
 
-  void _applyOptimization(AiOptimizationKind kind) {
-    switch (kind) {
-      case AiOptimizationKind.improveProductCopy:
-        _optimizeProductCopy();
-      case AiOptimizationKind.optimizeProductCategory:
-        _optimizeProductCategory();
-      case AiOptimizationKind.optimizeProductName:
-        _optimizeProductName();
-      case AiOptimizationKind.optimizeKeywords:
-        _optimizeKeywords();
-      case AiOptimizationKind.optimizeBullets:
-        _optimizeBullets();
-      case AiOptimizationKind.completeProductAttributes:
-        _optimizeProductAttributes();
-      case AiOptimizationKind.optimizeProductImages:
-      case AiOptimizationKind.optimizeDetailImages:
-      case AiOptimizationKind.optimizeAllImages:
+  void _applyProductDetail(MerchantProductDetail detail) {
+    String categoryPath = '';
+    String brandName = '';
+    for (final category in widget.categories) {
+      if (category.id == detail.categoryId) {
+        categoryPath = category.path;
         break;
-      case AiOptimizationKind.fullAudit:
-        _optimizeProductCopy();
-        _optimizeProductAttributes();
-        _ensureDemoSkus();
-      case AiOptimizationKind.optimizeLogistics:
-      case AiOptimizationKind.optimizeCompliance:
+      }
+    }
+    for (final brand in widget.brands) {
+      if (brand.id == detail.brandId ||
+          brand.name.toLowerCase() == detail.brandId.toLowerCase()) {
+        brandName = brand.name;
         break;
+      }
     }
+    final fallbackName = widget.initialProductName?.trim() ?? '';
+    final name = detail.productName.isEmpty ? fallbackName : detail.productName;
+    _populateProduct(
+      ProductFormSnapshot(
+        productName: name,
+        title: detail.title.isEmpty ? name : detail.title,
+        deliveryType: detail.deliveryType,
+        categoryPath: categoryPath,
+        brandName: brandName,
+        videoUrl: detail.videoUrl,
+        keywords: detail.keywords,
+        bullets: detail.bullets,
+        skus: detail.skus,
+        attributes: detail.attributes,
+        mediaImageUrls: detail.mediaImageUrls,
+        detailImageUrls: detail.detailImageUrls,
+      ),
+    );
+    _scheduleRequiredFieldsNotification();
   }
 
-  void _optimizeProductCopy() {
-    _optimizeProductCategory();
-    _optimizeProductName();
-    _optimizeKeywords();
-    _optimizeBullets();
-  }
-
-  void _optimizeProductCategory() {
-    _category ??= _availableCategoryOptions.first;
-  }
-
-  void _optimizeProductName() {
-    if (_nameController.text.trim().isEmpty) {
-      _nameController.text = 'SoundMax 无线蓝牙耳机';
-    }
-    if (_titleController.text.trim().isEmpty) {
-      _titleController.text =
-          'SoundMax Wireless Bluetooth Headphones with Active Noise '
-          'Cancelling, 40-Hour Battery Life | Premium Everyday Performance';
-    } else if (!_titleController.text.contains('Premium Everyday')) {
-      _titleController.text =
-          '${_titleController.text.trim()} | Premium Everyday Performance';
-    }
+  void _populateProduct(ProductFormSnapshot product) {
+    _clearAll();
+    _nameController.text = product.productName;
+    _titleController.text = product.title;
+    _keywordsController.text = product.keywords;
+    _bulletsController.text = product.bullets;
+    _videoUrlController.text = product.videoUrl;
+    _deliveryType = product.deliveryType;
     _nameLength = _nameController.text.length;
     _titleLength = _titleController.text.length;
-  }
-
-  void _optimizeKeywords() {
-    final currentKeywords = _keywordsController.text.trim();
-    final optimizedKeywords =
-        'wireless headphones, noise cancelling, Bluetooth 5.3, '
-        'long battery life, comfortable fit, SoundMax';
-    if (currentKeywords.isEmpty) {
-      _keywordsController.text = optimizedKeywords;
-    } else if (!currentKeywords.contains('long battery life')) {
-      _keywordsController.text = '$currentKeywords, long battery life';
+    if (_availableCategoryOptions.contains(product.categoryPath)) {
+      _category = product.categoryPath;
     }
-  }
-
-  void _optimizeBullets() {
-    if (_bulletsController.text.trim().isEmpty) {
-      _bulletsController.text =
-          '• Active noise cancelling removes distracting background sound.\n'
-          '• Up to 40 hours of listening time on a single charge.\n'
-          '• Memory-foam cushions provide comfortable all-day wear.\n'
-          '• Clear voice pickup keeps calls and meetings intelligible.\n'
-          '• Foldable design and travel case make storage easy.';
-    } else if (!_bulletsController.text.contains('travel case')) {
-      _bulletsController.text =
-          '${_bulletsController.text.trim()}\n'
-          '• Foldable design and travel case make storage easy.';
+    if (_availableBrandOptions.contains(product.brandName)) {
+      _brand = product.brandName;
     }
-  }
 
-  void _optimizeProductAttributes() {
-    _ensureAttribute('Material', 'ABS + Protein Leather');
-    _ensureAttribute('Color', 'Black / White');
-    _ensureAttribute('Connectivity', 'Bluetooth 5.3');
-    _ensureAttribute('Package Contents', 'Headphones, charging cable, case');
-  }
-
-  void _ensureAttribute(String name, String value) {
-    final exists = _attributes.any(
-      (row) =>
-          row.nameController.text.trim().toLowerCase() == name.toLowerCase(),
-    );
-    if (!exists) _attributes.add(_AttributeRow(name, value));
-  }
-
-  void _ensureDemoSkus() {
-    if (_skuRows.isNotEmpty) return;
-    _specMode = 2;
-    _spec1Controller.text = 'Black,White';
-    _spec2Controller.text = 'Standard';
-    _skuRows.addAll([
-      _SkuRow('Black / Standard', '299', '500', 'SM-WH-BLK'),
-      _SkuRow('White / Standard', '319', '420', 'SM-WH-WHT'),
+    final firstSpecs = <String>{};
+    final secondSpecs = <String>{};
+    for (final sku in product.skus) {
+      final parts = sku.combination.split(' / ');
+      if (parts.first.trim().isNotEmpty) firstSpecs.add(parts.first.trim());
+      if (parts.length > 1) {
+        secondSpecs.add(parts.skip(1).join(' / ').trim());
+      }
+      _skuRows.add(
+        _SkuRow(
+          sku.combination,
+          sku.price > 0 ? _formatNumber(sku.price) : '',
+          _formatNumber(sku.stock),
+          sku.code,
+        ),
+      );
+    }
+    _specMode = secondSpecs.isEmpty ? 1 : 2;
+    _spec1Controller.text = firstSpecs.join(',');
+    _spec2Controller.text = secondSpecs.join(',');
+    _attributes.addAll([
+      for (final attribute in product.attributes.entries)
+        _AttributeRow(attribute.key, attribute.value),
+    ]);
+    _mediaImages.addAll([
+      for (final url in product.mediaImageUrls) _remoteImage(url),
+    ]);
+    _detailImages.addAll([
+      for (final url in product.detailImageUrls) _remoteImage(url),
     ]);
   }
+
+  PickedUpload _remoteImage(String url) => PickedUpload(
+    name: Uri.tryParse(url)?.pathSegments.lastOrNull ?? url,
+    size: 0,
+    kind: UploadKind.image,
+    previewUrl: url,
+  );
 
   void _generateSkus() {
     final first = _splitSpecs(_spec1Controller.text);
@@ -439,23 +289,25 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       }
     }
 
+    final previousRows = {
+      for (final row in _skuRows) row.combinationController.text.trim(): row,
+    };
+    final rows = [
+      for (final combination in combinations)
+        _SkuRow(
+          combination,
+          previousRows[combination]?.priceController.text ?? '',
+          previousRows[combination]?.stockController.text ?? '',
+          previousRows[combination]?.codeController.text ?? '',
+        ),
+    ];
     for (final row in _skuRows) {
       row.dispose();
     }
     setState(() {
       _skuRows
         ..clear()
-        ..addAll(
-          combinations.indexed.map((entry) {
-            final index = entry.$1 + 1;
-            return _SkuRow(
-              entry.$2,
-              index == 1 ? '299' : '319',
-              index == 1 ? '500' : '420',
-              'SKU-${index.toString().padLeft(3, '0')}',
-            );
-          }),
-        );
+        ..addAll(rows);
     });
     widget.onMessage('已生成 ${combinations.length} 个 SKU');
     _notifyRequiredFields();
@@ -584,6 +436,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   String _formatNumber(double value) {
+    if (!value.isFinite) return '';
     return value == value.roundToDouble()
         ? value.toInt().toString()
         : value.toStringAsFixed(2);
@@ -638,21 +491,6 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           previewUrl: value,
         ),
       );
-      _detailUrlController.clear();
-    });
-  }
-
-  void _addDetailSlots() {
-    setState(() {
-      for (var i = 0; i < 3; i++) {
-        _detailImages.add(
-          PickedUpload(
-            name: '新 ${_detailImages.length + 1}',
-            size: 0,
-            kind: UploadKind.image,
-          ),
-        );
-      }
       _detailUrlController.clear();
     });
   }
@@ -891,34 +729,6 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             ],
             onChanged: (value) => setState(() => _category = value),
           ),
-          if (_category != null) ...[
-            const SizedBox(height: 12),
-            InlineHint(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _CategoryMetric(
-                        label: '佣金比例',
-                        value: _category!.startsWith('数码') ? '2.5%' : '3.0%',
-                      ),
-                    ),
-                    Expanded(
-                      child: _CategoryMetric(
-                        label: '仓储费',
-                        value: _category!.startsWith('数码')
-                            ? '0.5元/件/天'
-                            : '0.5元/件/天',
-                      ),
-                    ),
-                    Expanded(
-                      child: const _CategoryMetric(label: '保质期必填', value: '否'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );
@@ -1045,6 +855,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               _labeledField(
                 '销售单位',
                 AppSelect<String>(
+                  key: const Key('product-sales-unit-select'),
                   value: _salesUnit,
                   hint: '请选择',
                   items: const [
@@ -1662,7 +1473,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             child: AppButton(
               label: '添加详情图',
               icon: Icons.add_rounded,
-              onPressed: _addDetailSlots,
+              onPressed: _pickDetailImages,
               variant: AppButtonVariant.outline,
             ),
           ),
@@ -1740,19 +1551,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     );
   }
 
-  List<String> get _availableCategoryOptions {
-    if (widget.categories.isEmpty) return _categoryOptions;
-    return widget.categories.map((category) => category.path).toList();
-  }
+  List<String> get _availableCategoryOptions =>
+      widget.categories.map((category) => category.path).toSet().toList();
 
-  List<String> get _availableBrandOptions {
-    if (widget.brands.isEmpty) {
-      return const ['SoundMax', 'Apple', 'Samsung', '无品牌'];
-    }
-    final brands = widget.brands.map((brand) => brand.name).toList();
-    if (!brands.contains('无品牌')) brands.add('无品牌');
-    return brands;
-  }
+  List<String> get _availableBrandOptions =>
+      widget.brands.map((brand) => brand.name).toSet().toList();
 }
 
 const _helpStyle = TextStyle(
@@ -1832,35 +1635,6 @@ class _AiAssetSelectionFrame extends StatelessWidget {
           child: child,
         ),
       ),
-    );
-  }
-}
-
-class _CategoryMetric extends StatelessWidget {
-  const _CategoryMetric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Color(0xFF059669),
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
     );
   }
 }

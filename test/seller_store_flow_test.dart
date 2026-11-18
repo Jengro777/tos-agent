@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'test_support.dart';
+
 void main() {
   testWidgets('logs in, switches, and logs out seller stores', (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -98,6 +100,7 @@ void main() {
     await tester.pumpWidget(
       AiProductPublisherApp(
         sellerAuthService: auth,
+        aiGatewayService: testAiGatewayService(),
         merchantApiFactory: (session) =>
             MerchantApiService(session: session, client: merchantClient),
       ),
@@ -159,7 +162,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const Key('material-product-info-input')),
-      'SoundMax 无线蓝牙耳机产品素材',
+      testProductMaterial,
     );
     await tester.pump();
     await tester.tap(find.text('开始生成'));

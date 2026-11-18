@@ -40,8 +40,8 @@ jobs:
       - name: Run tests
         run: flutter test --reporter compact
 
-      - name: Test client download API
-        run: node --test test/client_download_function.test.mjs
+      - name: Test API functions
+        run: node --test test/*function.test.mjs
 
       - name: Test browser material ingestion
         run: >-

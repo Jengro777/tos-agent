@@ -94,10 +94,6 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     if (widget.resetRun != oldWidget.resetRun) {
       _clearAll();
     }
-    if (widget.optimizationRevision != oldWidget.optimizationRevision &&
-        widget.optimizationKind != null) {
-      _applyOptimization(widget.optimizationKind!);
-    }
   }
 
   @override
@@ -173,67 +169,6 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     _lastFreight = '按件计费';
     _dangerousGoods = '非危险品';
     _exportCompliance = '不适用';
-  }
-
-  void _applyOptimization(AiOptimizationKind kind) {
-    switch (kind) {
-      case AiOptimizationKind.optimizeLogistics:
-        _optimizeLogistics();
-      case AiOptimizationKind.optimizeCompliance:
-        _optimizeCompliance();
-      case AiOptimizationKind.fullAudit:
-        _optimizeLogistics();
-        _optimizeCompliance();
-        _baseUnit ??= '个';
-        if (_weightController.text.trim().isEmpty) {
-          _weightController.text = '0.35';
-        }
-        if (_lengthController.text.trim().isEmpty) {
-          _lengthController.text = '22';
-        }
-        if (_widthController.text.trim().isEmpty) {
-          _widthController.text = '18';
-        }
-        if (_heightController.text.trim().isEmpty) {
-          _heightController.text = '8';
-        }
-      case AiOptimizationKind.improveProductCopy:
-      case AiOptimizationKind.optimizeProductCategory:
-      case AiOptimizationKind.optimizeProductName:
-      case AiOptimizationKind.optimizeKeywords:
-      case AiOptimizationKind.optimizeBullets:
-      case AiOptimizationKind.completeProductAttributes:
-      case AiOptimizationKind.optimizeProductImages:
-      case AiOptimizationKind.optimizeDetailImages:
-      case AiOptimizationKind.optimizeAllImages:
-        break;
-    }
-  }
-
-  void _optimizeLogistics() {
-    _domestic = true;
-    _domesticShipping = '快递';
-    _domesticFreight = '包邮';
-    _shippingTime = '24小时内发货';
-    _firstLeg = '上门提货';
-    _firstFreight = '按件计费';
-    _middleLeg = '空运';
-    _middleFreight = '空运标准';
-    _lastLeg = '当地快递';
-    _lastFreight = '按件计费';
-    if (_afterSaleController.text.trim().isEmpty) {
-      _afterSaleController.text = '支持7天无理由退换货，质量问题包退包换，并提供在线售后咨询。';
-    }
-  }
-
-  void _optimizeCompliance() {
-    _complianceExpanded = true;
-    _complianceCategories.add('电子产品 (CCC)');
-    _dangerousGoods = '含锂电池';
-    _exportCompliance = 'CE 认证';
-    if (_afterSaleController.text.trim().isEmpty) {
-      _afterSaleController.text = '支持7天无理由退换货，质量问题包退包换，并提供在线售后咨询。';
-    }
   }
 
   double get _volume {

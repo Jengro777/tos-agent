@@ -1,0 +1,478 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ai_product_publisher/models/generated_product.dart';
+import 'package:ai_product_publisher/models/merchant_product.dart';
+import 'package:ai_product_publisher/services/ai_gateway_service.dart';
+import 'package:ai_product_publisher/services/product_generation_service.dart';
+import 'package:ai_product_publisher/services/upload_types.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'test_support.dart';
+
+const _imageUrl = 'https://cbu01.alicdn.com/img/ibank/nail-stickers.jpg';
+const _categories = [
+  MerchantCategory(id: 'headphones', path: 'Electronics > Headphones'),
+  MerchantCategory(id: 'nails', path: 'Beauty > Nail Art > Nail Stickers'),
+];
+const _brands = [
+  MerchantBrand(id: 'soundmax', name: 'SoundMax'),
+  MerchantBrand(id: 'zhengxiang', name: '正祥'),
+];
+const _styles = ['TH-1678', 'TH-1679', 'TH-1624', 'TH-1625', 'TH-1626'];
+const _source =
+    '''
+<h1>正祥跨境圣诞节雪花白色烫银美甲贴纸</h1>
+<div class="price-info">¥0.95</div>
+<span>规格类型：TH-1678,TH-1679,TH-1624,TH-1625,TH-1626</span>
+<span>85*100mm裸片</span><span>TH-1678 库存29871个</span>
+<img src="$_imageUrl">
+''';
+
+Map<String, dynamic> _nailListing() => {
+  'product_type': 'multi',
+  'product_name': 'Christmas Silver Foil Snowflake Nail Stickers',
+  'parent_sku': '',
+  'brand': 'Zhengxiang',
+  'brand_id': 'zhengxiang',
+  'category': 'Beauty > Nail Art > Nail Stickers',
+  'category_id': 'nails',
+  'variant_type': 'color_only',
+  'variant_dimensions': <String, dynamic>{},
+  'base_specifications': {'material': 'Ink and adhesive', 'size': '85*100mm'},
+  'attributes': {'technique': 'Silver foil'},
+  'price_range': {'sale_CNY_min': 0.95, 'sale_CNY_max': 0.95},
+  'variants': [
+    for (final style in _styles)
+      {
+        'child_sku': style,
+        'model': style,
+        'size': '85*100mm',
+        'sale_CNY': 0.95,
+        'stock': style == 'TH-1678' ? 29871 : null,
+      },
+  ],
+  'description': {
+    'seo_title': 'Silver Foil Christmas Snowflake Nail Art Stickers',
+    'short_description': 'Self adhesive Christmas nail art stickers.',
+    'key_features': [
+      'Apply with ease',
+      'Silver foil finish',
+      'Snowflake patterns',
+      'Five real styles',
+      'DIY nail art',
+    ],
+    'full_description': 'Christmas nail decals in five styles.',
+  },
+  'carousel_images': [
+    {
+      'order': 1,
+      'url': _imageUrl,
+      'alt_text': 'Nail art',
+      'focus_keyword': 'nail',
+    },
+    {'order': 2, 'url': 'https://invented.example.com/fake.jpg'},
+    {'order': 3, 'url': 'blob:local-preview'},
+  ],
+  'detail_images': <Object>[],
+  'meta_info': {
+    'tags': ['nail stickers', 'Christmas', 'snowflake'],
+  },
+};
+
+void main() {
+  test(
+    'sends real HTML, custom prompts and platform catalog, then maps five SKUs',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {'content': jsonEncode(_nailListing())},
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'DeepSeek Flash',
+            systemPrompt: 'My saved product system prompt',
+            userPrompt: 'Keep the five supplied styles',
+            sourceDescription: _source,
+            uploads: const [],
+            categories: _categories,
+            brands: _brands,
+          );
+
+      expect(captured['provider'], 'deepseek');
+      expect(captured['model'], 'DeepSeek Flash');
+      final payload = captured['payload'] as Map;
+      final messages = payload['messages'] as List;
+      expect(
+        messages.first['content'],
+        contains('My saved product system prompt'),
+      );
+      final input = jsonDecode(messages.last['content'] as String) as Map;
+      expect(input['user_instructions'], 'Keep the five supplied styles');
+      expect(input['source_material'], _source);
+      expect(input['available_categories'], contains(_categories.last.path));
+      expect(input['available_brands'], contains('正祥'));
+      expect(input['source_image_urls'], isEmpty);
+      expect(input['verified_image_urls'], isEmpty);
+      expect(payload['response_format'], {'type': 'json_object'});
+      expect(generated.product.productName, contains('Nail Stickers'));
+      expect(generated.product.categoryPath, _categories.last.path);
+      expect(generated.product.brandName, '正祥');
+      expect(generated.product.skus.map((item) => item.code), _styles);
+      expect(
+        generated.product.skus.map((item) => item.price),
+        everyElement(0.95),
+      );
+      expect(generated.product.skus.first.stock, 29871);
+      expect(generated.product.skus.last.stock.isNaN, isTrue);
+      expect(generated.product.mediaImageUrls, isEmpty);
+      expect(generated.json['carousel_images'], isEmpty);
+      expect(generated.product.attributes['material'], 'Ink and adhesive');
+      expect(generated.product.keywords, contains('Christmas'));
+      expect(generated.product.bullets, contains('Silver foil finish'));
+      expect(generated.json['variants'], hasLength(5));
+      expect(generated.json['brand'], 'Zhengxiang');
+      expect(generated.json['brand_id'], 'zhengxiang');
+      expect(
+        jsonEncode(generated.json),
+        isNot(matches(RegExp(r'[\u4e00-\u9fff]'))),
+      );
+    },
+  );
+
+  test('OpenAI receives actual image bytes and parses output text', () async {
+    late Map<String, dynamic> captured;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return _reply({
+          'status': 'completed',
+          'output': [
+            {
+              'type': 'message',
+              'content': [
+                {'type': 'output_text', 'text': jsonEncode(_nailListing())},
+              ],
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+    final imageBytes = Uint8List.fromList([137, 80, 78, 71]);
+
+    final generated = await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'GPT-6.1 Terra',
+      userPrompt: 'Use the reference image',
+      sourceDescription: _source,
+      uploads: [
+        PickedUpload(
+          name: 'nail.png',
+          size: imageBytes.length,
+          kind: UploadKind.image,
+          bytes: imageBytes,
+          previewUrl: 'blob:browser-local',
+        ),
+      ],
+      categories: _categories,
+      brands: _brands,
+    );
+
+    expect(captured['provider'], 'openai');
+    final payload = captured['payload'] as Map;
+    final input = payload['input'] as List;
+    final parts = input.single['content'] as List;
+    expect(parts.first['type'], 'input_text');
+    expect(parts.last['type'], 'input_image');
+    expect(parts.last['image_url'], 'data:image/png;base64,iVBORw==');
+    expect(generated.product.skus, hasLength(5));
+  });
+
+  test('includes UTF-8 CSV rows rather than just the file name', () async {
+    late String source;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        final body = jsonDecode(request.body) as Map;
+        final messages = body['payload']['messages'] as List;
+        source =
+            (jsonDecode(messages.last['content'] as String)
+                    as Map)['source_material']
+                as String;
+        return _reply({
+          'choices': [
+            {
+              'message': {'content': jsonEncode(_nailListing())},
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+    await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'DeepSeek Flash',
+      userPrompt: '',
+      sourceDescription: '',
+      uploads: [
+        PickedUpload(
+          name: 'styles.csv',
+          size: 32,
+          kind: UploadKind.table,
+          bytes: Uint8List.fromList(
+            utf8.encode('sku,price,image_url\nTH-1678,0.95,$_imageUrl'),
+          ),
+        ),
+      ],
+      categories: _categories,
+      brands: _brands,
+    );
+    expect(source, contains('TH-1678,0.95'));
+  });
+
+  test(
+    'unmatched category and brand stay empty instead of selecting first',
+    () {
+      final values = _nailListing()
+        ..['category'] = 'Unknown platform category'
+        ..['category_id'] = ''
+        ..['brand'] = 'Unknown platform brand'
+        ..['brand_id'] = '';
+      final generated = GeneratedProduct.fromJson(
+        values,
+        categories: _categories,
+        brands: _brands,
+      );
+      expect(generated.product.categoryPath, isEmpty);
+      expect(generated.product.brandName, isEmpty);
+      expect(generated.product.mediaImageUrls, isEmpty);
+    },
+  );
+
+  test('single SKU maps supplied price and keeps unknown inventory blank', () {
+    final values = _nailListing()
+      ..['product_type'] = 'single'
+      ..['sku'] = 'TH-1678'
+      ..['specifications'] = {
+        'material': 'Ink and adhesive',
+        'dimension': {'length_cm': 8.5, 'width_cm': 10},
+      }
+      ..['price'] = {'sale_CNY': 0.95};
+    final generated = GeneratedProduct.fromJson(
+      values,
+      categories: _categories,
+      brands: _brands,
+    );
+    expect(generated.product.skus, hasLength(1));
+    expect(generated.product.skus.single.combination, 'TH-1678');
+    expect(generated.product.skus.single.code, 'TH-1678');
+    expect(generated.product.skus.single.price, 0.95);
+    expect(generated.product.skus.single.stock.isNaN, isTrue);
+    expect(generated.product.attributes['dimension.length_cm'], '8.5');
+  });
+
+  test('malformed feature or title types are rejected before form mapping', () {
+    for (final field in ['key_features', 'seo_title']) {
+      final values = _nailListing();
+      (values['description'] as Map)[field] = 42;
+      expect(
+        () => GeneratedProduct.fromJson(
+          values,
+          categories: _categories,
+          brands: _brands,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    }
+  });
+
+  test('style codes distinguish variants with identical physical sizes', () {
+    final values = _nailListing();
+    for (final variant in values['variants'] as List) {
+      (variant as Map).remove('model');
+    }
+    final generated = GeneratedProduct.fromJson(
+      values,
+      categories: _categories,
+      brands: _brands,
+    );
+    expect(
+      generated.product.skus.map((sku) => sku.combination).toSet(),
+      hasLength(5),
+    );
+    expect(generated.product.skus.first.combination, contains('TH-1678'));
+    expect(generated.product.skus.last.combination, contains('TH-1626'));
+  });
+
+  for (final testCase in [
+    (
+      'invalid JSON',
+      {
+        'choices': [
+          {
+            'message': {'content': 'OK'},
+          },
+        ],
+      },
+    ),
+    (
+      'missing product',
+      {
+        'choices': [
+          {
+            'message': {'content': '{}'},
+          },
+        ],
+      },
+    ),
+    (
+      'truncated completion',
+      {
+        'choices': [
+          {
+            'finish_reason': 'length',
+            'message': {'content': '{}'},
+          },
+        ],
+      },
+    ),
+    (
+      'refusal',
+      {
+        'choices': [
+          {
+            'message': {'refusal': 'Cannot process', 'content': null},
+          },
+        ],
+      },
+    ),
+    ('empty completion', {'choices': <Object>[]}),
+  ]) {
+    test('${testCase.$1} surfaces an error without a demo fallback', () async {
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((_) async => _reply(testCase.$2)),
+      );
+      addTearDown(gateway.close);
+      await expectLater(
+        ProductGenerationService(gateway: gateway).generate(
+          session: authenticatedTestStore,
+          model: 'DeepSeek Flash',
+          userPrompt: '',
+          sourceDescription: _source,
+          uploads: const [],
+          categories: _categories,
+          brands: _brands,
+        ),
+        throwsA(isA<AiGatewayException>()),
+      );
+    });
+  }
+
+  for (final source in [
+    'Christmas nail stickers, CNY 0.95.',
+    'Product page: https://example.com/products/nail-stickers',
+    '<img src="undefined"><p>Christmas nail stickers</p>',
+  ]) {
+    test('rejects material without an image before AI: $source', () async {
+      var calls = 0;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((_) async {
+          calls++;
+          return _reply({});
+        }),
+      );
+      addTearDown(gateway.close);
+      await expectLater(
+        ProductGenerationService(gateway: gateway).generate(
+          session: authenticatedTestStore,
+          model: 'DeepSeek Flash',
+          userPrompt: '',
+          sourceDescription: source,
+          uploads: const [],
+          categories: _categories,
+          brands: _brands,
+        ),
+        throwsA(
+          isA<AiGatewayException>().having(
+            (error) => error.message,
+            'message',
+            '请至少上传一张图片或提供一个图片链接后再开始生成',
+          ),
+        ),
+      );
+      expect(calls, 0);
+    });
+  }
+
+  test(
+    'unsupported XLSX returns an actionable error before calling AI',
+    () async {
+      var calls = 0;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((_) async {
+          calls++;
+          return _reply({});
+        }),
+      );
+      addTearDown(gateway.close);
+      await expectLater(
+        ProductGenerationService(gateway: gateway).generate(
+          session: authenticatedTestStore,
+          model: 'DeepSeek Flash',
+          userPrompt: '',
+          sourceDescription: '',
+          uploads: const [
+            PickedUpload(
+              name: 'styles.xlsx',
+              size: 100,
+              kind: UploadKind.table,
+            ),
+          ],
+          categories: _categories,
+          brands: _brands,
+        ),
+        throwsA(
+          isA<AiGatewayException>().having(
+            (e) => e.message,
+            'message',
+            contains('CSV'),
+          ),
+        ),
+      );
+      expect(calls, 0);
+    },
+  );
+}
+
+http.Response _reply(Map<String, dynamic> result) => http.Response(
+  jsonEncode({'result': result}),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);

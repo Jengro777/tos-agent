@@ -26,7 +26,9 @@ Future<List<PickedUpload>> pickUploadFolder() async {
         name: name,
         size: await entity.length(),
         kind: kind,
-        bytes: kind == UploadKind.image ? await entity.readAsBytes() : null,
+        bytes: kind == UploadKind.image || isTextUploadName(name)
+            ? await entity.readAsBytes()
+            : null,
       ),
     );
   }

@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+
+import { onRequestPost } from '../functions/api/ai/chat.js';
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function context(body, headers = {}) {
+  return {
+    request: new Request('https://agent.example.com/api/ai/chat', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer seller-session',
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    }),
+    env: { OPENAI_API_KEY: 'test-key', DEEPSEEK_API_KEY: 'test-key' },
+  };
+}
+
+function openAiRequest(input, maxOutputTokens = 12000) {
+  return {
+    provider: 'openai',
+    model: 'GPT-6.1 Terra',
+    maxOutputTokens,
+    payload: { instructions: 'Generate from supplied materials.', input },
+  };
+}
+
+function mockUpstream() {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return Response.json({ output: [] }, { headers: { 'x-request-id': 'req-1' } });
+  };
+  return calls;
+}
+
+test('forwards text and supplied product images with a 12000 token budget', async () => {
+  const calls = mockUpstream();
+  const imageUrl = 'data:image/png;base64,aW1hZ2U=';
+  const input = [{
+    role: 'user',
+    content: [
+      { type: 'input_text', text: 'Christmas nail stickers, ¥0.95.' },
+      { type: 'input_image', image_url: imageUrl, detail: 'high', extra: 'omit' },
+      { type: 'input_image', image_url: 'https://cdn.example.com/product.jpg' },
+    ],
+    extra: 'omit',
+  }];
+  const response = await onRequestPost(context(openAiRequest(input)));
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.openai.com/v1/responses');
+  assert.equal(calls[0].body.max_output_tokens, 12000);
+  assert.equal(calls[0].body.model, 'gpt-6.1-terra');
+  assert.deepEqual(calls[0].body.input, [{
+    role: 'user',
+    content: [
+      { type: 'input_text', text: 'Christmas nail stickers, ¥0.95.' },
+      { type: 'input_image', image_url: imageUrl, detail: 'high' },
+      { type: 'input_image', image_url: 'https://cdn.example.com/product.jpg' },
+    ],
+  }]);
+  assert.equal((await response.json()).requestId, 'req-1');
+});
+
+test('retains string inputs and clamps output tokens for both providers', async () => {
+  const calls = mockUpstream();
+  for (const [requested, expected] of [[999999, 16000], [1, 64], ['bad', 1200]]) {
+    const response = await onRequestPost(context(openAiRequest('Reply OK', requested)));
+    assert.equal(response.status, 200);
+    assert.equal(calls.at(-1).body.input, 'Reply OK');
+    assert.equal(calls.at(-1).body.max_output_tokens, expected);
+  }
+  const deepSeek = await onRequestPost(context({
+    provider: 'deepseek',
+    model: 'DeepSeek Flash',
+    maxOutputTokens: 12000,
+    payload: { messages: [{ role: 'user', content: 'Generate a listing.' }] },
+  }));
+  assert.equal(deepSeek.status, 200);
+  assert.equal(calls.at(-1).body.max_tokens, 12000);
+});
+
+test('rejects malformed image payloads without calling the provider', async () => {
+  const calls = mockUpstream();
+  const invalidParts = [
+    { type: 'input_image', image_url: 'blob:https://example.com/local-file' },
+    { type: 'input_image', image_url: 'https://user:secret@example.com/image' },
+    { type: 'input_image', image_url: 'data:text/html;base64,YWJj' },
+    { type: 'input_image', image_url: 'data:image/png;base64,not base64' },
+    { type: 'input_image', image_url: 'data:image/png;base64,YQ' },
+    { type: 'input_image', image_url: 'https://example.com/image', detail: 'invalid' },
+    { type: 'input_file', file_id: 'file-1' },
+  ];
+  for (const part of invalidParts) {
+    const response = await onRequestPost(context(openAiRequest([
+      { role: 'user', content: [part] },
+    ])));
+    assert.equal(response.status, 400);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('applies text, image-count and message-count limits to multimodal input', async () => {
+  const calls = mockUpstream();
+  const cases = [
+    [{ role: 'user', content: [{ type: 'input_text', text: 'a'.repeat(200001) }] }],
+    [{
+      role: 'user',
+      content: Array.from({ length: 21 }, () => ({
+        type: 'input_image', image_url: 'https://example.com/image.jpg',
+      })),
+    }],
+    Array.from({ length: 31 }, () => ({
+      role: 'user', content: [{ type: 'input_text', text: 'image' }],
+    })),
+  ];
+  for (const input of cases) {
+    const response = await onRequestPost(context(openAiRequest(input)));
+    assert.equal(response.status, 400);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('accepts image bytes above the former text-only request limit', async () => {
+  const calls = mockUpstream();
+  const imageUrl = `data:image/jpeg;base64,${'YWFh'.repeat(200000)}`;
+  const response = await onRequestPost(context(openAiRequest([{
+    role: 'user', content: [{ type: 'input_image', image_url: imageUrl }],
+  }])));
+  assert.equal(response.status, 200);
+  assert.equal(calls[0].body.input[0].content[0].image_url, imageUrl);
+});
+
+test('bounds actual request bytes even without Content-Length', async () => {
+  const calls = mockUpstream();
+  const requestContext = context(openAiRequest('a'.repeat(12 * 1024 * 1024)));
+  assert.equal(requestContext.request.headers.get('Content-Length'), null);
+  const response = await onRequestPost(requestContext);
+  assert.equal(response.status, 413);
+  assert.equal(calls.length, 0);
+});
+
+test('DeepSeek continues to reject image content rather than dropping it', async () => {
+  const calls = mockUpstream();
+  const response = await onRequestPost(context({
+    provider: 'deepseek', model: 'DeepSeek Flash',
+    payload: { messages: [{ role: 'user', content: [{
+      type: 'input_image', image_url: 'https://example.com/image.jpg',
+    }] }] },
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(calls.length, 0);
+});

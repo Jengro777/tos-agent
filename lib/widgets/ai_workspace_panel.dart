@@ -25,6 +25,7 @@ class AiWorkspacePanel extends StatefulWidget {
     this.scrollController,
     required this.isAnalyzing,
     required this.isAnalysisComplete,
+    this.analysisResultJson,
     required this.analysisRun,
     required this.resetRun,
     required this.optimizationRevision,
@@ -55,6 +56,7 @@ class AiWorkspacePanel extends StatefulWidget {
   final ScrollController? scrollController;
   final bool isAnalyzing;
   final bool isAnalysisComplete;
+  final String? analysisResultJson;
   final int analysisRun;
   final int resetRun;
   final int optimizationRevision;
@@ -268,7 +270,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    '正在分析产品结构、图片分类和上架字段',
+                    '正在生成并校验英文商品信息',
                     style: TextStyle(color: AppColors.amber700, fontSize: 11),
                   ),
                 ],
@@ -323,35 +325,32 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxHeight: 116),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                  color: AppColors.green.withValues(alpha: 0.2),
+            if (widget.analysisResultJson != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(maxHeight: 116),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: AppColors.green.withValues(alpha: 0.2),
+                  ),
                 ),
-              ),
-              child: const SingleChildScrollView(
-                child: Text(
-                  '{\n'
-                  '  "product_name": "SoundMax Wireless Headphones",\n'
-                  '  "category": "Electronics > Headphones > Wireless",\n'
-                  '  "variants": 2,\n'
-                  '  "status": "ready_to_publish"\n'
-                  '}',
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 10.5,
-                    height: 1.45,
-                    color: AppColors.textMuted,
+                child: SingleChildScrollView(
+                  child: Text(
+                    widget.analysisResultJson!,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 10.5,
+                      height: 1.45,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       );
@@ -421,7 +420,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
           ),
         ),
         Text(
-          'AI 识别完成 · 可发布',
+          'AI 识别完成 · 请核对商品信息',
           style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
