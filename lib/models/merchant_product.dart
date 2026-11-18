@@ -54,12 +54,71 @@ class MerchantSkuDraft {
     required this.price,
     required this.stock,
     required this.code,
+    this.picture = '',
   });
 
   final String combination;
   final double price;
   final double stock;
   final String code;
+  final String picture;
+}
+
+class MerchantCategorySpecification {
+  const MerchantCategorySpecification({
+    required this.id,
+    required this.name,
+    required this.imageRequired,
+    required this.imageUploadAllowed,
+    this.values = const [],
+  });
+
+  factory MerchantCategorySpecification.fromJson(Map<String, dynamic> values) {
+    final rawValues = values['specValues'];
+    final names = <String>[];
+    if (rawValues is List) {
+      for (final item in rawValues.whereType<Map>()) {
+        final name = _firstText([
+          item['cnName'],
+          item['name'],
+          item['attrValue'],
+        ]);
+        if (name.isNotEmpty && !names.contains(name)) names.add(name);
+      }
+    }
+    return MerchantCategorySpecification(
+      id: _text(values['id']),
+      name: _firstText([
+        values['cnSpecName'],
+        values['specName'],
+        values['name'],
+        '规格',
+      ]),
+      imageRequired: _optionalFlag(
+        _firstValue(values, const [
+          'isPictureUpload',
+          'isRequiredPicture',
+          'requirePicture',
+        ]),
+        fallback: true,
+      ),
+      imageUploadAllowed: _optionalFlag(
+        _firstValue(values, const [
+          'isSellerUploadPicture',
+          'allowPictureUpload',
+          'isPicture',
+        ]),
+        fallback: true,
+      ),
+      values: List.unmodifiable(names),
+    );
+  }
+
+  final String id;
+  final String name;
+  final bool imageRequired;
+  final bool imageUploadAllowed;
+  final List<String> values;
 }
 
 class MerchantProductDetail {
@@ -92,6 +151,7 @@ class MerchantProductDetail {
             price: _number(sku['price']),
             stock: _number(_firstValue(sku, const ['stockNum', 'stock'])),
             code: _text(_firstValue(sku, const ['skuCode', 'goodCode'])),
+            picture: _skuPicture(sku),
           ),
         );
       }
@@ -160,6 +220,8 @@ class ProductFormSnapshot {
     required this.attributes,
     required this.mediaImageUrls,
     required this.detailImageUrls,
+    this.specName = '规格',
+    this.specImageRequired = false,
   });
 
   final String productName;
@@ -174,6 +236,8 @@ class ProductFormSnapshot {
   final Map<String, String> attributes;
   final List<String> mediaImageUrls;
   final List<String> detailImageUrls;
+  final String specName;
+  final bool specImageRequired;
 }
 
 String _skuCombination(Object? values) {
@@ -183,6 +247,18 @@ String _skuCombination(Object? values) {
       .map((item) => _text(item['attrValue']).trim())
       .where((value) => value.isNotEmpty)
       .join(' / ');
+}
+
+String _skuPicture(Map<String, dynamic> values) {
+  final direct = _text(values['picture']).trim();
+  if (direct.isNotEmpty) return direct;
+  final attributes = values['goodsSkuSaleAttrValue'];
+  if (attributes is! List) return '';
+  for (final item in attributes.whereType<Map>()) {
+    final picture = _text(item['picture']).trim();
+    if (picture.isNotEmpty) return picture;
+  }
+  return '';
 }
 
 List<String> _imageUrls(Object? values) {
@@ -224,3 +300,19 @@ String _plainText(String value) {
 double _number(Object? value) => double.tryParse(_text(value)) ?? 0;
 
 String _text(Object? value) => value?.toString() ?? '';
+
+String _firstText(List<Object?> values) {
+  for (final value in values) {
+    final text = _text(value).trim();
+    if (text.isNotEmpty && text != 'null') return text;
+  }
+  return '';
+}
+
+bool _optionalFlag(Object? value, {required bool fallback}) {
+  if (value == null) return fallback;
+  return value == true ||
+      value == 1 ||
+      _text(value).trim().toLowerCase() == '1' ||
+      _text(value).trim().toLowerCase() == 'true';
+}

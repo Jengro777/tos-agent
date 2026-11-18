@@ -53,6 +53,10 @@ class GeneratedProduct {
           price: _number(price['sale_CNY']),
           stock: _number(specifications['stock'] ?? values['stock']),
           code: _text(values['sku']),
+          picture: _verifiedImageUrl(
+            values['image_url'] ?? specifications['image_url'],
+            sourceImageUrls,
+          ),
         ),
       );
     } else {
@@ -71,6 +75,7 @@ class GeneratedProduct {
             price: _number(variant['sale_CNY']),
             stock: _number(variant['stock']),
             code: _text(variant['child_sku']),
+            picture: _verifiedImageUrl(variant['image_url'], sourceImageUrls),
           ),
         );
       }
@@ -89,6 +94,7 @@ class GeneratedProduct {
             price: sku.price,
             stock: sku.stock,
             code: sku.code,
+            picture: sku.picture,
           );
         }
       }
@@ -225,4 +231,9 @@ List<String> _imageUrls(Object? value, Set<String> allowedUrls) {
     }
   }
   return List.unmodifiable(urls);
+}
+
+String _verifiedImageUrl(Object? value, Set<String> allowedUrls) {
+  final url = _text(value);
+  return allowedUrls.contains(url) ? url : '';
 }

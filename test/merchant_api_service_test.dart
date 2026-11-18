@@ -79,8 +79,12 @@ void main() {
                 'price': '299',
                 'stockNum': '500',
                 'skuCode': 'SM-BLK',
+                'picture': 'https://cdn.example.com/black-spec.jpg',
                 'goodsSkuSaleAttrValue': [
-                  {'attrValue': 'Black'},
+                  {
+                    'attrValue': 'Black',
+                    'picture': 'https://cdn.example.com/black-spec.jpg',
+                  },
                 ],
               },
             ],
@@ -101,6 +105,10 @@ void main() {
     expect(detail.bullets, 'Noise cancelling\n40-hour battery');
     expect(detail.skus.single.combination, 'Black');
     expect(detail.skus.single.price, 299);
+    expect(
+      detail.skus.single.picture,
+      'https://cdn.example.com/black-spec.jpg',
+    );
     expect(detail.attributes['Material'], 'ABS');
     expect(detail.mediaImageUrls.single, 'https://cdn.example.com/main.jpg');
   });
@@ -161,6 +169,47 @@ void main() {
     expect(rate.crossborderTradeVat, 1);
   });
 
+  test('loads the category specification image rule', () async {
+    late http.Request captured;
+    final client = MockClient((request) async {
+      captured = request;
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'code': 0,
+            'data': [
+              {
+                'id': 'spec-color',
+                'cnSpecName': '颜色',
+                'isPictureUpload': 1,
+                'isSellerUploadPicture': 1,
+                'specValues': [
+                  {'cnName': 'Black'},
+                  {'cnName': 'White'},
+                ],
+              },
+            ],
+          }),
+        ),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final service = MerchantApiService(session: _session(), client: client);
+
+    final specification = await service.loadCategorySpecification('44');
+
+    expect(
+      captured.url.path,
+      '/product/mmsGoodsSpecModel/seller/listGoodsSpecModelByCategoryId',
+    );
+    expect(captured.url.queryParameters['categoryId'], '44');
+    expect(specification?.name, '颜色');
+    expect(specification?.imageRequired, isTrue);
+    expect(specification?.imageUploadAllowed, isTrue);
+    expect(specification?.values, ['Black', 'White']);
+  });
+
   test('builds the merchant add payload from the editable product form', () {
     final payload = MerchantPublishMapper.build(
       product: const ProductFormSnapshot(
@@ -178,11 +227,14 @@ void main() {
             price: 29,
             stock: 20,
             code: 'SM-BLK',
+            picture: 'https://cdn.example.com/black-spec.jpg',
           ),
         ],
         attributes: {'Material': 'ABS'},
         mediaImageUrls: [],
         detailImageUrls: [],
+        specName: '颜色',
+        specImageRequired: true,
       ),
       categories: const [
         MerchantCategory(id: '44', path: 'Electronics > Audio > Headphones'),
@@ -208,10 +260,94 @@ void main() {
     expect(payload['goodTitle'], contains('Noise Cancelling'));
     expect(payload['mainPictureUrl'], 'https://cdn.example.com/main.jpg');
     expect((payload['skus'] as List).single['price'], '29');
+    expect(
+      (payload['skus'] as List).single['picture'],
+      'https://cdn.example.com/black-spec.jpg',
+    );
+    expect(
+      (((payload['skus'] as List).single as Map)['goodsSkuSaleAttrValue']
+              as List)
+          .single['picture'],
+      'https://cdn.example.com/black-spec.jpg',
+    );
+    expect(
+      ((payload['specs'] as List).single['specValues'] as List)
+          .single['picture'],
+      'https://cdn.example.com/black-spec.jpg',
+    );
     expect((payload['attrs'] as List).single['attrValue'], 'ABS');
     expect(payload['isDraft'], 0);
     expect(payload['deliveryType'], '2');
     expect(payload['isCashDelivery'], 1);
+  });
+
+  test('maps two dimensions and their first-dimension images', () {
+    final payload = MerchantPublishMapper.build(
+      product: const ProductFormSnapshot(
+        productName: 'Cotton T-Shirt',
+        title: 'Cotton T-Shirt for Everyday Wear',
+        deliveryType: 2,
+        categoryPath: 'Apparel > T-Shirts',
+        brandName: 'SoundMax',
+        videoUrl: '',
+        keywords: 'cotton t-shirt',
+        bullets: 'Soft cotton',
+        skus: [
+          MerchantSkuDraft(
+            combination: 'Black / S',
+            price: 19,
+            stock: 4,
+            code: 'TS-BLK-S',
+            picture: 'https://cdn.example.com/black.png',
+          ),
+          MerchantSkuDraft(
+            combination: 'Black / M',
+            price: 19,
+            stock: 5,
+            code: 'TS-BLK-M',
+            picture: 'https://cdn.example.com/black.png',
+          ),
+          MerchantSkuDraft(
+            combination: 'White / S',
+            price: 19,
+            stock: 6,
+            code: 'TS-WHT-S',
+            picture: 'https://cdn.example.com/white.png',
+          ),
+        ],
+        attributes: {},
+        mediaImageUrls: [],
+        detailImageUrls: [],
+        specName: 'Color',
+        specImageRequired: true,
+      ),
+      categories: const [
+        MerchantCategory(id: '22', path: 'Apparel > T-Shirts'),
+      ],
+      brands: const [MerchantBrand(id: '7', name: 'SoundMax')],
+      carouselImages: const ['https://cdn.example.com/main.jpg'],
+      detailImages: const [],
+      services: const [],
+      platformAttributes: const [],
+      isDraft: false,
+    );
+
+    final specs = payload['specs'] as List;
+    expect(specs, hasLength(2));
+    expect(specs[0]['cnSpecName'], 'Color');
+    expect(specs[0]['isPictureUpload'], 1);
+    expect((specs[0]['specValues'] as List).map((value) => value['picture']), [
+      'https://cdn.example.com/black.png',
+      'https://cdn.example.com/white.png',
+    ]);
+    expect(specs[1]['cnSpecName'], '规格2');
+    final firstSku = (payload['skus'] as List).first as Map;
+    expect(
+      (firstSku['goodsSkuSaleAttrValue'] as List).map(
+        (value) => value['attrValue'],
+      ),
+      ['Black', 'S'],
+    );
   });
 
   test('rejects incomplete product data before submission', () {
@@ -245,6 +381,16 @@ void main() {
         ),
       ),
     );
+    expect(
+      () => _buildValidatedProduct(requireSpecImage: true),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('尚未上传规格图'),
+        ),
+      ),
+    );
   });
 }
 
@@ -252,6 +398,7 @@ Map<String, dynamic> _buildValidatedProduct({
   String productName = 'Wireless Headphones',
   List<String> carouselImages = const ['https://cdn.example.com/main.jpg'],
   double price = 29,
+  bool requireSpecImage = false,
 }) {
   return MerchantPublishMapper.build(
     product: ProductFormSnapshot(
@@ -274,6 +421,8 @@ Map<String, dynamic> _buildValidatedProduct({
       attributes: const {'Material': 'ABS'},
       mediaImageUrls: const [],
       detailImageUrls: const [],
+      specName: '颜色',
+      specImageRequired: requireSpecImage,
     ),
     categories: const [
       MerchantCategory(id: '44', path: 'Electronics > Audio > Headphones'),

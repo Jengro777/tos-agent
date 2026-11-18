@@ -78,4 +78,41 @@ void main() {
       ),
     );
   });
+
+  test('generates and decodes a SKU specification image', () async {
+    late http.Request captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'image': {
+              'base64': base64Encode([0x89, 0x50, 0x4e, 0x47]),
+              'mimeType': 'image/png',
+              'revisedPrompt': 'Clean black variant thumbnail',
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final image = await service.generateImage(
+      session: authenticatedTestStore,
+      prompt: 'Generate a black headphone variant thumbnail.',
+      referenceImageUrl: 'https://cdn.example.com/product.jpg',
+    );
+
+    expect(captured.url.path, '/api/ai/image');
+    expect(captured.headers['Authorization'], 'Bearer test-access');
+    final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['prompt'], contains('black headphone'));
+    expect(body['referenceImageUrl'], 'https://cdn.example.com/product.jpg');
+    expect(image.bytes, [0x89, 0x50, 0x4e, 0x47]);
+    expect(image.mimeType, 'image/png');
+    expect(image.revisedPrompt, 'Clean black variant thumbnail');
+  });
 }

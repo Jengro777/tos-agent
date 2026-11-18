@@ -1,0 +1,298 @@
+const maxRequestBytes = 64 * 1024;
+const maxPromptCharacters = 6000;
+const maxReferenceBytes = 15 * 1024 * 1024;
+const maxOutputBytes = 25 * 1024 * 1024;
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'application/json; charset=utf-8',
+    },
+  });
+}
+
+function allowedOrigin(request, env) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  const requestOrigin = new URL(request.url).origin;
+  if (origin === requestOrigin) return true;
+  return (env.AI_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .includes(origin);
+}
+
+function gatewayHeaders(env) {
+  const authorization = env.CF_AIG_AUTHORIZATION?.trim();
+  if (!authorization) {
+    throw new Error('AI Gateway authorization is not configured');
+  }
+  const headers = {
+    'cf-aig-authorization': `Bearer ${authorization}`,
+  };
+  const alias = env.CF_AIG_BYOK_ALIAS?.trim();
+  if (alias) headers['cf-aig-byok-alias'] = alias;
+  return headers;
+}
+
+function imageUpstream(env, operation) {
+  const directKey = env.OPENAI_API_KEY?.trim();
+  if (directKey) {
+    return {
+      url: `https://api.openai.com/v1/images/${operation}`,
+      headers: { Authorization: `Bearer ${directKey}` },
+    };
+  }
+  const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
+  const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
+  if (!accountId || !gatewayId) {
+    throw new Error('OpenAI image generation is not configured');
+  }
+  return {
+    url:
+      `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}` +
+      `/openai/images/${operation}`,
+    headers: gatewayHeaders(env),
+  };
+}
+
+async function readJson(request) {
+  const contentLength = Number(request.headers.get('Content-Length') ?? 0);
+  if (contentLength > maxRequestBytes) throw new Error('REQUEST_TOO_LARGE');
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > maxRequestBytes) {
+    throw new Error('REQUEST_TOO_LARGE');
+  }
+  return JSON.parse(text);
+}
+
+function httpsImageUrl(value) {
+  if (typeof value !== 'string' || value.trim().length === 0) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('参考图片地址无效');
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    !url.hostname
+  ) {
+    throw new Error('参考图片必须使用 HTTPS 地址');
+  }
+  return url;
+}
+
+async function referenceBlob(url) {
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { Accept: 'image/png,image/jpeg,image/webp' },
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new Error('无法读取参考图片');
+  }
+  if (!response.ok) throw new Error('无法读取参考图片');
+  const declaredLength = Number(response.headers.get('Content-Length') ?? 0);
+  if (declaredLength > maxReferenceBytes) throw new Error('参考图片过大');
+  const mimeType = (response.headers.get('Content-Type') ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) {
+    throw new Error('参考图片仅支持 PNG、JPEG 或 WebP');
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > maxReferenceBytes) throw new Error('参考图片过大');
+  return { blob: new Blob([bytes], { type: mimeType }), mimeType };
+}
+
+function bytesToBase64(bytes) {
+  const chunkSize = 0x8000;
+  const chunks = [];
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    chunks.push(
+      String.fromCharCode(
+        ...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)),
+      ),
+    );
+  }
+  return btoa(chunks.join(''));
+}
+
+async function resultImage(result) {
+  if (!result || !Array.isArray(result.data) || result.data.length === 0) {
+    throw new Error('AI 图片服务未返回图片');
+  }
+  const image = result.data[0];
+  if (typeof image?.b64_json === 'string' && image.b64_json.length > 0) {
+    return {
+      base64: image.b64_json,
+      mimeType: 'image/png',
+      revisedPrompt:
+        typeof image.revised_prompt === 'string' ? image.revised_prompt : null,
+    };
+  }
+  if (typeof image?.url === 'string') {
+    let response;
+    try {
+      response = await fetch(image.url, {
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      throw new Error('无法下载 AI 生成图片');
+    }
+    if (!response.ok) throw new Error('无法下载 AI 生成图片');
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > maxOutputBytes) throw new Error('AI 生成图片过大');
+    const bytesBase64 = bytesToBase64(new Uint8Array(bytes));
+    return {
+      base64: bytesBase64,
+      mimeType:
+        (response.headers.get('Content-Type') ?? 'image/png')
+          .split(';')[0]
+          .trim(),
+      revisedPrompt:
+        typeof image.revised_prompt === 'string' ? image.revised_prompt : null,
+    };
+  }
+  throw new Error('AI 图片服务未返回可读取图片');
+}
+
+async function generateImage({ request, env }) {
+  if (!allowedOrigin(request, env)) {
+    return jsonResponse({ error: '不允许的请求来源' }, 403);
+  }
+  const authorization = request.headers.get('Authorization')?.trim() ?? '';
+  if (!authorization.startsWith('Bearer ')) {
+    return jsonResponse({ error: '请先登录店铺账号' }, 401);
+  }
+
+  let body;
+  try {
+    body = await readJson(request);
+  } catch (error) {
+    if (error.message === 'REQUEST_TOO_LARGE') {
+      return jsonResponse({ error: 'AI 图片请求内容过大' }, 413);
+    }
+    return jsonResponse({ error: 'AI 图片请求格式无效' }, 400);
+  }
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  if (!prompt) return jsonResponse({ error: '必须是规格图片生成提示词' }, 400);
+  if (prompt.length > maxPromptCharacters) {
+    return jsonResponse({ error: '规格图片生成提示词过长' }, 400);
+  }
+
+  let referenceUrl = null;
+  try {
+    referenceUrl = httpsImageUrl(body.referenceImageUrl);
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 400);
+  }
+
+  const model = env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2';
+  const operation = referenceUrl ? 'edits' : 'generations';
+  let upstream;
+  try {
+    upstream = imageUpstream(env, operation);
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 503);
+  }
+
+  let requestBody;
+  let headers = { ...upstream.headers };
+  if (referenceUrl) {
+    let reference;
+    try {
+      reference = await referenceBlob(referenceUrl);
+    } catch (error) {
+      return jsonResponse({ error: error.message }, 400);
+    }
+    const form = new FormData();
+    const extension = reference.mimeType === 'image/jpeg' ? 'jpg' : 'png';
+    form.append(
+      'image[]',
+      reference.blob,
+      `product-reference.${extension}`,
+    );
+    form.append('model', model);
+    form.append('prompt', prompt);
+    form.append('n', '1');
+    form.append('size', '1024x1024');
+    form.append('quality', 'medium');
+    requestBody = form;
+  } else {
+    headers = {
+      ...headers,
+      'Content-Type': 'application/json',
+    };
+    requestBody = JSON.stringify({
+      model,
+      prompt,
+      n: 1,
+      size: '1024x1024',
+      quality: 'medium',
+    });
+  }
+
+  let response;
+  try {
+    response = await fetch(upstream.url, {
+      method: 'POST',
+      headers,
+      body: requestBody,
+      signal: AbortSignal.timeout(110_000),
+    });
+  } catch {
+    return jsonResponse({ error: 'AI 图片服务连接超时，请稍后重试' }, 504);
+  }
+
+  const text = await response.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    result = { error: text.slice(0, 500) };
+  }
+  if (!response.ok) {
+    const message = result?.error?.message ?? result?.message ?? result?.error;
+    return jsonResponse(
+      { error: typeof message === 'string' ? message : 'AI 图片生成失败' },
+      response.status >= 400 && response.status < 500 ? 400 : 502,
+    );
+  }
+
+  try {
+    const image = await resultImage(result);
+    return jsonResponse({
+      model,
+      requestId:
+        response.headers.get('cf-aig-request-id') ??
+        response.headers.get('x-request-id'),
+      image,
+    });
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 502);
+  }
+}
+
+export function onRequestPost(context) {
+  return generateImage(context);
+}
+
+export function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
+import '../models/sku_spec_image.dart';
+import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'other_info_tab.dart';
 import 'product_info_tab.dart';
@@ -40,6 +42,8 @@ class AiWorkspacePanel extends StatefulWidget {
     this.categories = const [],
     this.brands = const [],
     this.categoryRateLoader,
+    this.categorySpecificationLoader,
+    this.skuSpecImageGenerator,
     this.tradeForm,
   });
 
@@ -74,6 +78,10 @@ class AiWorkspacePanel extends StatefulWidget {
   final List<MerchantBrand> brands;
   final Future<MerchantCategoryRate> Function(String categoryId)?
   categoryRateLoader;
+  final Future<MerchantCategorySpecification?> Function(String categoryId)?
+  categorySpecificationLoader;
+  final Future<PickedUpload> Function(SkuSpecImageRequest request)?
+  skuSpecImageGenerator;
   final int? tradeForm;
 
   @override
@@ -126,6 +134,8 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 categories: widget.categories,
                 brands: widget.brands,
                 categoryRateLoader: widget.categoryRateLoader,
+                categorySpecificationLoader: widget.categorySpecificationLoader,
+                skuSpecImageGenerator: widget.skuSpecImageGenerator,
                 tradeForm: widget.tradeForm,
                 onRequiredFieldsChanged: widget.onRequiredFieldsChanged,
               ),

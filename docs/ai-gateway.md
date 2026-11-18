@@ -7,6 +7,11 @@ Flutter Web
 → POST /api/ai/chat
 → Cloudflare Pages Function
 → OpenAI / DeepSeek
+
+SKU 规格图
+→ POST /api/ai/image
+→ Cloudflare Pages Function
+→ OpenAI GPT Image
 ```
 
 Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub 构建参数或
@@ -21,12 +26,14 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 | `OPENAI_API_KEY` | Secret | OpenAI Project Secret Key |
 | `DEEPSEEK_API_KEY` | Secret | DeepSeek API Key |
 | `AI_ALLOWED_ORIGINS` | Variable | 可选，额外允许的来源，逗号分隔 |
+| `OPENAI_IMAGE_MODEL` | Variable | 可选，默认 `gpt-image-2` |
 
 Worker 会直接调用：
 
 ```text
 OpenAI   → https://api.openai.com/v1/responses
 DeepSeek → https://api.deepseek.com/chat/completions
+OpenAI Images → https://api.openai.com/v1/images/generations 或 /edits
 ```
 
 Web 端默认请求同域 `/api/ai/chat`。桌面客户端默认请求：
@@ -150,3 +157,26 @@ OpenAI 图片在生成前通过实际 `input_image` 审核，可返回整图无�
 
 这会增加模型请求数量及等待时间。视觉审核属于模型判断，无法提供像素级零漏检保证；
 也不执行原图擦字或英文重绘。
+
+## SKU 规格图
+
+商品分类匹配完成后，Flutter 客户端会调用商家后台分类规格模板接口：
+
+```text
+GET /product/mmsGoodsSpecModel/seller/listGoodsSpecModelByCategoryId?categoryId=<分类 ID>
+```
+
+当第一组规格的 `isPictureUpload=1` 时，每个规格值必须上传图片，保存草稿和发布按钮
+都会阻止缺失数据。SKU 表支持逐项上传，也支持调用 `/api/ai/image` 生成。
+
+AI 生成会优先把已审核商品图作为 OpenAI 图片编辑参考，提示词只改变当前规格属性，
+保持商品身份、结构和比例不变。生成结果先上传到商家后台
+`product-pic-bucket/product_pic`，再写入：
+
+- `specs[0].specValues[].picture`
+- `skus[].picture`
+- `skus[].goodsSkuSaleAttrValue[0].picture`
+
+图片生成接口使用当前店铺 Bearer Token 做基础身份门禁，Provider Key 只保存在 Pages
+Secret。正式开放额度前仍需为 `/api/ai/image` 单独配置 Rate Limiting 和预算；当前
+Bearer Token 校验不能替代商家会话真实性校验。

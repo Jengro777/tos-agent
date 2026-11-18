@@ -28,6 +28,18 @@ class AiGatewayReply {
   final String? requestId;
 }
 
+class AiGeneratedImage {
+  const AiGeneratedImage({
+    required this.bytes,
+    required this.mimeType,
+    this.revisedPrompt,
+  });
+
+  final Uint8List bytes;
+  final String mimeType;
+  final String? revisedPrompt;
+}
+
 class AiGatewayService {
   AiGatewayService({http.Client? client, Uri? endpoint})
     : _client = client ?? http.Client(),
@@ -127,6 +139,75 @@ class AiGatewayService {
     );
   }
 
+  Future<AiGeneratedImage> generateImage({
+    required SellerSession session,
+    required String prompt,
+    String? referenceImageUrl,
+  }) async {
+    final endpoint = _imageEndpoint();
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，请从网页端使用或重新下载客户端。');
+    }
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            endpoint,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'prompt': prompt,
+              if (referenceImageUrl?.trim().isNotEmpty == true)
+                'referenceImageUrl': referenceImageUrl!.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 120));
+    } on Object catch (error) {
+      throw AiGatewayException('AI 图片服务连接失败：$error');
+    }
+
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(response.body) as Map<String, dynamic>;
+    } on Object {
+      throw AiGatewayException(
+        'AI 图片服务返回了无法识别的数据（HTTP ${response.statusCode}）',
+      );
+    }
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? 'AI 图片生成失败（HTTP ${response.statusCode}）',
+      );
+    }
+    final image = body['image'];
+    if (image is! Map) {
+      throw const AiGatewayException('AI 图片服务未返回图片');
+    }
+    final mimeType = image['mimeType'] is String
+        ? image['mimeType'] as String
+        : 'image/png';
+    final encoded = image['base64'] is String ? image['base64'] as String : '';
+    Uint8List bytes;
+    try {
+      bytes = base64Decode(encoded);
+    } on FormatException {
+      throw const AiGatewayException('AI 图片服务返回了无效的图片数据');
+    }
+    if (bytes.isEmpty) {
+      throw const AiGatewayException('AI 图片服务返回了空图片');
+    }
+    return AiGeneratedImage(
+      bytes: bytes,
+      mimeType: mimeType,
+      revisedPrompt: image['revisedPrompt'] is String
+          ? image['revisedPrompt'] as String
+          : null,
+    );
+  }
+
   void close() {
     if (_closed) return;
     _closed = true;
@@ -151,5 +232,13 @@ class AiGatewayService {
       return Uri.base.resolve('/api/ai/chat');
     }
     return Uri.parse('https://tos-agent.pages.dev/api/ai/chat');
+  }
+
+  Uri? _imageEndpoint() {
+    final endpoint = _endpoint;
+    if (endpoint == null) return null;
+    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/image');
+    if (path != endpoint.path) return endpoint.replace(path: path);
+    return endpoint.replace(path: '/api/ai/image');
   }
 }

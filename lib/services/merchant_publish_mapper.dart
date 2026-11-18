@@ -39,84 +39,68 @@ class MerchantPublishMapper {
           'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」价格必须大于 0',
         );
       }
+      if (product.specImageRequired && sku.picture.trim().isEmpty) {
+        throw FormatException(
+          '分类要求规格「${product.specName}」上传图片，'
+          'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」尚未上传规格图',
+        );
+      }
     }
 
     final skuDrafts = product.skus;
-    final values = <String>{};
-    for (final sku in skuDrafts) {
-      values.add(sku.combination.isEmpty ? 'Default' : sku.combination);
-    }
-    final specValues = [
-      for (final value in values)
-        {
-          'isCustom': true,
-          'isChecked': 1,
-          'cnName': value,
-          'enName': '',
-          'id': '',
-          'picture': '',
-          'remarks': '',
-          'sort': 0,
-          'specId': '',
-          'isDisabled': false,
-        },
+    final specParts = [for (final sku in skuDrafts) _skuSpecParts(sku)];
+    final dimensionCount = specParts.fold<int>(
+      1,
+      (count, parts) => parts.length > count ? parts.length : count,
+    );
+    final specNames = [
+      product.specName.trim().isEmpty ? '规格' : product.specName.trim(),
+      for (var index = 1; index < dimensionCount; index++) '规格${index + 1}',
     ];
-    final specs = [
-      {
+    final specs = <Map<String, dynamic>>[];
+    for (var dimension = 0; dimension < dimensionCount; dimension++) {
+      final values = <String>[];
+      for (var index = 0; index < skuDrafts.length; index++) {
+        final parts = specParts[index];
+        final value = dimension < parts.length
+            ? parts[dimension]
+            : (parts.isEmpty ? 'Default' : parts.last);
+        if (!values.contains(value)) values.add(value);
+      }
+      specs.add({
         'id': '',
-        'cnSpecName': '规格',
-        'enSpecName': 'Specification',
+        'cnSpecName': specNames[dimension],
+        'enSpecName': dimension == 0
+            ? 'Specification'
+            : 'Option ${dimension + 1}',
         'isEdit': 1,
         'isPicture': 1,
-        'isPictureUpload': 0,
-        'isSellerUploadPicture': 1,
+        'isPictureUpload': dimension == 0 && product.specImageRequired ? 1 : 0,
+        'isSellerUploadPicture': dimension == 0 ? 1 : 0,
         'remarks': '',
-        'sort': 0,
-        'specValues': specValues,
-      },
-    ];
-    final skus = [
-      for (final sku in skuDrafts)
-        {
-          'cleanVolumeHeight': 0,
-          'cleanVolumeLength': 0,
-          'cleanVolumeUnit': 'cm',
-          'cleanVolumeWidth': 0,
-          'cleanWeight': 0,
-          'cleanWeightUnit': 'kg',
-          'id': '',
-          'internationalCode': '',
-          'packingVolumeHeight': 0,
-          'packingVolumeLength': 0,
-          'packingVolumeUnit': 'cm',
-          'packingVolumeWidth': 0,
-          'packingWeight': 0,
-          'packingWeightUnit': 'kg',
-          'picture': carouselImages.first,
-          'price': _formatPrice(sku.price),
-          'sendVolumeHeight': 0,
-          'sendVolumeLength': 0,
-          'sendVolumeUnit': 'cm',
-          'sendVolumeWidth': 0,
-          'sendWeight': 0,
-          'sendWeightUnit': 'kg',
-          'skuCode': _truncate(sku.code, 30),
-          'stockNum': sku.stock.toInt().toString(),
-          'type': 1,
-          'goodsSkuSaleAttrValue': [
+        'sort': dimension,
+        'specValues': [
+          for (final value in values)
             {
-              'attrId': '',
-              'attrName': '规格',
-              'attrValueId': '',
-              'attrValue': sku.combination.isEmpty
-                  ? 'Default'
-                  : sku.combination,
-              'picture': carouselImages.first,
+              'isCustom': true,
+              'isChecked': 1,
+              'cnName': value,
+              'enName': '',
               'id': '',
-              'skuId': '',
+              'picture': dimension == 0
+                  ? _pictureForValue(skuDrafts, specParts, value)
+                  : '',
+              'remarks': '',
+              'sort': 0,
+              'specId': '',
+              'isDisabled': false,
             },
-          ],
-        },
+        ],
+      });
+    }
+    final skus = [
+      for (var index = 0; index < skuDrafts.length; index++)
+        _skuPayload(skuDrafts[index], specParts[index], specNames),
     ];
 
     final attrs = <Map<String, dynamic>>[];
@@ -209,6 +193,76 @@ class MerchantPublishMapper {
       'attrs': attrs,
       'isDraft': isDraft ? 1 : 0,
     };
+  }
+
+  static Map<String, dynamic> _skuPayload(
+    MerchantSkuDraft sku,
+    List<String> parts,
+    List<String> specNames,
+  ) {
+    return {
+      'cleanVolumeHeight': 0,
+      'cleanVolumeLength': 0,
+      'cleanVolumeUnit': 'cm',
+      'cleanVolumeWidth': 0,
+      'cleanWeight': 0,
+      'cleanWeightUnit': 'kg',
+      'id': '',
+      'internationalCode': '',
+      'packingVolumeHeight': 0,
+      'packingVolumeLength': 0,
+      'packingVolumeUnit': 'cm',
+      'packingVolumeWidth': 0,
+      'packingWeight': 0,
+      'packingWeightUnit': 'kg',
+      'picture': sku.picture,
+      'price': _formatPrice(sku.price),
+      'sendVolumeHeight': 0,
+      'sendVolumeLength': 0,
+      'sendVolumeUnit': 'cm',
+      'sendVolumeWidth': 0,
+      'sendWeight': 0,
+      'sendWeightUnit': 'kg',
+      'skuCode': _truncate(sku.code, 30),
+      'stockNum': sku.stock.toInt().toString(),
+      'type': 1,
+      'goodsSkuSaleAttrValue': [
+        for (var index = 0; index < parts.length; index++)
+          {
+            'attrId': '',
+            'attrName': index < specNames.length ? specNames[index] : '规格',
+            'attrValueId': '',
+            'attrValue': parts[index],
+            'picture': index == 0 ? sku.picture : '',
+            'id': '',
+            'skuId': '',
+          },
+      ],
+    };
+  }
+
+  static List<String> _skuSpecParts(MerchantSkuDraft sku) {
+    if (sku.combination.trim().isEmpty) return const ['Default'];
+    return sku.combination
+        .split(' / ')
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  static String _pictureForValue(
+    List<MerchantSkuDraft> skus,
+    List<List<String>> specParts,
+    String value,
+  ) {
+    for (var index = 0; index < skus.length; index++) {
+      final parts = specParts[index];
+      final first = parts.isEmpty ? 'Default' : parts.first;
+      if (first == value && skus[index].picture.trim().isNotEmpty) {
+        return skus[index].picture;
+      }
+    }
+    return '';
   }
 
   static MerchantCategory? _matchCategory(

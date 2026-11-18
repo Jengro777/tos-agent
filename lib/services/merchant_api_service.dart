@@ -140,6 +140,33 @@ class MerchantApiService {
     }).toList();
   }
 
+  Future<MerchantCategorySpecification?> loadCategorySpecification(
+    String categoryId,
+  ) async {
+    final encodedId = Uri.encodeComponent(categoryId);
+    final payload = await _getJson(
+      '/product/mmsGoodsSpecModel/seller/listGoodsSpecModelByCategoryId'
+      '?categoryId=$encodedId',
+    );
+    final data = _unwrap(payload);
+    final candidates = data is List
+        ? data
+        : data is Map && data['records'] is List
+        ? data['records'] as List
+        : const <Object>[];
+    for (final item in candidates.whereType<Map>()) {
+      final values = item.cast<String, dynamic>();
+      final name = _firstText([
+        values['cnSpecName'],
+        values['specName'],
+        values['name'],
+      ]);
+      if (name.isEmpty) continue;
+      return MerchantCategorySpecification.fromJson(values);
+    }
+    return null;
+  }
+
   Future<MerchantCategoryRate> loadCategoryRate(String categoryId) async {
     final encodedId = Uri.encodeComponent(categoryId);
     final results = await Future.wait([

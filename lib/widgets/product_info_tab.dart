@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
+import '../models/sku_spec_image.dart';
 import '../services/file_upload.dart';
 import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
@@ -26,6 +27,8 @@ class ProductInfoTab extends StatefulWidget {
     this.categories = const [],
     this.brands = const [],
     this.categoryRateLoader,
+    this.categorySpecificationLoader,
+    this.skuSpecImageGenerator,
     this.tradeForm,
     this.onRequiredFieldsChanged,
   });
@@ -45,6 +48,10 @@ class ProductInfoTab extends StatefulWidget {
   final List<MerchantBrand> brands;
   final Future<MerchantCategoryRate> Function(String categoryId)?
   categoryRateLoader;
+  final Future<MerchantCategorySpecification?> Function(String categoryId)?
+  categorySpecificationLoader;
+  final Future<PickedUpload> Function(SkuSpecImageRequest request)?
+  skuSpecImageGenerator;
   final int? tradeForm;
   final ValueChanged<bool>? onRequiredFieldsChanged;
 
@@ -73,6 +80,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   bool _isLoadingCategoryRate = false;
   bool _categoryRateFailed = false;
   int _categoryRateRequest = 0;
+  MerchantCategorySpecification? _categorySpecification;
+  bool _categorySpecificationLoaded = false;
+  bool _isLoadingCategorySpecification = false;
+  bool _categorySpecificationFailed = false;
+  int _categorySpecificationRequest = 0;
   String? _brand;
   String? _origin;
   String? _salesUnit;
@@ -85,6 +97,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   final List<_AttributeRow> _attributes = [];
   final List<PickedUpload> _mediaImages = [];
   final List<PickedUpload> _detailImages = [];
+  final Set<_SkuRow> _generatingSkuImages = {};
 
   @override
   void initState() {
@@ -97,6 +110,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     final detail = widget.initialProductDetail;
     if (detail != null) _applyProductDetail(detail);
     _scheduleCategoryRateLoad();
+    _scheduleCategorySpecificationLoad();
     _scheduleRequiredFieldsNotification();
   }
 
@@ -112,6 +126,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _categoryRate = null;
       _isLoadingCategoryRate = false;
       _categoryRateFailed = false;
+      _categorySpecification = null;
+      _categorySpecificationLoaded = false;
+      _isLoadingCategorySpecification = false;
+      _categorySpecificationFailed = false;
+      _categorySpecificationRequest++;
     }
     if (_brand != null && !_availableBrandOptions.contains(_brand)) {
       _brand = null;
@@ -125,6 +144,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _applyProductDetail(detail);
     }
     _scheduleCategoryRateLoad();
+    _scheduleCategorySpecificationLoad();
   }
 
   @override
@@ -181,6 +201,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _isLoadingCategoryRate = false;
     _categoryRateFailed = false;
     _categoryRateRequest++;
+    _categorySpecification = null;
+    _categorySpecificationLoaded = false;
+    _isLoadingCategorySpecification = false;
+    _categorySpecificationFailed = false;
+    _categorySpecificationRequest++;
     _brand = null;
     _origin = null;
     _salesUnit = null;
@@ -189,11 +214,13 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _specMode = 1;
     _nameLength = 0;
     _titleLength = 0;
+    _generatingSkuImages.clear();
   }
 
   void applyGeneratedProduct(ProductFormSnapshot product) {
     setState(() => _populateProduct(product));
     _scheduleCategoryRateLoad();
+    _scheduleCategorySpecificationLoad();
     _scheduleRequiredFieldsNotification();
   }
 
@@ -232,6 +259,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       ),
     );
     _scheduleCategoryRateLoad();
+    _scheduleCategorySpecificationLoad();
     _scheduleRequiredFieldsNotification();
   }
 
@@ -266,6 +294,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           sku.price > 0 ? _formatNumber(sku.price) : '',
           _formatNumber(sku.stock),
           sku.code,
+          picture: sku.picture.isEmpty ? null : _remoteImage(sku.picture),
         ),
       );
     }
@@ -292,22 +321,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   );
 
   void _generateSkus() {
-    final first = _splitSpecs(_spec1Controller.text);
-    final second = _splitSpecs(_spec2Controller.text);
-    if (first.isEmpty || (_specMode == 2 && second.isEmpty)) {
+    final combinations = _combinationsFromSpecs();
+    if (combinations.isEmpty) {
       widget.onMessage('请先输入规格值，多个值用逗号分隔');
       return;
-    }
-
-    final combinations = <String>[];
-    if (_specMode == 1) {
-      combinations.addAll(first);
-    } else {
-      for (final a in first) {
-        for (final b in second) {
-          combinations.add('$a / $b');
-        }
-      }
     }
 
     final previousRows = {
@@ -320,6 +337,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           previousRows[combination]?.priceController.text ?? '',
           previousRows[combination]?.stockController.text ?? '',
           previousRows[combination]?.codeController.text ?? '',
+          picture: previousRows[combination]?.picture,
+          isDeleted: previousRows[combination]?.isDeleted ?? false,
         ),
     ];
     for (final row in _skuRows) {
@@ -334,6 +353,17 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _notifyRequiredFields();
   }
 
+  List<String> _combinationsFromSpecs() {
+    final first = _splitSpecs(_spec1Controller.text);
+    final second = _splitSpecs(_spec2Controller.text);
+    if (first.isEmpty || (_specMode == 2 && second.isEmpty)) return const [];
+    if (_specMode == 1) return List.unmodifiable(first);
+    return List.unmodifiable([
+      for (final a in first)
+        for (final b in second) '$a / $b',
+    ]);
+  }
+
   List<String> _splitSpecs(String text) {
     return text
         .split(RegExp(r'[,，]'))
@@ -343,7 +373,12 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         .toList();
   }
 
-  ProductFormSnapshot toPublishSnapshot() {
+  ProductFormSnapshot toPublishSnapshot({
+    MerchantCategorySpecification? categorySpecification,
+    List<String>? uploadedSkuImageUrls,
+  }) {
+    final specification = categorySpecification ?? _categorySpecification;
+    final activeRows = _activeSkuRows;
     return ProductFormSnapshot(
       productName: _nameController.text.trim(),
       title: _titleController.text.trim(),
@@ -354,12 +389,26 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       keywords: _keywordsController.text.trim(),
       bullets: _bulletsController.text.trim(),
       skus: [
-        for (final row in _skuRows)
+        for (var index = 0; index < activeRows.length; index++)
           MerchantSkuDraft(
-            combination: row.combinationController.text.trim(),
-            price: double.tryParse(row.priceController.text.trim()) ?? 0,
-            stock: double.tryParse(row.stockController.text.trim()) ?? 0,
-            code: row.codeController.text.trim(),
+            combination: activeRows[index].combinationController.text.trim(),
+            price:
+                double.tryParse(
+                  activeRows[index].priceController.text.trim(),
+                ) ??
+                0,
+            stock:
+                double.tryParse(
+                  activeRows[index].stockController.text.trim(),
+                ) ??
+                0,
+            code: activeRows[index].codeController.text.trim(),
+            picture:
+                uploadedSkuImageUrls != null &&
+                    index < uploadedSkuImageUrls.length &&
+                    uploadedSkuImageUrls[index].trim().isNotEmpty
+                ? uploadedSkuImageUrls[index].trim()
+                : activeRows[index].picture?.previewUrl?.trim() ?? '',
           ),
       ],
       attributes: {
@@ -378,29 +427,56 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           if (image.previewUrl?.trim().isNotEmpty == true)
             image.previewUrl!.trim(),
       ],
+      specName: specification?.name ?? '规格',
+      specImageRequired: specification?.imageRequired ?? false,
     );
   }
 
+  List<PickedUpload?> get skuSpecImages => [
+    for (final row in _activeSkuRows) row.picture,
+  ];
+
   void _addSkuRow() {
-    setState(() {
-      final index = _skuRows.length + 1;
-      _skuRows.add(
-        _SkuRow(
-          _specMode == 2 ? '规格1 / 规格2' : '规格 $index',
-          '',
-          '',
-          'SKU-${index.toString().padLeft(3, '0')}',
-        ),
-      );
-    });
-    _notifyRequiredFields();
+    final combinations = _combinationsFromSpecs();
+    if (combinations.isEmpty) {
+      widget.onMessage('请先填写规格值并生成组合');
+      return;
+    }
+    final existing = {
+      for (final row in _skuRows) row.combinationController.text.trim(): row,
+    };
+    for (final combination in combinations) {
+      final row = existing[combination];
+      if (row == null) {
+        setState(() {
+          final index = _skuRows.length + 1;
+          _skuRows.add(
+            _SkuRow(
+              combination,
+              '',
+              '',
+              'SKU-${index.toString().padLeft(3, '0')}',
+            ),
+          );
+        });
+        _notifyRequiredFields();
+        return;
+      }
+      if (row.isDeleted) {
+        setState(() => row.isDeleted = false);
+        widget.onMessage('已恢复「$combination」');
+        _notifyRequiredFields();
+        return;
+      }
+    }
+    widget.onMessage('当前规格值已全部生成 SKU');
   }
 
-  void _removeSkuRow(_SkuRow row) {
+  void _toggleSkuDeleted(_SkuRow row) {
     setState(() {
-      _skuRows.remove(row);
-      row.dispose();
+      row.isDeleted = !row.isDeleted;
     });
+    widget.onMessage(row.isDeleted ? '已标记删除，可随时恢复' : '已恢复该 SKU');
     _notifyRequiredFields();
   }
 
@@ -416,23 +492,29 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   List<double> get _validPrices {
-    return _skuRows
+    return _activeSkuRows
         .map((row) => double.tryParse(row.priceController.text) ?? 0)
         .where((value) => value > 0)
         .toList();
   }
 
   double get _stockTotal {
-    return _skuRows.fold(
+    return _activeSkuRows.fold(
       0,
       (total, row) => total + (double.tryParse(row.stockController.text) ?? 0),
     );
   }
 
   bool get _requiredFieldsComplete {
+    final activeRows = _activeSkuRows;
+    final specImagesComplete =
+        _categorySpecification?.imageRequired != true ||
+        (activeRows.isNotEmpty &&
+            activeRows.every((row) => row.picture != null));
     return _nameController.text.trim().isNotEmpty &&
         _validPrices.isNotEmpty &&
-        _salesUnit != null;
+        _salesUnit != null &&
+        specImagesComplete;
   }
 
   void _notifyRequiredFields() {
@@ -482,6 +564,155 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     if (!mounted || files.isEmpty) return;
     setState(() => _detailImages.addAll(files));
     widget.onMessage('已添加 ${files.length} 张详情图');
+  }
+
+  Future<void> _pickSkuImage(_SkuRow row) async {
+    final files = await pickUploadFiles(imagesOnly: true);
+    if (!mounted || files.isEmpty) return;
+    setState(() => _setSkuImage(row, files.first));
+    widget.onMessage('已添加规格图');
+    _notifyRequiredFields();
+  }
+
+  Future<void> _generateSkuImage(_SkuRow row) async {
+    final generator = widget.skuSpecImageGenerator;
+    if (generator == null) {
+      widget.onMessage('AI 图片生成尚未配置，请先上传规格图');
+      return;
+    }
+    final value = _firstSpecValue(row.combinationController.text);
+    if (value.isEmpty) {
+      widget.onMessage('请先填写规格组合，再生成规格图');
+      return;
+    }
+    final category = _category;
+    if (category == null) {
+      widget.onMessage('请先匹配平台分类');
+      return;
+    }
+    setState(() => _generatingSkuImages.add(row));
+    try {
+      final image = await generator(
+        SkuSpecImageRequest(
+          productName: _nameController.text.trim(),
+          categoryPath: category,
+          specName: _categorySpecification?.name ?? '规格',
+          specValue: value,
+          skuCode: row.codeController.text.trim(),
+          referenceImageUrls: [
+            for (final item in _mediaImages)
+              if (item.previewUrl?.startsWith('https://') == true)
+                item.previewUrl!,
+          ],
+          referenceUpload: _mediaImages.firstOrNull,
+        ),
+      );
+      if (!mounted || !_skuRows.contains(row)) return;
+      setState(() => _setSkuImage(row, image));
+      widget.onMessage('AI 已生成「$value」规格图');
+      _notifyRequiredFields();
+    } on Object catch (error) {
+      if (mounted) widget.onMessage('规格图生成失败：$error');
+    } finally {
+      if (mounted) setState(() => _generatingSkuImages.remove(row));
+    }
+  }
+
+  void _setSkuImage(_SkuRow row, PickedUpload? image) {
+    final value = _firstSpecValue(row.combinationController.text);
+    for (final candidate in _skuRows) {
+      if (identical(candidate, row) ||
+          (value.isNotEmpty &&
+              _firstSpecValue(candidate.combinationController.text) == value)) {
+        candidate.picture = image;
+      }
+    }
+  }
+
+  void _clearSkuImage(_SkuRow row) {
+    setState(() => _setSkuImage(row, null));
+    _notifyRequiredFields();
+  }
+
+  Future<void> _batchSetSkuPrice() async {
+    await _batchSetSkuValue(
+      title: '批量设置价格',
+      fieldLabel: '统一价格 (￥)',
+      hint: '请输入大于 0 的价格',
+      confirmKey: const Key('batch-sku-price-confirm'),
+      onApply: (value) {
+        if (value <= 0) {
+          widget.onMessage('批量价格必须大于 0');
+          return false;
+        }
+        for (final row in _activeSkuRows) {
+          row.priceController.text = _formatNumber(value);
+        }
+        return true;
+      },
+    );
+  }
+
+  Future<void> _batchSetSkuStock() async {
+    await _batchSetSkuValue(
+      title: '批量设置库存',
+      fieldLabel: '统一库存',
+      hint: '请输入不小于 0 的库存',
+      confirmKey: const Key('batch-sku-stock-confirm'),
+      onApply: (value) {
+        if (value < 0) {
+          widget.onMessage('批量库存不能小于 0');
+          return false;
+        }
+        for (final row in _activeSkuRows) {
+          row.stockController.text = _formatNumber(value);
+        }
+        return true;
+      },
+    );
+  }
+
+  Future<void> _batchSetSkuValue({
+    required String title,
+    required String fieldLabel,
+    required String hint,
+    required Key confirmKey,
+    required bool Function(double value) onApply,
+  }) async {
+    final activeRows = _activeSkuRows;
+    if (activeRows.isEmpty) {
+      widget.onMessage('请先添加或恢复 SKU');
+      return;
+    }
+    final rawValue = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.38),
+      builder: (context) => _BatchSkuValueDialog(
+        title: title,
+        fieldLabel: fieldLabel,
+        hint: hint,
+        confirmKey: confirmKey,
+      ),
+    );
+    if (rawValue == null || !mounted) return;
+    final value = double.tryParse(rawValue);
+    if (value == null || !value.isFinite) {
+      widget.onMessage('请输入有效数字');
+      return;
+    }
+    if (!onApply(value)) return;
+    setState(() {});
+    _notifyRequiredFields();
+    widget.onMessage('已批量更新 ${activeRows.length} 个 SKU');
+  }
+
+  List<_SkuRow> get _activeSkuRows => [
+    for (final row in _skuRows)
+      if (!row.isDeleted) row,
+  ];
+
+  String _firstSpecValue(String combination) {
+    return combination.split(RegExp(r'\s*/\s*')).first.trim();
   }
 
   void _addMediaUrl() {
@@ -1028,6 +1259,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _buildSpecCategoryRule(),
               const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -1056,11 +1289,52 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 },
               ),
               const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text(
+                      '批量操作',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    AppButton(
+                      key: const Key('batch-sku-price'),
+                      label: '批量价格',
+                      icon: Icons.payments_outlined,
+                      onPressed: _batchSetSkuPrice,
+                      variant: AppButtonVariant.outline,
+                      small: true,
+                    ),
+                    AppButton(
+                      key: const Key('batch-sku-stock'),
+                      label: '批量库存',
+                      icon: Icons.inventory_2_outlined,
+                      onPressed: _batchSetSkuStock,
+                      variant: AppButtonVariant.outline,
+                      small: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
               _SkuTable(
                 rows: _skuRows,
                 specMode: _specMode,
                 stockRequired: _deliveryType == 1,
-                onRemove: _removeSkuRow,
+                specImageRequired:
+                    _categorySpecification?.imageRequired == true,
+                generatingRows: _generatingSkuImages,
+                onUploadImage: _pickSkuImage,
+                onGenerateImage: _generateSkuImage,
+                onClearImage: _clearSkuImage,
+                onToggleDeleted: _toggleSkuDeleted,
                 onChanged: () {
                   setState(() {});
                   _notifyRequiredFields();
@@ -1084,13 +1358,24 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                       text: '共 ',
                       children: [
                         TextSpan(
-                          text: '${_skuRows.length}',
+                          text: '${_activeSkuRows.length}',
                           style: const TextStyle(
                             color: AppColors.gray700,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const TextSpan(text: ' 个 SKU'),
+                        if (_skuRows.length > _activeSkuRows.length)
+                          TextSpan(
+                            text:
+                                ' 个 SKU  ·  已删除 '
+                                '${_skuRows.length - _activeSkuRows.length} 个',
+                            style: const TextStyle(
+                              color: AppColors.red,
+                              fontSize: 11,
+                            ),
+                          ),
+                        if (_skuRows.length == _activeSkuRows.length)
+                          const TextSpan(text: ' 个 SKU'),
                       ],
                     ),
                     style: const TextStyle(
@@ -1123,6 +1408,63 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSpecCategoryRule() {
+    final specification = _categorySpecification;
+    final required = specification?.imageRequired == true;
+    final color = required ? AppColors.amber700 : AppColors.purple700;
+    final background = required ? AppColors.amber50 : AppColors.purple50;
+    final border = required ? AppColors.amber200 : const Color(0xFFE9D5FF);
+    final text = _isLoadingCategorySpecification
+        ? '正在读取当前分类的规格模板，确认规格图是否必填…'
+        : _categorySpecificationFailed
+        ? '规格图片规则读取失败；发布时会重新读取并由平台规则校验。'
+        : specification == null
+        ? '选择平台分类后，将自动检查该分类是否要求规格图片。'
+        : required
+        ? '当前分类的「${specification.name}」要求每个规格值上传图片。'
+        : '当前分类不强制规格图片，仍可主动上传或使用 AI 生成。';
+    return Container(
+      key: const Key('category-spec-image-rule'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_isLoadingCategorySpecification)
+            SizedBox(
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
+            )
+          else
+            Icon(
+              required
+                  ? Icons.warning_amber_rounded
+                  : Icons.rule_folder_outlined,
+              size: 15,
+              color: color,
+            ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: required ? FontWeight.w600 : FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1606,8 +1948,14 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _categoryRate = selection.rate;
       _isLoadingCategoryRate = false;
       _categoryRateFailed = false;
+      _categorySpecification = null;
+      _categorySpecificationLoaded = false;
+      _isLoadingCategorySpecification = false;
+      _categorySpecificationFailed = false;
+      _categorySpecificationRequest++;
     });
     _notifyRequiredFields();
+    _scheduleCategorySpecificationLoad();
   }
 
   void _scheduleCategoryRateLoad() {
@@ -1677,6 +2025,65 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     };
     return '$vatLabel ${_formatCategoryPercent(vat)}  ·  抽佣比例 '
         '${_formatCategoryPercent(rate.commissionPercentage)}';
+  }
+
+  void _scheduleCategorySpecificationLoad() {
+    if (_category == null ||
+        _categorySpecification != null ||
+        _categorySpecificationLoaded ||
+        _isLoadingCategorySpecification ||
+        _categorySpecificationFailed ||
+        widget.categorySpecificationLoader == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _categorySpecification != null ||
+          _categorySpecificationLoaded ||
+          _isLoadingCategorySpecification ||
+          _categorySpecificationFailed ||
+          widget.categorySpecificationLoader == null) {
+        return;
+      }
+      final category = _findCategory(_category);
+      if (category != null) _loadCategorySpecification(category);
+    });
+  }
+
+  Future<void> _loadCategorySpecification(MerchantCategory category) async {
+    final loader = widget.categorySpecificationLoader;
+    if (loader == null) return;
+    final request = ++_categorySpecificationRequest;
+    setState(() {
+      _isLoadingCategorySpecification = true;
+      _categorySpecificationFailed = false;
+    });
+    try {
+      final specification = await loader(category.id);
+      if (!mounted ||
+          request != _categorySpecificationRequest ||
+          _findCategory(_category)?.id != category.id) {
+        return;
+      }
+      setState(() {
+        _categorySpecification = specification;
+        _categorySpecificationLoaded = true;
+        _isLoadingCategorySpecification = false;
+      });
+      _notifyRequiredFields();
+    } on Object {
+      if (!mounted ||
+          request != _categorySpecificationRequest ||
+          _findCategory(_category)?.id != category.id) {
+        return;
+      }
+      setState(() {
+        _isLoadingCategorySpecification = false;
+        _categorySpecificationLoaded = true;
+        _categorySpecificationFailed = true;
+      });
+      widget.onMessage('分类规格图片规则读取失败，发布时会再次校验');
+    }
   }
 
   List<String> get _availableBrandOptions =>
@@ -1939,17 +2346,92 @@ class _SpecModeButton extends StatelessWidget {
   }
 }
 
+class _BatchSkuValueDialog extends StatefulWidget {
+  const _BatchSkuValueDialog({
+    required this.title,
+    required this.fieldLabel,
+    required this.hint,
+    required this.confirmKey,
+  });
+
+  final String title;
+  final String fieldLabel;
+  final String hint;
+  final Key confirmKey;
+
+  @override
+  State<_BatchSkuValueDialog> createState() => _BatchSkuValueDialogState();
+}
+
+class _BatchSkuValueDialogState extends State<_BatchSkuValueDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FieldLabel(widget.fieldLabel, required: true),
+            AppTextField(
+              controller: _controller,
+              hint: widget.hint,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            const HelpText('将覆盖当前所有 SKU 的对应字段'),
+          ],
+        ),
+      ),
+      actions: [
+        AppButton(label: '取消', onPressed: () => Navigator.of(context).pop()),
+        AppButton(
+          key: widget.confirmKey,
+          label: '应用到全部',
+          onPressed: _submit,
+          variant: AppButtonVariant.primary,
+        ),
+      ],
+    );
+  }
+}
+
 class _SkuRow {
-  _SkuRow(String combination, String price, String stock, String code)
-    : combinationController = TextEditingController(text: combination),
-      priceController = TextEditingController(text: price),
-      stockController = TextEditingController(text: stock),
-      codeController = TextEditingController(text: code);
+  _SkuRow(
+    String combination,
+    String price,
+    String stock,
+    String code, {
+    this.picture,
+    this.isDeleted = false,
+  }) : combinationController = TextEditingController(text: combination),
+       priceController = TextEditingController(text: price),
+       stockController = TextEditingController(text: stock),
+       codeController = TextEditingController(text: code);
 
   final TextEditingController combinationController;
   final TextEditingController priceController;
   final TextEditingController stockController;
   final TextEditingController codeController;
+  PickedUpload? picture;
+  bool isDeleted;
 
   void dispose() {
     combinationController.dispose();
@@ -1964,20 +2446,30 @@ class _SkuTable extends StatelessWidget {
     required this.rows,
     required this.specMode,
     required this.stockRequired,
-    required this.onRemove,
+    required this.specImageRequired,
+    required this.generatingRows,
+    required this.onUploadImage,
+    required this.onGenerateImage,
+    required this.onClearImage,
+    required this.onToggleDeleted,
     required this.onChanged,
   });
 
   final List<_SkuRow> rows;
   final int specMode;
   final bool stockRequired;
-  final ValueChanged<_SkuRow> onRemove;
+  final bool specImageRequired;
+  final Set<_SkuRow> generatingRows;
+  final ValueChanged<_SkuRow> onUploadImage;
+  final ValueChanged<_SkuRow> onGenerateImage;
+  final ValueChanged<_SkuRow> onClearImage;
+  final ValueChanged<_SkuRow> onToggleDeleted;
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
-    const widths = [120.0, 92.0, 82.0, 132.0, 48.0];
-    const labels = ['规格组合', '价格 (￥)', '库存', 'SKU编码', '操作'];
+    const widths = [104.0, 112.0, 86.0, 76.0, 118.0, 44.0];
+    const labels = ['规格图', '规格组合', '价格 (￥)', '库存', 'SKU编码', '操作'];
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.gray200),
@@ -2005,8 +2497,10 @@ class _SkuTable extends StatelessWidget {
                           child: FieldLabel(
                             labels[i],
                             required: switch (i) {
-                              0 || 1 => true,
-                              2 => stockRequired,
+                              0 => specImageRequired,
+                              1 => true,
+                              2 => true,
+                              3 => stockRequired,
                               _ => false,
                             },
                             small: true,
@@ -2035,46 +2529,71 @@ class _SkuTable extends StatelessWidget {
                     ],
                   ),
                 ),
-              for (final row in rows)
+              for (var index = 0; index < rows.length; index++)
                 Container(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(
+                  decoration: BoxDecoration(
+                    color: rows[index].isDeleted
+                        ? const Color(0xFFFFFBFB)
+                        : Colors.white,
+                    border: const Border(
                       top: BorderSide(color: AppColors.softBorder),
                     ),
                   ),
                   child: Row(
                     children: [
-                      _SkuCell(
+                      _SkuImageCell(
                         width: widths[0],
-                        controller: row.combinationController,
-                        hint: specMode == 2 ? '规格1 / 规格2' : '例: 黑色',
+                        rowIndex: index,
+                        picture: rows[index].picture,
+                        required: specImageRequired,
+                        enabled: !rows[index].isDeleted,
+                        generating: generatingRows.contains(rows[index]),
+                        onUpload: () => onUploadImage(rows[index]),
+                        onGenerate: () => onGenerateImage(rows[index]),
+                        onClear: () => onClearImage(rows[index]),
                       ),
-                      _SkuCell(
+                      _SkuCombinationCell(
                         width: widths[1],
-                        controller: row.priceController,
-                        onChanged: onChanged,
+                        rowIndex: index,
+                        text: rows[index].combinationController.text,
+                        hint: specMode == 2 ? '规格1 / 规格2' : '例: 黑色',
+                        deleted: rows[index].isDeleted,
                       ),
                       _SkuCell(
                         width: widths[2],
-                        controller: row.stockController,
+                        controller: rows[index].priceController,
                         onChanged: onChanged,
+                        readOnly: rows[index].isDeleted,
                       ),
                       _SkuCell(
                         width: widths[3],
-                        controller: row.codeController,
+                        controller: rows[index].stockController,
+                        onChanged: onChanged,
+                        readOnly: rows[index].isDeleted,
+                      ),
+                      _SkuCell(
+                        width: widths[4],
+                        controller: rows[index].codeController,
+                        readOnly: rows[index].isDeleted,
                       ),
                       SizedBox(
-                        width: widths[4],
+                        width: widths[5],
                         child: IconButton(
-                          onPressed: () => onRemove(row),
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            size: 16,
+                          key: Key('sku-toggle-delete-$index'),
+                          onPressed: () => onToggleDeleted(rows[index]),
+                          icon: Icon(
+                            rows[index].isDeleted
+                                ? Icons.restore_rounded
+                                : Icons.delete_outline_rounded,
+                            size: 17,
                           ),
-                          color: AppColors.textFaint,
-                          hoverColor: const Color(0xFFFEE2E2),
-                          tooltip: '删除',
+                          color: rows[index].isDeleted
+                              ? AppColors.green600
+                              : AppColors.textFaint,
+                          hoverColor: rows[index].isDeleted
+                              ? AppColors.green50
+                              : const Color(0xFFFEE2E2),
+                          tooltip: rows[index].isDeleted ? '恢复' : '标记删除',
                         ),
                       ),
                     ],
@@ -2088,18 +2607,191 @@ class _SkuTable extends StatelessWidget {
   }
 }
 
+class _SkuImageCell extends StatelessWidget {
+  const _SkuImageCell({
+    required this.width,
+    required this.rowIndex,
+    required this.picture,
+    required this.required,
+    required this.enabled,
+    required this.generating,
+    required this.onUpload,
+    required this.onGenerate,
+    required this.onClear,
+  });
+
+  final double width;
+  final int rowIndex;
+  final PickedUpload? picture;
+  final bool required;
+  final bool enabled;
+  final bool generating;
+  final VoidCallback onUpload;
+  final VoidCallback onGenerate;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = picture;
+    return Opacity(
+      opacity: enabled ? 1 : 0.52,
+      child: SizedBox(
+        width: width,
+        height: 48,
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  key: Key('sku-image-upload-$rowIndex'),
+                  onTap: enabled ? onUpload : null,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    height: 38,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: AppColors.gray50,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: image == null && required
+                            ? AppColors.amber200
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: image == null
+                        ? Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 16,
+                            color: required
+                                ? AppColors.amber700
+                                : AppColors.textFaint,
+                          )
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _ImageSurface(image: image, small: true),
+                              Positioned(
+                                right: 0,
+                                top: 0,
+                                child: InkWell(
+                                  onTap: enabled ? onClear : null,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(1),
+                                    color: Colors.black.withValues(alpha: 0.58),
+                                    child: const Icon(
+                                      Icons.close_rounded,
+                                      size: 11,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              SizedBox(
+                width: 24,
+                height: 38,
+                child: generating
+                    ? const Padding(
+                        padding: EdgeInsets.all(6),
+                        child: CircularProgressIndicator(strokeWidth: 1.5),
+                      )
+                    : IconButton(
+                        key: Key('sku-image-ai-$rowIndex'),
+                        onPressed: enabled ? onGenerate : null,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: 'AI 生成规格图',
+                        icon: const Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 15,
+                          color: AppColors.purple600,
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkuCombinationCell extends StatelessWidget {
+  const _SkuCombinationCell({
+    required this.width,
+    required this.rowIndex,
+    required this.text,
+    required this.hint,
+    required this.deleted,
+  });
+
+  final double width;
+  final int rowIndex;
+  final String text;
+  final String hint;
+  final bool deleted;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: 48,
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Container(
+          key: Key('sku-combination-$rowIndex'),
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          decoration: BoxDecoration(
+            color: deleted ? AppColors.gray100 : AppColors.gray50,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text.isEmpty ? hint : text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: deleted ? AppColors.textFaint : AppColors.gray700,
+                    fontSize: 11.5,
+                    decoration: deleted ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 12,
+                color: AppColors.textFaint,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SkuCell extends StatelessWidget {
   const _SkuCell({
     required this.width,
     required this.controller,
-    this.hint,
     this.onChanged,
+    this.readOnly = false,
   });
 
   final double width;
   final TextEditingController controller;
-  final String? hint;
   final VoidCallback? onChanged;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -2109,14 +2801,15 @@ class _SkuCell extends StatelessWidget {
         padding: const EdgeInsets.all(5),
         child: TextField(
           controller: controller,
+          readOnly: readOnly,
           onChanged: (_) => onChanged?.call(),
-          style: const TextStyle(color: AppColors.gray700, fontSize: 11.5),
+          style: TextStyle(
+            color: readOnly ? AppColors.textFaint : AppColors.gray700,
+            fontSize: 11.5,
+          ),
           decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(
-              color: AppColors.textFaint,
-              fontSize: 10.5,
-            ),
+            filled: readOnly,
+            fillColor: readOnly ? AppColors.gray50 : null,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 6,

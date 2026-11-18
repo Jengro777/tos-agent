@@ -12,6 +12,8 @@
 - 真实 AI 商品生成：提交素材、系统与用户 Prompt，解析 JSON 后回填表单和结果摘要
 - 商品分类、名称、品牌、编码、属性、关键词和五点描述
 - 单规格/双规格 SKU 生成、价格区间与库存自动汇总
+- 按平台分类读取规格模板，自动识别规格图片是否必填
+- SKU 规格图手工上传和 AI 生成，发布时同步到规格值、SKU 与销售属性
 - 视频、轮播图、详情图上传及 URL 添加
 - 单位换算、重量尺寸与体积自动计算
 - 国内/跨境运输、付款方式、售后和特殊商品合规
@@ -213,7 +215,7 @@ flutter build web --wasm --web-content-hash --no-deprecated-js-interop \
 - 草稿列表：`GET /product/goods/seller/draft/query`
 - 草稿更新：`PUT /product/goods/seller/draftsUpdateGoodsInfoById`
 - 待审核列表：`GET /product/goods/seller/check/query`
-- 分类树、可用品牌、类目服务承诺和类目属性从对应商户接口动态读取
+- 分类树、可用品牌、类目服务承诺、类目属性和分类规格模板从对应商户接口动态读取
 - 商品分类弹窗支持层级浏览和路径搜索，选中后读取本土/跨境增值税与抽佣比例
 - 商品图片上传到商家后台 `product-pic-bucket`
 

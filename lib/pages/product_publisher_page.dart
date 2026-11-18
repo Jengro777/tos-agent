@@ -9,6 +9,7 @@ import '../models/merchant_catalog.dart';
 import '../models/merchant_product.dart';
 import '../models/model_capabilities.dart';
 import '../models/seller_account.dart';
+import '../models/sku_spec_image.dart';
 import '../services/ai_gateway_service.dart';
 import '../services/product_generation_service.dart';
 import '../services/product_material_validation.dart';
@@ -316,7 +317,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       _showMessage('商品表单尚未准备好');
       return;
     }
-    final snapshot = productState.toPublishSnapshot();
+    final initialSnapshot = productState.toPublishSnapshot();
     setState(() => _isSubmitting = true);
     try {
       final publishingStore =
@@ -332,12 +333,15 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         categories = catalogs[0] as List<MerchantCategory>;
         brands = catalogs[1] as List<MerchantBrand>;
       }
-      final category = _findCategory(categories, snapshot.categoryPath);
+      final category = _findCategory(categories, initialSnapshot.categoryPath);
       if (category == null) {
         throw const FormatException('未匹配到真实平台分类，请重新选择商品分类');
       }
       final services = await service.loadCategoryServices(category.id);
       final platformAttributes = await service.loadCategoryAttributes(
+        category.id,
+      );
+      final categorySpecification = await service.loadCategorySpecification(
         category.id,
       );
       // Only originals inspected for English/no text may be added automatically.
@@ -348,8 +352,31 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       for (final file in uploads.take(12)) {
         uploadedUrls.add(await service.uploadProductImage(file));
       }
-      final carousel = [...uploadedUrls.take(5), ...snapshot.mediaImageUrls];
-      final details = [...uploadedUrls.skip(5), ...snapshot.detailImageUrls];
+      final carousel = [
+        ...uploadedUrls.take(5),
+        ...initialSnapshot.mediaImageUrls,
+      ];
+      final details = [
+        ...uploadedUrls.skip(5),
+        ...initialSnapshot.detailImageUrls,
+      ];
+      final uploadedSkuImages = <String>[];
+      for (final image in productState.skuSpecImages) {
+        if (image == null) {
+          uploadedSkuImages.add('');
+          continue;
+        }
+        final existingUrl = image.previewUrl?.trim() ?? '';
+        if (existingUrl.isNotEmpty) {
+          uploadedSkuImages.add(existingUrl);
+          continue;
+        }
+        uploadedSkuImages.add(await service.uploadProductImage(image));
+      }
+      final snapshot = productState.toPublishSnapshot(
+        categorySpecification: categorySpecification,
+        uploadedSkuImageUrls: uploadedSkuImages,
+      );
       final payload = MerchantPublishMapper.build(
         product: snapshot,
         categories: categories,
@@ -404,6 +431,63 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     }
     final session = await widget.onEnsureActiveStore?.call() ?? store;
     return _merchantService(session).loadCategoryRate(categoryId);
+  }
+
+  Future<MerchantCategorySpecification?> _loadCategorySpecification(
+    String categoryId,
+  ) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    return _merchantService(session).loadCategorySpecification(categoryId);
+  }
+
+  Future<PickedUpload> _generateSkuSpecImage(
+    SkuSpecImageRequest request,
+  ) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    final service = _merchantService(session);
+    var referenceImageUrl = request.referenceImageUrls.firstOrNull;
+    final referenceUpload =
+        request.referenceUpload ??
+        _verifiedSourceUploads
+            .where((file) => file.isImage && file.bytes != null)
+            .firstOrNull;
+    if (referenceImageUrl == null &&
+        referenceUpload?.bytes != null &&
+        referenceUpload!.bytes!.isNotEmpty) {
+      referenceImageUrl = await service.uploadProductImage(referenceUpload);
+    }
+    final generated = await _aiGateway.generateImage(
+      session: session,
+      prompt: request.prompt,
+      referenceImageUrl: referenceImageUrl,
+    );
+    final extension = switch (generated.mimeType) {
+      'image/jpeg' => 'jpg',
+      'image/webp' => 'webp',
+      _ => 'png',
+    };
+    final upload = PickedUpload(
+      name: 'spec-${DateTime.now().millisecondsSinceEpoch}.$extension',
+      size: generated.bytes.length,
+      kind: UploadKind.image,
+      bytes: generated.bytes,
+    );
+    final url = await service.uploadProductImage(upload);
+    return PickedUpload(
+      name: upload.name,
+      size: upload.size,
+      kind: UploadKind.image,
+      bytes: generated.bytes,
+      previewUrl: url,
+    );
   }
 
   void _showMessage(String message) {
@@ -664,6 +748,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               categories: _categories,
                               brands: _brands,
                               categoryRateLoader: _loadCategoryRate,
+                              categorySpecificationLoader:
+                                  _loadCategorySpecification,
+                              skuSpecImageGenerator: _generateSkuSpecImage,
                               tradeForm: widget.activeStore?.tradeForm,
                               desktop: false,
                               initialProductName: widget.draftName,
@@ -721,6 +808,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   categories: _categories,
                   brands: _brands,
                   categoryRateLoader: _loadCategoryRate,
+                  categorySpecificationLoader: _loadCategorySpecification,
+                  skuSpecImageGenerator: _generateSkuSpecImage,
                   tradeForm: widget.activeStore?.tradeForm,
                   desktop: true,
                   initialProductName: widget.draftName,
