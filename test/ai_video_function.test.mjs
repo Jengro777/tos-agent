@@ -26,6 +26,7 @@ function postContext(body, env = {}) {
       OPENAI_API_KEY: 'openai-key',
       DASHSCOPE_API_KEY: 'dashscope-key',
       ZHIPU_API_KEY: 'zhipu-key',
+      GEMINI_API_KEY: 'gemini-key',
       ...env,
     },
   };
@@ -41,6 +42,7 @@ function getContext(taskId, provider, env = {}) {
       OPENAI_API_KEY: 'openai-key',
       DASHSCOPE_API_KEY: 'dashscope-key',
       ZHIPU_API_KEY: 'zhipu-key',
+      GEMINI_API_KEY: 'gemini-key',
       ...env,
     },
   };
@@ -365,4 +367,106 @@ test('validates prompt, reference count, provider and seller session', async () 
   });
   assert.equal(unauthorized.status, 401);
   assert.equal(called, false);
+});
+
+test('submits Gemini Veo image-to-video and queries the operation', async () => {
+  const submitCalls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    submitCalls.push({ url: String(url), init });
+    if (String(url) === 'https://cdn.example.com/product.jpg') {
+      return new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'Content-Type': 'image/jpeg' },
+      });
+    }
+    return Response.json({
+      name: 'models/veo-3.1-fast-generate-preview/operations/abc123',
+      done: false,
+    });
+  };
+
+  const submitted = await onRequestPost(
+    postContext({
+      provider: 'gemini',
+      prompt: 'Slow studio product orbit.',
+      imageUrls: ['https://cdn.example.com/product.jpg'],
+      size: '1280x720',
+      duration: 8,
+    }),
+  );
+  const submittedBody = await submitted.json();
+
+  assert.equal(submitted.status, 200);
+  assert.equal(submitCalls.length, 2);
+  assert.equal(
+    submitCalls[1].url,
+    'https://generativelanguage.googleapis.com/v1beta/models/' +
+      'veo-3.1-fast-generate-preview:predictLongRunning',
+  );
+  assert.equal(submitCalls[1].init.headers['x-goog-api-key'], 'gemini-key');
+  assert.deepEqual(JSON.parse(submitCalls[1].init.body), {
+    instances: [{
+      prompt: 'Slow studio product orbit.',
+      image: {
+        bytesBase64Encoded: 'AQID',
+        mimeType: 'image/jpeg',
+      },
+    }],
+    parameters: {
+      aspectRatio: '16:9',
+      durationSeconds: 8,
+      resolution: '720p',
+    },
+  });
+  assert.equal(submittedBody.provider, 'gemini');
+  assert.equal(
+    submittedBody.taskId,
+    'models/veo-3.1-fast-generate-preview/operations/abc123',
+  );
+  assert.equal(submittedBody.status, 'RUNNING');
+
+  const queryCalls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    queryCalls.push({ url: String(url), init });
+    if (queryCalls.length === 1) {
+      return Response.json({
+        name: 'models/veo-3.1-fast-generate-preview/operations/abc123',
+        done: true,
+        response: {
+          generateVideoResponse: {
+            generatedSamples: [{
+              video: {
+                uri: 'https://generativelanguage.googleapis.com/download/video',
+              },
+            }],
+          },
+        },
+      });
+    }
+    return new Response(new Uint8Array([4, 5, 6]), {
+      headers: { 'Content-Type': 'video/mp4' },
+    });
+  };
+
+  const operation =
+    'models/veo-3.1-fast-generate-preview/operations/abc123';
+  const queryContext = getContext(encodeURIComponent(operation), 'gemini');
+  const queried = await onRequestGet(queryContext);
+  const queriedBody = await queried.json();
+
+  assert.equal(queried.status, 200);
+  assert.equal(
+    queryCalls[0].url,
+    'https://generativelanguage.googleapis.com/v1beta/' + operation,
+  );
+  assert.equal(queryCalls[0].init.headers['x-goog-api-key'], 'gemini-key');
+  assert.equal(
+    queryCalls[1].init.headers['x-goog-api-key'],
+    'gemini-key',
+  );
+  assert.equal(queriedBody.provider, 'gemini');
+  assert.equal(queriedBody.status, 'SUCCEEDED');
+  assert.deepEqual(queriedBody.video, {
+    base64: 'BAUG',
+    mimeType: 'video/mp4',
+  });
 });

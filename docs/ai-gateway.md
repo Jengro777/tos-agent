@@ -1,4 +1,11 @@
-# OpenAI / 阿里云百炼 / DeepSeek / 智谱系统默认模型
+# OpenAI / 阿里云百炼 / DeepSeek / 智谱 / Gemini 系统默认模型
+
+Gemini 接口以 Google AI Studio 官方文档为准：
+
+- [Gemini API 文档](https://ai.google.dev/gemini-api/docs)
+- [生成内容 REST API](https://ai.google.dev/api/generate-content)
+- [查询模型列表](https://ai.google.dev/api/models)
+- [文件输入方式](https://ai.google.dev/gemini-api/docs/file-input-methods)
 
 智谱接口以 BigModel 官方文档为准：
 
@@ -22,17 +29,17 @@
 Flutter Web
 → POST /api/ai/chat
 → Cloudflare Pages Function
-→ OpenAI / 阿里云百炼 / DeepSeek / 智谱
+→ OpenAI / 阿里云百炼 / DeepSeek / 智谱 / Gemini
 
 SKU 规格图
 → POST /api/ai/image
 → Cloudflare Pages Function
-→ 阿里云百炼图片模型 / OpenAI GPT Image / 智谱 GLM-Image
+→ 阿里云百炼图片模型 / OpenAI GPT Image / 智谱 GLM-Image / Gemini Image
 
 商品视频
 → POST /api/ai/video
 → Cloudflare Pages Function
-→ OpenAI Sora / 千问万相 / 智谱 CogVideoX
+→ OpenAI Sora / 千问万相 / 智谱 CogVideoX / Gemini Veo
 → GET /api/ai/video?taskId=...
 ```
 
@@ -49,19 +56,23 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 | `DASHSCOPE_API_KEY` | Secret | 阿里云百炼 API Key，必须与地域和业务空间匹配 |
 | `DEEPSEEK_API_KEY` | Secret | DeepSeek API Key |
 | `ZHIPU_API_KEY` | Secret | 智谱 BigModel 标准模型 API Key |
+| `GEMINI_API_KEY` | Secret | Google AI Studio / Gemini API Key |
 | `AI_ALLOWED_ORIGINS` | Variable | 可选，额外允许的来源，逗号分隔 |
-| `AI_IMAGE_PROVIDER` | Variable | 可选，`qwen`、`openai` 或 `zhipu`；未设置时按已配置 Key 选择 |
+| `AI_IMAGE_PROVIDER` | Variable | 可选，`qwen`、`openai`、`zhipu` 或 `gemini`；未设置时按已配置 Key 选择 |
 | `OPENAI_IMAGE_MODEL` | Variable | 可选，默认 `gpt-image-2` |
 | `QWEN_IMAGE_MODEL` | Variable | 可选，默认 `qwen-image-3.0-pro` |
 | `ZHIPU_IMAGE_MODEL` | Variable | 可选，默认 `glm-image` |
+| `GEMINI_IMAGE_MODEL` | Variable | 可选，默认 `gemini-3.1-flash-image` |
 | `ZHIPU_IMAGE_WATERMARK_ENABLED` | Variable | 可选，`true` 时启用智谱图片水印，默认关闭 |
-| `AI_VIDEO_PROVIDER` | Variable | 可选，`openai`、`qwen` 或 `zhipu`；客户端未传服务商时使用，默认 `zhipu` |
+| `AI_VIDEO_PROVIDER` | Variable | 可选，`openai`、`qwen`、`zhipu` 或 `gemini`；客户端未传服务商时使用，默认 `zhipu` |
 | `OPENAI_VIDEO_MODEL` | Variable | 可选，默认 `sora-2` |
 | `QWEN_VIDEO_T2V_MODEL` | Variable | 可选，千问文生视频默认 `wan2.6-t2v` |
 | `QWEN_VIDEO_I2V_MODEL` | Variable | 可选，千问图生视频默认 `wan2.6-i2v-flash` |
 | `ZHIPU_VIDEO_MODEL` | Variable | 可选，默认 `cogvideox-3` |
+| `GEMINI_VIDEO_MODEL` | Variable | 可选，默认 `veo-3.1-fast-generate-preview` |
 | `ZHIPU_BASE_URL` | Variable | 可选，默认 `https://open.bigmodel.cn/api/paas/v4` |
 | `BAILIAN_BASE_URL` | Variable | 建议配置业务空间专属域名；未配置时使用北京地域 `https://dashscope.aliyuncs.com` |
+| `GEMINI_BASE_URL` | Variable | 可选，默认 `https://generativelanguage.googleapis.com/v1beta` |
 
 Worker 会直接调用：
 
@@ -80,6 +91,11 @@ OpenAI 视频 → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/opena
 智谱生图 → https://open.bigmodel.cn/api/paas/v4/images/generations
 智谱视频 → https://open.bigmodel.cn/api/paas/v4/videos/generations
 智谱结果 → https://open.bigmodel.cn/api/paas/v4/async-result/<id>
+Gemini 文本 → https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent
+Gemini 模型 → https://generativelanguage.googleapis.com/v1beta/models
+Gemini 图片 → https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent
+Gemini 视频 → https://generativelanguage.googleapis.com/v1beta/models/<model>:predictLongRunning
+Gemini 结果 → https://generativelanguage.googleapis.com/v1beta/<operation-name>
 ```
 
 阿里云百炼文本和图像接口直接使用 Pages Secret，不经过只声明了 OpenAI/DeepSeek 的
@@ -169,6 +185,11 @@ OpenAI 使用 `/v1/models`，DeepSeek 使用 `/models`，千问使用百炼 `/ap
 使用，不写入目录响应。
 返回内容包含真实模型 ID、显示名、上下文窗口、输出上限及输入/输出模态。
 新增、下线或改名模型后，客户端刷新模型目录即可同步。
+
+Gemini 使用 `GET /v1beta/models?pageSize=1000` 查询当前 Key 可访问的模型，并按
+`nextPageToken` 自动翻页。目录只保留 `supportedGenerationMethods` 含
+`generateContent` 的模型，资源名 `models/gemini-*` 会转换为客户端可直接使用的
+`gemini-*` ID。
 
 ## API 请求
 
@@ -273,6 +294,45 @@ Worker 会：
 商品生成请求使用 `maxOutputTokens: 12000`；Worker 接受 64–16000 的输出上限。
 文本 Prompt 合计最多 200000 字符，请求体最多 12 MiB（同时检查实际读取字节数）。
 
+Gemini 请求示例：
+
+```json
+{
+  "provider": "gemini",
+  "model": "gemini-3.8-flash",
+  "maxOutputTokens": 12000,
+  "payload": {
+    "system_instruction": {
+      "parts": [{ "text": "system prompt" }]
+    },
+    "contents": [{
+      "role": "user",
+      "parts": [
+        { "text": "Generate an English product listing." },
+        {
+          "inline_data": {
+            "mime_type": "image/png",
+            "data": "<base64>"
+          }
+        }
+      ]
+    }],
+    "generation_config": {
+      "response_mime_type": "application/json",
+      "response_json_schema": {}
+    }
+  }
+}
+```
+
+Gemini 图片既可直接传 PNG、JPEG、WebP、HEIC、HEIF Base64，也可通过公开 HTTPS
+地址使用 `file_data.file_uri`。视频理解使用同样结构并提供 `video/mp4`、
+`video/webm`、`video/quicktime` 或 `video/x-matroska`。Worker 会校验媒体数量、
+MIME、Base64、HTTPS 和 Schema，再转发到 Gemini `generateContent`。Gemini 图片生成
+通过 `generationConfig.responseModalities: ["TEXT", "IMAGE"]` 读取返回的
+`inlineData`。Gemini 视频生成调用 Veo `predictLongRunning`，完成后携带
+`x-goog-api-key` 下载视频。
+
 OpenAI `payload.input` 还支持带图片的消息数组：
 
 ```json
@@ -374,9 +434,9 @@ AI 生成会优先把已审核商品图作为图片编辑参考，提示词只�
 Secret。正式开放额度前仍需为 `/api/ai/image` 单独配置 Rate Limiting 和预算；当前
 Bearer Token 校验不能替代商家会话真实性校验。
 
-`POST /api/ai/image` 可接收可选的 `"provider": "qwen"`、`"openai"` 或
-`"zhipu"`。未指定时由 `AI_IMAGE_PROVIDER` 决定；未显式配置时按已配置的
-`DASHSCOPE_API_KEY`、`ZHIPU_API_KEY`、`OPENAI_API_KEY` 顺序选择。
+`POST /api/ai/image` 可接收可选的 `"provider": "qwen"`、`"openai"`、
+`"zhipu"` 或 `"gemini"`。未指定时由 `AI_IMAGE_PROVIDER` 决定；未显式配置时按已配置的
+`DASHSCOPE_API_KEY`、`ZHIPU_API_KEY`、`GEMINI_API_KEY`、`OPENAI_API_KEY` 顺序选择。
 千问 3.0 系列（百炼平台）请求 `response_format: b64_json`，图像编辑时接收 Data URL；其他系列
 使用 URL 后由 Worker 下载。两种结果都会统一转换为客户端现有的 `image.base64` 和
 `image.mimeType`。
@@ -421,7 +481,7 @@ Authorization: Bearer <当前店铺 Access Token>
 }
 ```
 
-`provider` 支持 `openai`、`qwen`、`zhipu`；未传时使用 `AI_VIDEO_PROVIDER`。
+`provider` 支持 `openai`、`qwen`、`zhipu`、`gemini`；未传时使用 `AI_VIDEO_PROVIDER`。
 `imageUrls` 可为空或单张首帧。智谱额外支持两张首尾帧。视频提示词最多 512 个字符。
 Worker 会把各服务商的 `queued`、`in_progress`、`PROCESSING`、`SUCCESS`、`FAILED`
 等状态统一为 `PENDING`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELED`。
@@ -430,7 +490,8 @@ Worker 会把各服务商的 `queued`、`in_progress`、`PROCESSING`、`SUCCESS`
 - OpenAI 使用 `/v1/videos`，完成后通过 `/v1/videos/<id>/content` 下载视频。
 - 千问根据是否带参考图选择文生视频或图生视频模型。
 - 智谱使用 CogVideoX，并通过异步结果读取视频。
-- 三家完成后均优先把视频上传到商家素材存储并回填链接；下载或上传失败时，千问和智谱保留其临时 URL 作为回退。
+- Gemini 使用 Veo `predictLongRunning` 操作，查询完成后从生成的视频 URI 下载。
+- 四家完成后均优先把视频上传到商家素材存储并回填链接；下载或上传失败时保留其临时 URL 作为回退。
 
 官方接口参考：
 
@@ -438,3 +499,4 @@ Worker 会把各服务商的 `queued`、`in_progress`、`PROCESSING`、`SUCCESS`
 - [千问万相文生视频](https://help.aliyun.com/zh/model-studio/legacy-wan-text-to-video-api-reference)
 - [千问万相图生视频](https://help.aliyun.com/zh/model-studio/legacy-image-to-video-api-reference)
 - [智谱视频生成](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E8%A7%86%E9%A2%91%E7%94%9F%E6%88%90%E5%BC%82%E6%AD%A5)
+- [Gemini Veo 视频生成](https://ai.google.dev/gemini-api/docs/veo)

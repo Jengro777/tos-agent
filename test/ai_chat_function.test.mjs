@@ -25,6 +25,7 @@ function context(body, headers = {}) {
       DASHSCOPE_API_KEY: 'test-key',
       DEEPSEEK_API_KEY: 'test-key',
       ZHIPU_API_KEY: 'test-key',
+      GEMINI_API_KEY: 'test-key',
     },
   };
 }
@@ -296,6 +297,106 @@ test('rejects invalid or insecure Zhipu media URLs before calling upstream', asy
       model: 'glm-5.3-flash',
       payload: {
         messages: [{ role: 'user', content: [block] }],
+      },
+    }));
+    assert.equal(response.status, 400);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('routes Gemini content with native multimodal and structured fields', async () => {
+  const calls = mockUpstream();
+  const response = await onRequestPost(context({
+    provider: 'gemini',
+    model: 'models/gemini-3.8-flash',
+    maxOutputTokens: 12000,
+    payload: {
+      system_instruction: {
+        parts: [{ text: 'Return a product listing.' }],
+      },
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: 'Describe this product.' },
+          {
+            inline_data: {
+              mime_type: 'image/png',
+              data: 'aW1hZ2U=',
+            },
+          },
+          {
+            file_data: {
+              mime_type: 'image/jpeg',
+              file_uri: 'https://cdn.example.com/product.jpg',
+            },
+          },
+        ],
+      }],
+      generation_config: {
+        response_mime_type: 'application/json',
+        response_json_schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { title: { type: 'string' } },
+        },
+        temperature: 0.4,
+      },
+    },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    calls[0].url,
+    'https://generativelanguage.googleapis.com/v1beta/models/' +
+      'gemini-3.8-flash:generateContent',
+  );
+  assert.equal(calls[0].headers['x-goog-api-key'], 'test-key');
+  assert.equal(calls[0].body.model, undefined);
+  assert.deepEqual(calls[0].body.systemInstruction, {
+    parts: [{ text: 'Return a product listing.' }],
+  });
+  assert.deepEqual(calls[0].body.contents[0].parts[1], {
+    inline_data: { mime_type: 'image/png', data: 'aW1hZ2U=' },
+  });
+  assert.equal(calls[0].body.generationConfig.maxOutputTokens, 12000);
+  assert.equal(
+    calls[0].body.generationConfig.responseMimeType,
+    'application/json',
+  );
+  assert.equal(
+    calls[0].body.generationConfig.responseJsonSchema.type,
+    'object',
+  );
+  assert.equal(calls[0].body.generationConfig.temperature, 0.4);
+});
+
+test('rejects malformed Gemini media before calling upstream', async () => {
+  const calls = mockUpstream();
+  for (const part of [
+    {
+      inline_data: {
+        mime_type: 'image/gif',
+        data: 'R0lGODlhAQABAIAAAAAAAP///yw=',
+      },
+    },
+    {
+      inline_data: {
+        mime_type: 'image/png',
+        data: 'not base64',
+      },
+    },
+    {
+      file_data: {
+        mime_type: 'image/png',
+        file_uri: 'http://example.com/product.png',
+      },
+    },
+  ]) {
+    const response = await onRequestPost(context({
+      provider: 'gemini',
+      model: 'gemini-3.8-flash',
+      payload: {
+        contents: [{ role: 'user', parts: [part] }],
       },
     }));
     assert.equal(response.status, 400);

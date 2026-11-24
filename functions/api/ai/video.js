@@ -4,7 +4,8 @@ const maxReferenceBytes = 20 * 1024 * 1024;
 const maxOpenAiVideoBytes = 50 * 1024 * 1024;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
-const supportedProviders = new Set(['openai', 'qwen', 'zhipu']);
+const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
+const supportedProviders = new Set(['openai', 'qwen', 'zhipu', 'gemini']);
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -57,6 +58,7 @@ function gatewayHeaders(env) {
 function providerLabel(provider) {
   if (provider === 'openai') return 'OpenAI';
   if (provider === 'qwen') return '阿里云百炼 · 千问直连';
+  if (provider === 'gemini') return 'Google Gemini API';
   return '智谱 BigModel 直连';
 }
 
@@ -107,6 +109,20 @@ function providerConfig(env, provider) {
         'X-DashScope-Async': 'enable',
       },
       route: '阿里云百炼 · 千问直连',
+    };
+  }
+
+  if (provider === 'gemini') {
+    const apiKey = env.GEMINI_API_KEY?.trim();
+    if (!apiKey) throw new Error('Gemini 视频生成未配置 GEMINI_API_KEY');
+    return {
+      baseUrl:
+        env.GEMINI_BASE_URL?.trim().replace(/\/+$/, '') || geminiBaseUrl,
+      headers: {
+        'x-goog-api-key': apiKey,
+        'Content-Type': 'application/json',
+      },
+      route: 'Google Gemini API 直连',
     };
   }
 
@@ -253,11 +269,14 @@ async function videoResponse(response, fallbackError) {
   };
 }
 
-async function downloadVideo(value) {
+async function downloadVideo(value, headers = {}) {
   let response;
   try {
     response = await fetch(value, {
-      headers: { Accept: 'video/mp4,video/webm,video/quicktime' },
+      headers: {
+        ...headers,
+        Accept: 'video/mp4,video/webm,video/quicktime',
+      },
       signal: AbortSignal.timeout(120_000),
     });
   } catch {
@@ -358,6 +377,9 @@ function durationFor(provider, value) {
   }
   if (provider === 'zhipu') {
     return [5, 10].includes(parsed) ? parsed : 5;
+  }
+  if (provider === 'gemini') {
+    return [4, 6, 8].includes(parsed) ? parsed : 8;
   }
   return Number.isInteger(parsed) && parsed >= 2 && parsed <= 15 ? parsed : 5;
 }
@@ -516,6 +538,80 @@ async function submitZhipu(config, {
   });
 }
 
+async function submitGemini(config, {
+  prompt,
+  model,
+  imageUrls,
+  size,
+  duration,
+}) {
+  let image;
+  if (imageUrls.length === 1) {
+    const blob = await referenceBlob(imageUrls[0]);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    image = {
+      bytesBase64Encoded: bytesToBase64(bytes),
+      mimeType: blob.type,
+    };
+  }
+  const normalizedSize =
+    typeof size === 'string' ? size.replace('*', 'x') : '1920x1080';
+  const [width, height] = normalizedSize.split('x').map(Number);
+  const aspectRatio =
+    Number.isFinite(width) && Number.isFinite(height) && height > width
+      ? '9:16'
+      : '16:9';
+  const response = await fetch(
+    `${config.baseUrl}/models/${encodeURIComponent(model)}:predictLongRunning`,
+    {
+      method: 'POST',
+      headers: config.headers,
+      body: JSON.stringify({
+        instances: [
+          {
+            prompt,
+            ...(image ? { image } : {}),
+          },
+        ],
+        parameters: {
+          aspectRatio,
+          durationSeconds: duration,
+          resolution: '720p',
+        },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    },
+  );
+  const text = await response.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    result = { error: text.slice(0, 500) };
+  }
+  if (!response.ok) {
+    return {
+      error: upstreamError(result, 'Gemini 视频任务提交失败'),
+      status: response.status,
+    };
+  }
+  return normalizedTask({
+    provider: 'gemini',
+    taskId:
+      typeof result?.name === 'string'
+        ? result.name
+        : typeof result?.operation?.name === 'string'
+          ? result.operation.name
+          : '',
+    status: result?.done === true ? 'SUCCEEDED' : 'RUNNING',
+    requestId:
+      response.headers.get('x-goog-request-id') ??
+      response.headers.get('x-request-id'),
+    message: result?.error?.message,
+    model,
+  });
+}
+
 async function submitVideo({ request, env }) {
   if (!allowedOrigin(request, env)) {
     return jsonResponse({ error: '不允许的请求来源' }, 403);
@@ -580,7 +676,10 @@ async function submitVideo({ request, env }) {
       ? env.OPENAI_VIDEO_MODEL?.trim() || 'sora-2'
       : provider === 'qwen'
         ? qwenModel(env, null, hasImage)
-        : env.ZHIPU_VIDEO_MODEL?.trim() || 'cogvideox-3');
+        : provider === 'gemini'
+          ? env.GEMINI_VIDEO_MODEL?.trim() ||
+            'veo-3.1-fast-generate-preview'
+          : env.ZHIPU_VIDEO_MODEL?.trim() || 'cogvideox-3');
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
     return jsonResponse({ error: '视频模型名称无效' }, 400);
   }
@@ -625,16 +724,24 @@ async function submitVideo({ request, env }) {
               duration,
               withAudio: body.withAudio !== false,
             })
-          : await submitZhipu(config, {
-              prompt,
-              model,
-              imageUrls,
-              quality,
-              withAudio: body.withAudio !== false,
-              size,
-              fps,
-              duration,
-            });
+          : provider === 'gemini'
+            ? await submitGemini(config, {
+                prompt,
+                model,
+                imageUrls,
+                size,
+                duration,
+              })
+            : await submitZhipu(config, {
+                prompt,
+                model,
+                imageUrls,
+                quality,
+                withAudio: body.withAudio !== false,
+                size,
+                fps,
+                duration,
+              });
   } catch {
     return jsonResponse(
       { error: `${providerLabel(provider)}视频任务提交超时`, upstream: config.route },
@@ -784,6 +891,63 @@ async function queryZhipu(config, taskId) {
   }));
 }
 
+async function queryGemini(config, taskId) {
+  const response = await fetch(`${config.baseUrl}/${taskId}`, {
+    headers: config.headers,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const text = await response.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    result = { error: text.slice(0, 500) };
+  }
+  if (!response.ok) {
+    return {
+      error: upstreamError(result, 'Gemini 视频任务查询失败'),
+      status: response.status,
+    };
+  }
+  const operationError = result?.error ?? result?.response?.error;
+  const generated =
+    result?.response?.generateVideoResponse?.generatedSamples ??
+    result?.response?.generatedVideos ??
+    [];
+  const urls = Array.isArray(generated)
+    ? generated
+        .map((item) => item?.video?.uri ?? item?.videoUri ?? item?.uri)
+        .filter((url) => typeof url === 'string' && url.length > 0)
+    : [];
+  const task = normalizedTask({
+    provider: 'gemini',
+    taskId: result?.name || taskId,
+    status:
+      operationError || result?.done === true
+        ? operationError
+          ? 'FAILED'
+          : 'SUCCEEDED'
+        : 'RUNNING',
+    requestId:
+      response.headers.get('x-goog-request-id') ??
+      response.headers.get('x-request-id'),
+    message: operationError?.message,
+    model: result?.metadata?.model,
+    urls,
+  });
+  if (task.status !== 'SUCCEEDED' || urls.length === 0) return task;
+  try {
+    return {
+      ...task,
+      video: await downloadVideo(urls[0], {
+        'x-goog-api-key': config.headers['x-goog-api-key'],
+      }),
+    };
+  } catch {
+    return task;
+  }
+}
+
 async function queryVideo({ request, env }) {
   if (!allowedOrigin(request, env)) {
     return jsonResponse({ error: '不允许的请求来源' }, 403);
@@ -793,7 +957,11 @@ async function queryVideo({ request, env }) {
   }
   const url = new URL(request.url);
   const taskId = url.searchParams.get('taskId')?.trim() ?? '';
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(taskId)) {
+  if (
+    taskId.length > 512 ||
+    taskId.includes('..') ||
+    !/^[A-Za-z0-9][A-Za-z0-9._~/-]*$/.test(taskId)
+  ) {
     return jsonResponse({ error: '视频任务 ID 无效' }, 400);
   }
   let provider;
@@ -816,7 +984,9 @@ async function queryVideo({ request, env }) {
         ? await queryOpenAi(config, taskId)
         : provider === 'qwen'
           ? await queryQwen(config, taskId)
-          : await queryZhipu(config, taskId);
+          : provider === 'gemini'
+            ? await queryGemini(config, taskId)
+            : await queryZhipu(config, taskId);
   } catch (error) {
     return jsonResponse(
       {

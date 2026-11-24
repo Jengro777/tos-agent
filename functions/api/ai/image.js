@@ -4,6 +4,7 @@ const maxReferenceBytes = 15 * 1024 * 1024;
 const maxOutputBytes = 25 * 1024 * 1024;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
+const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -93,9 +94,29 @@ function zhipuUpstream(env, operation) {
   };
 }
 
-function imageUpstream(env, provider, operation) {
+function geminiUpstream(env, model) {
+  const directKey = env.GEMINI_API_KEY?.trim();
+  if (!directKey) {
+    throw new Error('Gemini 图片生成未配置 GEMINI_API_KEY');
+  }
+  const baseUrl =
+    env.GEMINI_BASE_URL?.trim().replace(/\/+$/, '') || geminiBaseUrl;
+  return {
+    url:
+      `${baseUrl}/models/${encodeURIComponent(model)}` +
+      ':generateContent',
+    headers: {
+      'x-goog-api-key': directKey,
+      'Content-Type': 'application/json',
+    },
+    route: 'Google Gemini API 直连',
+  };
+}
+
+function imageUpstream(env, provider, operation, model) {
   if (provider === 'qwen') return qwenUpstream(env, operation);
   if (provider === 'zhipu') return zhipuUpstream(env, operation);
+  if (provider === 'gemini') return geminiUpstream(env, model);
   if (gatewayConfigured(env)) {
     const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
     const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
@@ -124,20 +145,21 @@ function resolveImageProvider(env, requestedProvider) {
       ? requestedProvider.trim().toLowerCase()
       : '';
   if (requested) {
-    if (!['openai', 'qwen', 'zhipu'].includes(requested)) {
+    if (!['openai', 'qwen', 'zhipu', 'gemini'].includes(requested)) {
       throw new Error('不支持的图片生成服务商');
     }
     return requested;
   }
   const configured = env.AI_IMAGE_PROVIDER?.trim().toLowerCase();
   if (configured) {
-    if (!['openai', 'qwen', 'zhipu'].includes(configured)) {
+    if (!['openai', 'qwen', 'zhipu', 'gemini'].includes(configured)) {
       throw new Error('AI_IMAGE_PROVIDER 配置无效');
     }
     return configured;
   }
   if (env.DASHSCOPE_API_KEY?.trim()) return 'qwen';
   if (env.ZHIPU_API_KEY?.trim()) return 'zhipu';
+  if (env.GEMINI_API_KEY?.trim()) return 'gemini';
   return 'openai';
 }
 
@@ -221,6 +243,28 @@ function upstreamErrorMessage(result, fallback) {
 }
 
 async function resultImage(result) {
+  const geminiParts = Array.isArray(result?.candidates)
+    ? result.candidates.flatMap(
+        (candidate) => candidate?.content?.parts ?? [],
+      )
+    : [];
+  const geminiImage = geminiParts.find((part) => {
+    const inline = part?.inlineData ?? part?.inline_data;
+    const mimeType = inline?.mimeType ?? inline?.mime_type;
+    return (
+      typeof inline?.data === 'string' &&
+      typeof mimeType === 'string' &&
+      mimeType.startsWith('image/')
+    );
+  });
+  if (geminiImage) {
+    const inline = geminiImage.inlineData ?? geminiImage.inline_data;
+    return {
+      base64: inline.data,
+      mimeType: inline.mimeType ?? inline.mime_type,
+      revisedPrompt: null,
+    };
+  }
   const choices = result?.output?.choices;
   const contentImages = Array.isArray(choices)
     ? choices
@@ -334,14 +378,16 @@ async function generateImage({ request, env }) {
       ? env.QWEN_IMAGE_MODEL?.trim() || 'qwen-image-3.0-pro'
       : provider === 'zhipu'
         ? env.ZHIPU_IMAGE_MODEL?.trim() || 'glm-image'
-        : env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2');
+        : provider === 'gemini'
+          ? env.GEMINI_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-image'
+          : env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2');
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
     return jsonResponse({ error: '图片模型名称无效' }, 400);
   }
   const operation = referenceUrl ? 'edits' : 'generations';
   let upstream;
   try {
-    upstream = imageUpstream(env, provider, operation);
+    upstream = imageUpstream(env, provider, operation, model);
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
@@ -401,6 +447,33 @@ async function generateImage({ request, env }) {
       watermark_enabled:
         env.ZHIPU_IMAGE_WATERMARK_ENABLED?.trim().toLowerCase() === 'true',
     });
+  } else if (provider === 'gemini') {
+    const parts = [{ text: prompt }];
+    if (referenceUrl) {
+      let reference;
+      try {
+        reference = await referenceBlob(referenceUrl);
+      } catch (error) {
+        return jsonResponse({ error: error.message }, 400);
+      }
+      const bytes = new Uint8Array(await reference.blob.arrayBuffer());
+      parts.push({
+        inline_data: {
+          mime_type: reference.mimeType,
+          data: bytesToBase64(bytes),
+        },
+      });
+    }
+    headers = {
+      ...headers,
+      'Content-Type': 'application/json',
+    };
+    requestBody = JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: {
+        responseModalities: ['TEXT', 'IMAGE'],
+      },
+    });
   } else if (referenceUrl) {
     let reference;
     try {
@@ -442,7 +515,11 @@ async function generateImage({ request, env }) {
       headers,
       body: requestBody,
       signal: AbortSignal.timeout(
-        provider === 'qwen' ? 600_000 : provider === 'zhipu' ? 180_000 : 110_000,
+        provider === 'qwen'
+          ? 600_000
+          : provider === 'zhipu' || provider === 'gemini'
+            ? 180_000
+            : 110_000,
       ),
     });
   } catch {
@@ -477,7 +554,8 @@ async function generateImage({ request, env }) {
       upstream: route,
       requestId:
         response.headers.get('cf-aig-request-id') ??
-        response.headers.get('x-request-id'),
+        response.headers.get('x-request-id') ??
+        response.headers.get('x-goog-request-id'),
       image,
     });
   } catch (error) {

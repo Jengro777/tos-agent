@@ -3278,7 +3278,7 @@ class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
               ),
               const SizedBox(height: 6),
               const Text(
-                '根据当前模型服务商使用 OpenAI Sora、千问万相或智谱 CogVideoX 异步生成。若已有商品图，会自动作为首帧参考。',
+                '根据当前模型服务商使用 OpenAI Sora、千问万相、智谱 CogVideoX 或 Gemini Veo 异步生成。若已有商品图，会自动作为首帧参考。',
                 style: TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 12,

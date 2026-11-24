@@ -71,4 +71,24 @@ void main() {
     expect(messages.first['role'], 'system');
     expect(messages.first['content'], contains('publish_product_response'));
   });
+
+  test('Gemini locks native generationConfig to a JSON schema', () {
+    final request = StructuredModelRequestBuilder.build(
+      provider: StructuredModelProvider.gemini,
+      model: 'gemini-3.8-flash',
+      systemPrompt: 'Generate a product listing.',
+      userPrompt: 'Create the listing.',
+      purpose: StructuredModelPurpose.publishProduct,
+    );
+
+    expect(request.usesGemini, isTrue);
+    expect(request.locksJsonResponse, isTrue);
+    expect(request.payload.containsKey('messages'), isFalse);
+    expect(request.payload.containsKey('input'), isFalse);
+    final contents = request.payload['contents'] as List;
+    expect(contents.single['role'], 'user');
+    final config = request.payload['generation_config'] as Map<String, dynamic>;
+    expect(config['response_mime_type'], 'application/json');
+    expect(config['response_json_schema'], publishProductResponseJsonSchema);
+  });
 }

@@ -11,6 +11,7 @@ import '../models/model_capabilities.dart';
 import '../models/seller_account.dart';
 import '../models/sku_spec_image.dart';
 import '../services/ai_gateway_service.dart';
+import '../services/gemini_response.dart';
 import '../services/product_generation_service.dart';
 import '../services/product_material_validation.dart';
 import '../services/upload_types.dart';
@@ -160,6 +161,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
               'qwen' => '千问',
               'deepseek' => '深度求索',
               'zhipu' => '智谱',
+              'gemini' => 'Gemini',
               _ => model.ownedBy,
             },
             credential: switch (model.provider) {
@@ -167,6 +169,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
               'qwen' => 'DASHSCOPE_API_KEY · 系统默认',
               'deepseek' => 'DEEPSEEK_API_KEY · 系统默认',
               'zhipu' => 'ZHIPU_API_KEY · 系统默认',
+              'gemini' => 'GEMINI_API_KEY · 系统默认',
               _ => '系统默认',
             },
           ),
@@ -207,6 +210,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         normalized.startsWith('qwen') || normalized.startsWith('qvq');
     final isZhipu =
         normalized.startsWith('glm-') || normalized.startsWith('cogview');
+    final isGemini = normalized.startsWith('gemini-');
     return _PublisherModelOption(
       model: model,
       provider: isDeepSeek
@@ -215,6 +219,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
           ? '千问'
           : isZhipu
           ? '智谱'
+          : isGemini
+          ? 'Gemini'
           : 'OpenAI',
       credential: isDeepSeek
           ? 'DEEPSEEK_API_KEY · 系统默认'
@@ -222,6 +228,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
           ? 'DASHSCOPE_API_KEY · 系统默认'
           : isZhipu
           ? 'ZHIPU_API_KEY · 系统默认'
+          : isGemini
+          ? 'GEMINI_API_KEY · 系统默认'
           : 'OPENAI_API_KEY · 系统默认',
     );
   }
@@ -524,6 +532,17 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     }
     final session = await widget.onEnsureActiveStore?.call() ?? store;
     final service = _merchantService(session);
+    final option = _modelOptions.firstWhere(
+      (item) => item.model == _defaultModel,
+      orElse: () => _fallbackModelOption(_defaultModel),
+    );
+    final imageProvider = switch (option.provider) {
+      'OpenAI' => 'openai',
+      '千问' => 'qwen',
+      '智谱' => 'zhipu',
+      'Gemini' => 'gemini',
+      _ => null,
+    };
     var referenceImageUrl = request.referenceImageUrls.firstOrNull;
     final referenceUpload =
         request.referenceUpload ??
@@ -539,6 +558,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       session: session,
       prompt: request.prompt,
       referenceImageUrl: referenceImageUrl,
+      provider: imageProvider,
     );
     final extension = switch (generated.mimeType) {
       'image/jpeg' => 'jpg',
@@ -578,8 +598,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       'OpenAI' => 'openai',
       '千问' => 'qwen',
       '智谱' => 'zhipu',
+      'Gemini' => 'gemini',
       _ => throw AiGatewayException(
-        '${option.provider} 暂不支持视频生成，请切换为 OpenAI、千问或智谱模型',
+        '${option.provider} 暂不支持视频生成，请切换为 OpenAI、千问、智谱或 Gemini 模型',
       ),
     };
     final service = _merchantService(session);
@@ -642,15 +663,13 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       (item) => item.model == _defaultModel,
       orElse: () => _fallbackModelOption(_defaultModel),
     );
-    if (option.provider != '智谱') {
-      throw const AiGatewayException(
-        '视频理解当前仅接入智谱，请先将默认模型切换为智谱 GLM-5.3-Flash 等视觉模型',
-      );
+    if (option.provider != '智谱' && option.provider != 'Gemini') {
+      throw const AiGatewayException('视频理解当前支持智谱和 Gemini，请先将默认模型切换为对应视觉模型');
     }
     final session = await widget.onEnsureActiveStore?.call() ?? store;
     final reply = await _aiGateway.analyzeVideo(
       session: session,
-      provider: 'zhipu',
+      provider: option.provider == 'Gemini' ? 'gemini' : 'zhipu',
       model: option.model,
       videoUrl: videoUrl,
       prompt:
@@ -660,23 +679,28 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
           'prices, inventory or guarantees. If text is unreadable or the video '
           'cannot be inspected, say so explicitly.',
     );
-    final choices = reply.result['choices'];
-    if (choices is List && choices.isNotEmpty && choices.first is Map) {
-      final message = (choices.first as Map)['message'];
-      if (message is Map) {
-        final content = message['content'];
-        if (content is String && content.trim().isNotEmpty) {
-          return content.trim();
-        }
-        if (content is List) {
-          final text = content
-              .whereType<Map>()
-              .where((part) => part['type'] == 'text')
-              .map((part) => part['text'])
-              .whereType<String>()
-              .join('\n')
-              .trim();
-          if (text.isNotEmpty) return text;
+    if (option.provider == 'Gemini') {
+      final text = geminiResponseText(reply.result);
+      if (text != null && text.isNotEmpty) return text;
+    } else {
+      final choices = reply.result['choices'];
+      if (choices is List && choices.isNotEmpty && choices.first is Map) {
+        final message = (choices.first as Map)['message'];
+        if (message is Map) {
+          final content = message['content'];
+          if (content is String && content.trim().isNotEmpty) {
+            return content.trim();
+          }
+          if (content is List) {
+            final text = content
+                .whereType<Map>()
+                .where((part) => part['type'] == 'text')
+                .map((part) => part['text'])
+                .whereType<String>()
+                .join('\n')
+                .trim();
+            if (text.isNotEmpty) return text;
+          }
         }
       }
     }

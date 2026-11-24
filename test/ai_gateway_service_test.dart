@@ -393,6 +393,49 @@ void main() {
     expect(captured['payload'], isNot(contains('messages')));
   });
 
+  test('uses native contents when testing Gemini', () async {
+    late Map<String, dynamic> captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'provider': 'gemini',
+            'model': 'gemini-3.8-flash',
+            'result': {
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'OK'},
+                    ],
+                  },
+                  'finishReason': 'STOP',
+                },
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    await service.testConnection(
+      session: authenticatedTestStore,
+      provider: 'gemini',
+      model: 'gemini-3.8-flash',
+    );
+
+    expect(captured['provider'], 'gemini');
+    final payload = captured['payload'] as Map<String, dynamic>;
+    expect(payload, contains('contents'));
+    expect(payload, isNot(contains('instructions')));
+    expect(payload, isNot(contains('messages')));
+  });
+
   test('queries Qwen response input items through pagination', () async {
     late http.Request captured;
     final service = AiGatewayService(

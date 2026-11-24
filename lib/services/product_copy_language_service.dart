@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/seller_account.dart';
 import 'ai_gateway_service.dart';
+import 'gemini_response.dart';
 
 /// Audits actual language independently from the request writing listing copy.
 class ProductCopyLanguageService {
@@ -17,12 +18,33 @@ class ProductCopyLanguageService {
   }) async {
     final input = jsonEncode(listing);
     final usesChatCompletions = provider == 'deepseek' || provider == 'zhipu';
+    final usesGemini = provider == 'gemini';
     final reply = await gateway.chat(
       session: session,
       provider: provider,
       model: model,
       maxOutputTokens: 1200,
-      payload: !usesChatCompletions
+      payload: usesGemini
+          ? {
+              'system_instruction': {
+                'parts': [
+                  {'text': _instructions},
+                ],
+              },
+              'contents': [
+                {
+                  'role': 'user',
+                  'parts': [
+                    {'text': input},
+                  ],
+                },
+              ],
+              'generation_config': {
+                'response_mime_type': 'application/json',
+                'response_json_schema': _schema,
+              },
+            }
+          : !usesChatCompletions
           ? {
               'instructions': _instructions,
               'input': input,
@@ -49,11 +71,19 @@ class ProductCopyLanguageService {
     try {
       final result = reply.result;
       if (result['error'] != null ||
-          (!usesChatCompletions && result['status'] != 'completed')) {
+          (!usesChatCompletions &&
+              !usesGemini &&
+              result['status'] != 'completed')) {
         throw const FormatException();
       }
       String? text;
-      if (!usesChatCompletions) {
+      if (usesGemini) {
+        final finishReason = geminiFinishReason(result);
+        if (finishReason != null && finishReason != 'STOP') {
+          throw const FormatException();
+        }
+        text = geminiResponseText(result);
+      } else if (!usesChatCompletions) {
         final output = result['output'];
         if (output is! List) throw const FormatException();
         final buffer = StringBuffer();

@@ -93,6 +93,7 @@ class _ModelPageState extends State<ModelPage> {
       ('qwen', _ModelSupplier.qwen),
       ('deepseek', _ModelSupplier.deepSeek),
       ('zhipu', _ModelSupplier.zhipu),
+      ('gemini', _ModelSupplier.gemini),
     ];
     final userModels = _models
         .where((model) => !model.managed)
@@ -183,6 +184,7 @@ class _ModelPageState extends State<ModelPage> {
       _ModelSupplier.qwen => 'qwen',
       _ModelSupplier.deepSeek => 'deepseek',
       _ModelSupplier.zhipu => 'zhipu',
+      _ModelSupplier.gemini => 'gemini',
       _ModelSupplier.compatible => null,
     };
     return provider == null ? null : _balances[provider];
@@ -200,7 +202,7 @@ class _ModelPageState extends State<ModelPage> {
     final catalog = _modelCatalog;
     if (catalog == null) return const [];
     final widgets = <Widget>[];
-    for (final provider in ['openai', 'qwen', 'deepseek', 'zhipu']) {
+    for (final provider in ['openai', 'qwen', 'deepseek', 'zhipu', 'gemini']) {
       final state = catalog.providers[provider];
       if (state == null || (state.available && state.models.isNotEmpty)) {
         continue;
@@ -245,6 +247,12 @@ class _ModelPageState extends State<ModelPage> {
       _ModelSupplier.zhipu:
           catalog
               ?.modelsFor('zhipu')
+              .map((model) => model.id)
+              .toList(growable: false) ??
+          const <String>[],
+      _ModelSupplier.gemini:
+          catalog
+              ?.modelsFor('gemini')
               .map((model) => model.id)
               .toList(growable: false) ??
           const <String>[],
@@ -375,6 +383,7 @@ class _ModelPageState extends State<ModelPage> {
           _ModelSupplier.qwen => 'qwen',
           _ModelSupplier.deepSeek => 'deepseek',
           _ModelSupplier.zhipu => 'zhipu',
+          _ModelSupplier.gemini => 'gemini',
           _ModelSupplier.compatible => null,
         };
         if (provider == null) {
@@ -474,7 +483,7 @@ class _ModelPageState extends State<ModelPage> {
         ),
         SizedBox(height: 7),
         Text(
-          '连接 OpenAI 兼容协议模型，为商品生成和优化提供能力。',
+          '连接 OpenAI、Gemini 等服务商模型，为商品生成和优化提供能力。',
           style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
@@ -711,7 +720,7 @@ class _CompatibilityNotice extends StatelessWidget {
           const SizedBox(width: 11),
           const Expanded(
             child: Text(
-              'OpenAI、千问、DeepSeek 和智谱使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
+              'OpenAI、千问、DeepSeek、智谱和 Gemini 使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
@@ -981,9 +990,11 @@ class _ModelCard extends StatelessWidget {
                         ),
                       ),
               );
-              final protocol = const _ModelMetadata(
+              final protocol = _ModelMetadata(
                 label: '接口协议',
-                value: 'OpenAI Compatible',
+                value: config.supplier == _ModelSupplier.gemini
+                    ? 'Gemini API'
+                    : 'OpenAI Compatible',
               );
               final balance = _ModelMetadata(
                 label: '账户余额',
@@ -1360,7 +1371,10 @@ class _UnavailableProviderCard extends StatelessWidget {
     final providerLabel = switch (provider) {
       'openai' => 'OpenAI',
       'qwen' => '千问',
-      _ => 'DeepSeek',
+      'deepseek' => 'DeepSeek',
+      'zhipu' => '智谱',
+      'gemini' => 'Gemini',
+      _ => provider,
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -1383,6 +1397,7 @@ class _UnavailableProviderCard extends StatelessWidget {
               switch (provider) {
                 'openai' => Icons.blur_circular_rounded,
                 'qwen' => Icons.auto_awesome_rounded,
+                'gemini' => Icons.auto_awesome_rounded,
                 _ => Icons.psychology_alt_outlined,
               },
               size: 18,
@@ -2059,6 +2074,14 @@ enum _ModelSupplier {
     icon: Icons.auto_awesome_motion_rounded,
     iconBackground: Color(0xFFEFF6FF),
     providerKey: 'zhipu',
+  ),
+  gemini(
+    label: 'Gemini',
+    modelSourceLabel: 'Google Gemini',
+    documentationUrl: 'https://ai.google.dev/gemini-api/docs/models',
+    icon: Icons.auto_awesome_rounded,
+    iconBackground: Color(0xFFEFF6FF),
+    providerKey: 'gemini',
   ),
   compatible(
     label: '兼容服务',

@@ -72,6 +72,17 @@ class ModelCapabilities {
       );
     }
 
+    if (provider == 'Gemini') {
+      return ModelCapabilities(
+        provider: provider,
+        model: model,
+        imageUnderstanding: true,
+        videoUnderstanding: true,
+        imageGeneration: true,
+        videoGeneration: true,
+      );
+    }
+
     return ModelCapabilities(
       provider: provider,
       model: model,

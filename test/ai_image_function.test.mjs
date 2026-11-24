@@ -274,3 +274,68 @@ test('does not silently discard a reference image for Zhipu text-to-image', asyn
   assert.equal(response.status, 400);
   assert.equal(called, false);
 });
+
+test('generates a Gemini image edit from the product reference', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url) === 'https://cdn.example.com/product.jpg') {
+      return new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'Content-Type': 'image/jpeg' },
+      });
+    }
+    return Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            inlineData: {
+              mimeType: 'image/png',
+              data: 'Z2VtaW5pLWltYWdl',
+            },
+          }],
+        },
+      }],
+    });
+  };
+
+  const response = await onRequestPost(
+    context(
+      {
+        provider: 'gemini',
+        prompt: 'Change the product background to white.',
+        referenceImageUrl: 'https://cdn.example.com/product.jpg',
+      },
+      {
+        GEMINI_API_KEY: 'gemini-key',
+        GEMINI_IMAGE_MODEL: 'gemini-3.1-flash-image',
+      },
+    ),
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[1].url,
+    'https://generativelanguage.googleapis.com/v1beta/models/' +
+      'gemini-3.1-flash-image:generateContent',
+  );
+  assert.equal(calls[1].init.headers['x-goog-api-key'], 'gemini-key');
+  const requestBody = JSON.parse(calls[1].init.body);
+  assert.deepEqual(requestBody.contents[0].parts[0], {
+    text: 'Change the product background to white.',
+  });
+  assert.deepEqual(requestBody.contents[0].parts[1], {
+    inline_data: {
+      mime_type: 'image/jpeg',
+      data: 'AQID',
+    },
+  });
+  assert.deepEqual(requestBody.generationConfig.responseModalities, [
+    'TEXT',
+    'IMAGE',
+  ]);
+  assert.equal(body.provider, 'gemini');
+  assert.equal(body.image.base64, 'Z2VtaW5pLWltYWdl');
+  assert.equal(body.image.mimeType, 'image/png');
+});

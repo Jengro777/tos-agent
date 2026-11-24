@@ -66,4 +66,17 @@ void main() {
       expect(capabilities.supportsGeneration, isTrue);
     },
   );
+
+  test('Gemini supports multimodal understanding and media generation', () {
+    final capabilities = ModelCapabilities.resolve(
+      provider: 'Gemini',
+      model: 'gemini-3.8-flash',
+    );
+
+    expect(capabilities.imageUnderstanding, isTrue);
+    expect(capabilities.videoUnderstanding, isTrue);
+    expect(capabilities.imageGeneration, isTrue);
+    expect(capabilities.videoGeneration, isTrue);
+    expect(capabilities.supportsGeneration, isTrue);
+  });
 }

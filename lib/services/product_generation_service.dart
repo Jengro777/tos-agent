@@ -6,6 +6,7 @@ import '../models/product_output_policy.dart';
 import '../models/seller_account.dart';
 import '../widgets/prompt_editor_dialog.dart';
 import 'ai_gateway_service.dart';
+import 'gemini_response.dart';
 import 'product_copy_language_service.dart';
 import 'product_image_language_service.dart';
 import 'product_material_validation.dart';
@@ -36,7 +37,7 @@ class ProductGenerationService {
       if (upload.isImage) {
         if (resolvedProvider == StructuredModelProvider.deepSeek) {
           throw const AiGatewayException(
-            '当前生成接口不支持此模型的图片输入，请切换支持视觉的 OpenAI 或千问模型，或使用包含图片链接的文字素材',
+            '当前生成接口不支持此模型的图片输入，请切换支持视觉的 OpenAI、千问、智谱或 Gemini 模型，或使用包含图片链接的文字素材',
           );
         }
         final input = _imageInput(upload);
@@ -72,6 +73,7 @@ class ProductGenerationService {
             StructuredModelProvider.qwen => 'qwen',
             StructuredModelProvider.deepSeek => 'deepseek',
             StructuredModelProvider.zhipu => 'zhipu',
+            StructuredModelProvider.gemini => 'gemini',
           },
           supportsVision: resolvedProvider != StructuredModelProvider.deepSeek,
           imageUrls: {...candidateUrls, ...images}.toList(),
@@ -91,6 +93,7 @@ class ProductGenerationService {
       StructuredModelProvider.qwen => 'qwen',
       StructuredModelProvider.deepSeek => 'deepseek',
       StructuredModelProvider.zhipu => 'zhipu',
+      StructuredModelProvider.gemini => 'gemini',
     };
     final baseInput = <String, dynamic>{
       'user_instructions': userPrompt,
@@ -162,6 +165,42 @@ class ProductGenerationService {
             ],
           };
           payload['messages'] = messages;
+        } else if (resolvedProvider == StructuredModelProvider.gemini) {
+          final contents = (payload['contents'] as List)
+              .map((content) => Map<String, dynamic>.from(content as Map))
+              .toList(growable: false);
+          final userIndex = contents.lastIndexWhere(
+            (content) => content['role'] == 'user',
+          );
+          if (userIndex < 0) {
+            throw const AiGatewayException('AI 请求缺少用户消息');
+          }
+          final parts = (contents[userIndex]['parts'] as List)
+              .map((part) => Map<String, dynamic>.from(part as Map))
+              .toList(growable: true);
+          for (final url in images) {
+            if (url.startsWith('data:')) {
+              final comma = url.indexOf(',');
+              final header = comma < 0 ? '' : url.substring(5, comma);
+              final data = comma < 0 ? '' : url.substring(comma + 1);
+              final mimeType = header.split(';').first;
+              if (!mimeType.startsWith('image/') || data.isEmpty) {
+                throw const AiGatewayException('Gemini 图片素材格式无效');
+              }
+              parts.add({
+                'inline_data': {'mime_type': mimeType, 'data': data},
+              });
+            } else {
+              parts.add({
+                'file_data': {
+                  'mime_type': _imageMimeType(url),
+                  'file_uri': url,
+                },
+              });
+            }
+          }
+          contents[userIndex] = {...contents[userIndex], 'parts': parts};
+          payload['contents'] = contents;
         } else {
           payload['input'] = [
             {
@@ -256,7 +295,22 @@ StructuredModelProvider _provider(String model, {String? provider}) {
       normalized.startsWith('o4')) {
     return StructuredModelProvider.openAi;
   }
+  if (provider == 'Gemini' ||
+      provider == 'Google Gemini' ||
+      normalized.startsWith('gemini-')) {
+    return StructuredModelProvider.gemini;
+  }
   throw AiGatewayException('模型「$model」尚未配置真实 AI 服务');
+}
+
+String _imageMimeType(String url) {
+  final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+  if (path.endsWith('.png')) return 'image/png';
+  if (path.endsWith('.webp')) return 'image/webp';
+  if (path.endsWith('.heic')) return 'image/heic';
+  if (path.endsWith('.heif')) return 'image/heif';
+  if (path.endsWith('.gif')) return 'image/gif';
+  return 'image/jpeg';
 }
 
 String _textUpload(PickedUpload upload) {
@@ -331,6 +385,26 @@ String _responseText(
     }
     final text = message['content'];
     if (text is String && text.trim().isNotEmpty) return text.trim();
+  } else if (provider == StructuredModelProvider.gemini) {
+    final blockReason = geminiPromptBlockReason(result);
+    if (blockReason != null) {
+      throw const AiGatewayException('Gemini 拒绝处理当前商品素材，请调整素材后重试');
+    }
+    final finishReason = geminiFinishReason(result);
+    if (finishReason == 'MAX_TOKENS') {
+      throw const AiGatewayException('AI 返回的商品信息被截断，请减少素材或 SKU 数量后重试');
+    }
+    if (const {
+      'SAFETY',
+      'RECITATION',
+      'BLOCKLIST',
+      'PROHIBITED_CONTENT',
+      'SPII',
+    }.contains(finishReason)) {
+      throw const AiGatewayException('Gemini 未能处理当前商品素材，请调整素材后重试');
+    }
+    final text = geminiResponseText(result);
+    if (text != null && text.isNotEmpty) return text;
   } else {
     if (result['status'] == 'incomplete') {
       throw const AiGatewayException('AI 返回的商品信息不完整，请重试');

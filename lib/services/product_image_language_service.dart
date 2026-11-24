@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/seller_account.dart';
 import 'ai_gateway_service.dart';
+import 'gemini_response.dart';
 
 /// Checks the actual reference images before they can enter a listing.
 ///
@@ -49,12 +50,36 @@ class ProductImageLanguageService {
   ) async {
     try {
       final usesChatCompletions = provider == 'zhipu';
+      final usesGemini = provider == 'gemini';
       final reply = await gateway.chat(
         session: session,
         provider: provider,
         model: model,
         maxOutputTokens: 2000,
-        payload: usesChatCompletions
+        payload: usesGemini
+            ? {
+                'system_instruction': {
+                  'parts': [
+                    {'text': _imageInspectionInstructions},
+                  ],
+                },
+                'contents': [
+                  {
+                    'role': 'user',
+                    'parts': [
+                      for (var index = 0; index < images.length; index++) ...[
+                        {'text': 'Image index: $index'},
+                        _geminiImagePart(images[index]),
+                      ],
+                    ],
+                  },
+                ],
+                'generation_config': {
+                  'response_mime_type': 'application/json',
+                  'response_json_schema': _inspectionSchema,
+                },
+              }
+            : usesChatCompletions
             ? {
                 'messages': [
                   {
@@ -111,7 +136,13 @@ class ProductImageLanguageService {
         return const {};
       }
       final String responseText;
-      if (usesChatCompletions) {
+      if (usesGemini) {
+        final finishReason = geminiFinishReason(result);
+        if (finishReason != null && finishReason != 'STOP') return const {};
+        final text = geminiResponseText(result);
+        if (text == null || text.isEmpty) return const {};
+        responseText = text;
+      } else if (usesChatCompletions) {
         final choices = result['choices'];
         if (choices is! List || choices.length != 1 || choices.single is! Map) {
           return const {};
@@ -179,6 +210,26 @@ class ProductImageLanguageService {
       return const {};
     }
   }
+}
+
+Map<String, dynamic> _geminiImagePart(String image) {
+  if (image.startsWith('data:')) {
+    final comma = image.indexOf(',');
+    final header = comma < 0 ? '' : image.substring(5, comma);
+    final data = comma < 0 ? '' : image.substring(comma + 1);
+    return {
+      'inline_data': {'mime_type': header.split(';').first, 'data': data},
+    };
+  }
+  final path = Uri.tryParse(image)?.path.toLowerCase() ?? '';
+  final mimeType = path.endsWith('.png')
+      ? 'image/png'
+      : path.endsWith('.webp')
+      ? 'image/webp'
+      : 'image/jpeg';
+  return {
+    'file_data': {'mime_type': mimeType, 'file_uri': image},
+  };
 }
 
 const _maxBatchImageBytes = 10 * 1024 * 1024;

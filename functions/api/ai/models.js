@@ -1,6 +1,7 @@
 const queryTimeoutMs = 15_000;
 const maxRequestBytes = 16 * 1024;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
+const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
 const zhipuModels = [
   {
     id: 'glm-5.3-flash',
@@ -86,7 +87,11 @@ function gatewayHeaders(env) {
 
 function providerCandidates(env, provider) {
   const candidates = [];
-  if (gatewayConfigured(env) && provider !== 'qwen') {
+  if (
+    gatewayConfigured(env) &&
+    provider !== 'qwen' &&
+    provider !== 'gemini'
+  ) {
     candidates.push({
       source: 'AI Gateway BYOK',
       url:
@@ -125,6 +130,19 @@ function providerCandidates(env, provider) {
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${env.DASHSCOPE_API_KEY.trim()}`,
+      },
+    });
+  }
+  if (provider === 'gemini' && env.GEMINI_API_KEY?.trim()) {
+    const baseUrl =
+      env.GEMINI_BASE_URL?.trim().replace(/\/+$/, '') || geminiBaseUrl;
+    candidates.push({
+      source: 'Google Gemini API',
+      url: `${baseUrl}/models`,
+      protocol: 'gemini',
+      headers: {
+        Accept: 'application/json',
+        'x-goog-api-key': env.GEMINI_API_KEY.trim(),
       },
     });
   }
@@ -177,17 +195,33 @@ function openAiTextModel(model) {
 }
 
 function normalizeModel(provider, model) {
-  const idValue = model?.model ?? model?.id;
-  const id = typeof idValue === 'string' ? idValue.trim() : '';
+  const idValue = provider === 'gemini' ? model?.name : model?.model ?? model?.id;
+  let id = typeof idValue === 'string' ? idValue.trim() : '';
+  if (provider === 'gemini' && id.startsWith('models/')) {
+    id = id.slice('models/'.length);
+  }
   if (!id) return null;
   if (provider === 'openai' && !openAiTextModel(model)) return null;
+  if (
+    provider === 'gemini' &&
+    (!Array.isArray(model?.supportedGenerationMethods) ||
+      !model.supportedGenerationMethods.includes('generateContent'))
+  ) {
+    return null;
+  }
   const bailianMetadata = model?.inference_metadata;
-  const inputModalities = textStrings(
-    bailianMetadata?.request_modality ?? model?.input_modalities,
-  ).map((item) => item.toLowerCase());
-  const outputModalities = textStrings(
-    bailianMetadata?.response_modality ?? model?.output_modalities,
-  ).map((item) => item.toLowerCase());
+  const inputModalities =
+    provider === 'gemini'
+      ? ['text', 'image']
+      : textStrings(
+          bailianMetadata?.request_modality ?? model?.input_modalities,
+        ).map((item) => item.toLowerCase());
+  const outputModalities =
+    provider === 'gemini'
+      ? ['text']
+      : textStrings(
+          bailianMetadata?.response_modality ?? model?.output_modalities,
+        ).map((item) => item.toLowerCase());
   if (
     provider !== 'openai' &&
     provider !== 'deepseek' &&
@@ -215,18 +249,79 @@ function normalizeModel(provider, model) {
       ? Math.trunc(publishedAt / 1000)
       : null,
     contextWindow: Number.isFinite(
-      Number(model?.model_info?.context_window ?? model?.context_window),
+      Number(
+        model?.model_info?.context_window ??
+          model?.context_window ??
+          model?.inputTokenLimit,
+      ),
     )
-      ? Number(model?.model_info?.context_window ?? model.context_window)
+      ? Number(
+          model?.model_info?.context_window ??
+            model.context_window ??
+            model.inputTokenLimit,
+        )
       : null,
     maxOutputTokens: Number.isFinite(
-      Number(model?.model_info?.max_output_tokens ?? model?.max_output_tokens),
+      Number(
+        model?.model_info?.max_output_tokens ??
+          model?.max_output_tokens ??
+          model?.outputTokenLimit,
+      ),
     )
-      ? Number(model?.model_info?.max_output_tokens ?? model.max_output_tokens)
+      ? Number(
+          model?.model_info?.max_output_tokens ??
+            model.max_output_tokens ??
+            model.outputTokenLimit,
+        )
       : null,
     inputModalities,
     outputModalities,
   };
+}
+
+async function queryGeminiModels(candidate, provider) {
+  const models = new Map();
+  let pageToken = '';
+  for (let page = 0; page < 10; page++) {
+    const url = new URL(candidate.url);
+    url.searchParams.set('pageSize', '1000');
+    if (pageToken) url.searchParams.set('pageToken', pageToken);
+    const response = await fetch(url, {
+      headers: candidate.headers,
+      signal: AbortSignal.timeout(queryTimeoutMs),
+    });
+    const text = await response.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      throw new Error(`Gemini 模型服务返回了无法识别的数据（HTTP ${response.status}）`);
+    }
+    if (!response.ok) {
+      const message =
+        payload?.error?.message ?? payload?.message ?? payload?.error;
+      throw new Error(
+        typeof message === 'string'
+          ? message
+          : `Gemini 模型查询失败（HTTP ${response.status}）`,
+      );
+    }
+    const rawModels = Array.isArray(payload?.models) ? payload.models : [];
+    for (const rawModel of rawModels) {
+      const model = normalizeModel(provider, rawModel);
+      if (model) models.set(model.id, model);
+    }
+    const nextPageToken =
+      typeof payload?.nextPageToken === 'string'
+        ? payload.nextPageToken.trim()
+        : '';
+    if (!nextPageToken) break;
+    pageToken = nextPageToken;
+  }
+  if (models.size === 0) {
+    throw new Error('Gemini 未返回可用于内容生成的模型');
+  }
+  return { models: [...models.values()], message: null };
 }
 
 function bailianModelsUrl(candidate, page) {
@@ -345,6 +440,9 @@ async function queryModels(candidate, provider) {
   if (candidate.protocol === 'bailian') {
     return queryBailianModels(candidate, provider);
   }
+  if (candidate.protocol === 'gemini') {
+    return queryGeminiModels(candidate, provider);
+  }
   const response = await fetch(candidate.url, {
     headers: candidate.headers,
     signal: AbortSignal.timeout(queryTimeoutMs),
@@ -431,6 +529,7 @@ async function getModels({ request, env }) {
     providerCatalog(env, 'qwen'),
     providerCatalog(env, 'deepseek'),
     providerCatalog(env, 'zhipu'),
+    providerCatalog(env, 'gemini'),
   ]);
   return jsonResponse({
     providers: Object.fromEntries(
@@ -466,6 +565,7 @@ async function getModelsWithApiKey({ request, env }) {
     qwen: 'DASHSCOPE_API_KEY',
     deepseek: 'DEEPSEEK_API_KEY',
     zhipu: 'ZHIPU_API_KEY',
+    gemini: 'GEMINI_API_KEY',
   };
   if (!Object.hasOwn(credentialNames, provider)) {
     return jsonResponse({ error: '不支持的模型服务商' }, 400);

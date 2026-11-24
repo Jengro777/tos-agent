@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../models/ai_response_schemas.dart';
 
-enum StructuredModelProvider { openAi, qwen, deepSeek, zhipu }
+enum StructuredModelProvider { openAi, qwen, deepSeek, zhipu, gemini }
 
 enum StructuredModelPurpose { publishProduct, optimizationAssistant }
 
@@ -21,9 +21,16 @@ class StructuredModelRequest {
       provider == StructuredModelProvider.deepSeek ||
       provider == StructuredModelProvider.zhipu;
 
+  bool get usesGemini => provider == StructuredModelProvider.gemini;
+
   bool get locksJsonResponse {
     if (usesChatCompletions) {
       return (payload['response_format'] as Map?)?['type'] == 'json_object';
+    }
+    if (usesGemini) {
+      final config = payload['generation_config'];
+      return config is Map &&
+          config['response_mime_type'] == 'application/json';
     }
     final text = payload['text'];
     return text is Map && (text['format'] as Map?)?['type'] == 'json_schema';
@@ -62,6 +69,32 @@ class StructuredModelRequestBuilder {
             {'role': 'user', 'content': userPrompt},
           ],
           'response_format': {'type': 'json_object'},
+        },
+      );
+    }
+
+    if (provider == StructuredModelProvider.gemini) {
+      return StructuredModelRequest(
+        provider: provider,
+        model: model,
+        payload: {
+          'system_instruction': {
+            'parts': [
+              {'text': jsonInstruction},
+            ],
+          },
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': userPrompt},
+              ],
+            },
+          ],
+          'generation_config': {
+            'response_mime_type': 'application/json',
+            'response_json_schema': schema,
+          },
         },
       );
     }

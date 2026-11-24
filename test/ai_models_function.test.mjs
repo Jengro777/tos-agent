@@ -281,6 +281,7 @@ test('reports missing model credentials and requires a seller session', async ()
   assert.equal(missingBody.providers.qwen.available, false);
   assert.equal(missingBody.providers.deepseek.available, false);
   assert.equal(missingBody.providers.zhipu.available, false);
+    assert.equal(missingBody.providers.gemini.available, false);
 
   const unauthorized = await onRequestGet(
     context({}, { Authorization: '' }),
@@ -402,4 +403,102 @@ test('still lists models when permission lookup is unavailable', async () => {
   assert.equal(body.providers.qwen.available, true);
   assert.equal(body.providers.qwen.models[0].id, 'qwen3.8-max');
   assert.match(body.providers.qwen.message, /503/);
+});
+
+test('lists and paginates Gemini generateContent models', async () => {
+  const called = [];
+  globalThis.fetch = async (url, init) => {
+    const parsed = new URL(String(url));
+    called.push({ url: parsed, headers: init.headers });
+    if (!parsed.searchParams.get('pageToken')) {
+      return Response.json({
+        models: [
+          {
+            name: 'models/gemini-3.8-flash',
+            displayName: 'Gemini 3.8 Flash',
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedGenerationMethods: ['generateContent', 'countTokens'],
+          },
+          {
+            name: 'models/gemini-embedding-2',
+            displayName: 'Gemini Embedding 2',
+            inputTokenLimit: 2048,
+            outputTokenLimit: 1,
+            supportedGenerationMethods: ['embedContent'],
+          },
+        ],
+        nextPageToken: 'next-page',
+      });
+    }
+    return Response.json({
+      models: [{
+        name: 'models/gemini-3.8-pro',
+        displayName: 'Gemini 3.8 Pro',
+        inputTokenLimit: 2097152,
+        outputTokenLimit: 65536,
+        supportedGenerationMethods: ['generateContent'],
+      }],
+    });
+  };
+
+  const response = await onRequestGet(context({
+    GEMINI_API_KEY: 'gemini-secret',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(called.length, 2);
+  assert.equal(
+    called[0].url.pathname,
+    '/v1beta/models',
+  );
+  assert.equal(called[0].url.searchParams.get('pageSize'), '1000');
+  assert.equal(called[1].url.searchParams.get('pageToken'), 'next-page');
+  assert.equal(called[0].headers['x-goog-api-key'], 'gemini-secret');
+  assert.deepEqual(
+    body.providers.gemini.models.map((model) => model.id),
+    ['gemini-3.8-flash', 'gemini-3.8-pro'],
+  );
+  assert.deepEqual(
+    body.providers.gemini.models[0].inputModalities,
+    ['text', 'image'],
+  );
+  assert.equal(body.providers.gemini.models[0].contextWindow, 1048576);
+  assert.equal(body.providers.gemini.models[0].maxOutputTokens, 65536);
+  assert.equal(JSON.stringify(body).includes('gemini-secret'), false);
+});
+
+test('lists Gemini models with an entered personal key', async () => {
+  const called = [];
+  globalThis.fetch = async (url, init) => {
+    called.push({ url: String(url), headers: init.headers });
+    return Response.json({
+      models: [{
+        name: 'models/gemini-3.8-flash',
+        displayName: 'Gemini 3.8 Flash',
+        inputTokenLimit: 1048576,
+        outputTokenLimit: 65536,
+        supportedGenerationMethods: ['generateContent'],
+      }],
+    });
+  };
+
+  const response = await onRequestPost(postContext({
+    provider: 'gemini',
+    apiKey: 'AIza-personal-gemini-key',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    called[0].url,
+    'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+  );
+  assert.equal(called[0].headers['x-goog-api-key'], 'AIza-personal-gemini-key');
+  assert.equal(body.providers.gemini.models[0].id, 'gemini-3.8-flash');
+  assert.equal(
+    JSON.stringify(body).includes('AIza-personal-gemini-key'),
+    false,
+  );
 });

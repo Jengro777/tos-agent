@@ -4,6 +4,7 @@ const maxInputImages = 20;
 const maxInputVideos = 4;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
+const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -63,7 +64,25 @@ function gatewayConfigured(env) {
   );
 }
 
-function upstreamConfig(env, provider) {
+function upstreamConfig(env, provider, model) {
+  if (provider === 'gemini') {
+    const directKey = env.GEMINI_API_KEY?.trim();
+    if (!directKey) {
+      throw new Error('Gemini 模型未配置 GEMINI_API_KEY');
+    }
+    const baseUrl =
+      env.GEMINI_BASE_URL?.trim().replace(/\/+$/, '') || geminiBaseUrl;
+    return {
+      url:
+        `${baseUrl}/models/${encodeURIComponent(model)}` +
+        ':generateContent',
+      headers: {
+        'x-goog-api-key': directKey,
+        'Content-Type': 'application/json',
+      },
+      route: 'Google Gemini API 直连',
+    };
+  }
   if (provider === 'zhipu') {
     const directKey = env.ZHIPU_API_KEY?.trim();
     if (!directKey) {
@@ -152,9 +171,12 @@ function gatewayHeaders(env) {
 }
 
 function resolveModel(env, provider, requestedModel) {
-  const model = typeof requestedModel === 'string'
+  let model = typeof requestedModel === 'string'
     ? requestedModel.trim()
     : '';
+  if (provider === 'gemini' && model.startsWith('models/')) {
+    model = model.slice('models/'.length);
+  }
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
     throw new Error('Invalid model identifier');
   }
@@ -290,6 +312,190 @@ function openAiPayload(payload, model, maxOutputTokens) {
     result.top_p = topP;
   }
   return result;
+}
+
+function geminiContentPart(part, counters) {
+  if (!isPlainObject(part)) throw new Error('Invalid Gemini content part');
+  if (typeof part.text === 'string') {
+    counters.characters += part.text.length;
+    return { text: part.text };
+  }
+  if (isPlainObject(part.inline_data)) {
+    const mimeType =
+      typeof part.inline_data.mime_type === 'string'
+        ? part.inline_data.mime_type.trim().toLowerCase()
+        : '';
+    const data =
+      typeof part.inline_data.data === 'string'
+        ? part.inline_data.data
+        : '';
+    if (
+      !['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'].includes(
+        mimeType,
+      ) ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(data) ||
+      data.length % 4 !== 0
+    ) {
+      throw new Error('Invalid Gemini inline image');
+    }
+    counters.images += 1;
+    if (counters.images > maxInputImages) {
+      throw new Error('Too many input images');
+    }
+    return {
+      inline_data: {
+        mime_type: mimeType,
+        data,
+      },
+    };
+  }
+  if (isPlainObject(part.file_data)) {
+    const mimeType =
+      typeof part.file_data.mime_type === 'string'
+        ? part.file_data.mime_type.trim().toLowerCase()
+        : '';
+    const fileUri =
+      typeof part.file_data.file_uri === 'string'
+        ? part.file_data.file_uri.trim()
+        : '';
+    let parsed;
+    try {
+      parsed = new URL(fileUri);
+    } catch {
+      throw new Error('Invalid Gemini file URL');
+    }
+    const isImage = [
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'image/heic',
+      'image/heif',
+    ].includes(mimeType);
+    const isVideo = [
+      'video/mp4',
+      'video/webm',
+      'video/quicktime',
+      'video/x-matroska',
+    ].includes(mimeType);
+    if (
+      (!isImage && !isVideo) ||
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      fileUri.length > 4096
+    ) {
+      throw new Error('Invalid Gemini file URL');
+    }
+    if (isImage) {
+      counters.images += 1;
+      if (counters.images > maxInputImages) {
+        throw new Error('Too many input images');
+      }
+    } else {
+      counters.videos += 1;
+      if (counters.videos > maxInputVideos) {
+        throw new Error('Too many input videos');
+      }
+    }
+    return {
+      file_data: {
+        mime_type: mimeType,
+        file_uri: fileUri,
+      },
+    };
+  }
+  throw new Error('Invalid Gemini content part');
+}
+
+function geminiPayload(payload, maxOutputTokens) {
+  if (
+    !Array.isArray(payload.contents) ||
+    payload.contents.length === 0 ||
+    payload.contents.length > 30
+  ) {
+    throw new Error('Gemini payload requires contents');
+  }
+  const counters = { characters: 0, images: 0, videos: 0 };
+  const contents = payload.contents.map((content) => {
+    if (
+      !isPlainObject(content) ||
+      !['user', 'model'].includes(content.role) ||
+      !Array.isArray(content.parts) ||
+      content.parts.length === 0 ||
+      content.parts.length > 100
+    ) {
+      throw new Error('Invalid Gemini content');
+    }
+    return {
+      role: content.role,
+      parts: content.parts.map((part) => geminiContentPart(part, counters)),
+    };
+  });
+
+  let systemInstruction;
+  if (payload.system_instruction !== undefined) {
+    if (
+      !isPlainObject(payload.system_instruction) ||
+      !Array.isArray(payload.system_instruction.parts) ||
+      payload.system_instruction.parts.length === 0 ||
+      payload.system_instruction.parts.length > 100
+    ) {
+      throw new Error('Invalid Gemini system instruction');
+    }
+    systemInstruction = {
+      parts: payload.system_instruction.parts.map((part) => {
+        if (!isPlainObject(part) || typeof part.text !== 'string') {
+          throw new Error('Invalid Gemini system instruction');
+        }
+        counters.characters += part.text.length;
+        return { text: part.text };
+      }),
+    };
+  }
+  if (counters.characters > maxPromptCharacters) {
+    throw new Error('AI request is too large');
+  }
+
+  const generationConfig = { maxOutputTokens };
+  const source =
+    payload.generation_config ?? payload.generationConfig;
+  if (source !== undefined) {
+    if (!isPlainObject(source)) {
+      throw new Error('Invalid Gemini generation config');
+    }
+    if (source.response_mime_type !== undefined) {
+      if (source.response_mime_type !== 'application/json') {
+        throw new Error('Invalid Gemini response MIME type');
+      }
+      generationConfig.responseMimeType = 'application/json';
+    }
+    if (source.response_json_schema !== undefined) {
+      if (!isPlainObject(source.response_json_schema)) {
+        throw new Error('Invalid Gemini response schema');
+      }
+      generationConfig.responseJsonSchema = source.response_json_schema;
+    }
+    if (source.temperature !== undefined) {
+      const temperature = Number(source.temperature);
+      if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+        throw new Error('Invalid Gemini temperature');
+      }
+      generationConfig.temperature = temperature;
+    }
+    if (source.top_p !== undefined) {
+      const topP = Number(source.top_p);
+      if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+        throw new Error('Invalid Gemini top_p');
+      }
+      generationConfig.topP = topP;
+    }
+  }
+
+  return {
+    contents,
+    ...(systemInstruction ? { systemInstruction } : {}),
+    generationConfig,
+  };
 }
 
 function deepSeekPayload(payload, model, maxOutputTokens) {
@@ -506,7 +712,7 @@ async function chat({ request, env }) {
   }
 
   const provider = body.provider;
-  if (!['openai', 'qwen', 'deepseek', 'zhipu'].includes(provider)) {
+  if (!['openai', 'qwen', 'deepseek', 'zhipu', 'gemini'].includes(provider)) {
     return jsonResponse({ error: '不支持的 AI 服务商' }, 400);
   }
 
@@ -528,6 +734,8 @@ async function chat({ request, env }) {
     upstreamPayload =
       provider === 'openai' || provider === 'qwen'
         ? openAiPayload(body.payload, model, maxOutputTokens)
+        : provider === 'gemini'
+          ? geminiPayload(body.payload, maxOutputTokens)
         : provider === 'zhipu'
           ? zhipuPayload(body.payload, model, maxOutputTokens)
           : deepSeekPayload(body.payload, model, maxOutputTokens);
@@ -539,7 +747,7 @@ async function chat({ request, env }) {
   let headers;
   let route;
   try {
-    const upstream = upstreamConfig(env, provider);
+    const upstream = upstreamConfig(env, provider, model);
     url = upstream.url;
     headers = upstream.headers;
     route = upstream.route;
@@ -585,7 +793,8 @@ async function chat({ request, env }) {
     upstream: route,
     requestId:
       upstream.headers.get('cf-aig-request-id') ??
-      upstream.headers.get('x-request-id'),
+      upstream.headers.get('x-request-id') ??
+      upstream.headers.get('x-goog-request-id'),
     result,
   });
 }

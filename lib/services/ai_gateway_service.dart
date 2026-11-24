@@ -355,6 +355,7 @@ class AiModelCatalog {
     ...?providers['qwen']?.models,
     ...?providers['deepseek']?.models,
     ...?providers['zhipu']?.models,
+    ...?providers['gemini']?.models,
   ];
 
   List<AiModelInfo> modelsFor(String provider) =>
@@ -498,6 +499,24 @@ class AiGatewayService {
         },
       );
     }
+    if (provider == 'gemini') {
+      return chat(
+        session: session,
+        provider: provider,
+        model: model,
+        maxOutputTokens: 64,
+        payload: {
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': 'Reply with the single word OK.'},
+              ],
+            },
+          ],
+        },
+      );
+    }
     return chat(
       session: session,
       provider: provider,
@@ -574,6 +593,27 @@ class AiGatewayService {
     String prompt = 'Describe the attached video in detail.',
     int maxOutputTokens = 2000,
   }) {
+    if (provider == 'gemini') {
+      return chat(
+        session: session,
+        provider: provider,
+        model: model,
+        maxOutputTokens: maxOutputTokens,
+        payload: {
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': prompt},
+                {
+                  'file_data': {'mime_type': 'video/mp4', 'file_uri': videoUrl},
+                },
+              ],
+            },
+          ],
+        },
+      );
+    }
     return chat(
       session: session,
       provider: provider,
@@ -938,7 +978,13 @@ class AiGatewayService {
     required String provider,
     required String apiKey,
   }) async {
-    if (!const {'openai', 'qwen', 'deepseek', 'zhipu'}.contains(provider)) {
+    if (!const {
+      'openai',
+      'qwen',
+      'deepseek',
+      'zhipu',
+      'gemini',
+    }.contains(provider)) {
       throw const AiGatewayException('不支持使用个人凭据获取该服务商模型');
     }
     final endpoint = _modelsEndpoint();
