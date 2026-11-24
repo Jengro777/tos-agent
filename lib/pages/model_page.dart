@@ -207,6 +207,8 @@ class _ModelPageState extends State<ModelPage> {
             key: Key('unavailable-model-provider-$provider'),
             provider: provider,
             state: state,
+            isRefreshing: _isLoadingModels,
+            onRefresh: _loadModels,
           ),
         ),
       );
@@ -1269,10 +1271,14 @@ class _UnavailableProviderCard extends StatelessWidget {
     super.key,
     required this.provider,
     required this.state,
+    required this.isRefreshing,
+    required this.onRefresh,
   });
 
   final String provider;
   final AiModelCatalogProvider state;
+  final bool isRefreshing;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -1307,13 +1313,20 @@ class _UnavailableProviderCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '$providerLabel 模型目录不可用',
-                  style: const TextStyle(
-                    color: AppColors.textStrong,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$providerLabel 模型目录不可用',
+                        style: const TextStyle(
+                          color: AppColors.textStrong,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const _ConnectedBadge(managed: true),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1338,6 +1351,25 @@ class _UnavailableProviderCard extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+          const SizedBox(width: 16),
+          AppButton(
+            key: Key('refresh-unavailable-model-provider-$provider'),
+            label: isRefreshing ? '获取中...' : '重新获取',
+            icon: isRefreshing ? null : Icons.refresh_rounded,
+            onPressed: isRefreshing ? null : onRefresh,
+            variant: AppButtonVariant.secondary,
+            small: true,
+            trailing: isRefreshing
+                ? const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.6,
+                      color: AppColors.textFaint,
+                    ),
+                  )
+                : null,
           ),
         ],
       ),

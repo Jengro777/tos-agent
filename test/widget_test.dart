@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/app_version.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
+import 'package:ai_product_publisher/pages/model_page.dart';
+import 'package:ai_product_publisher/services/ai_gateway_service.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
 import 'package:ai_product_publisher/theme/app_theme.dart';
@@ -1010,6 +1012,110 @@ void main() {
         findsNWidgets(2),
       );
       expect(find.text('单位设置'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'shows an unavailable system provider and reloads its model catalog',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var openAiAvailable = false;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/api/ai/balance')) {
+            return http.Response(
+              jsonEncode({'balances': <String, Object>{}}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.endsWith('/api/ai/models')) {
+            return http.Response(
+              jsonEncode({
+                'providers': {
+                  'openai': {
+                    'provider': 'openai',
+                    'available': openAiAvailable,
+                    'source': 'OpenAI',
+                    'message': openAiAvailable
+                        ? null
+                        : 'Country, region, or territory not supported',
+                    'models': openAiAvailable
+                        ? [
+                            {
+                              'id': 'gpt-5.1',
+                              'displayName': 'GPT-5.1',
+                              'ownedBy': 'openai',
+                              'inputModalities': ['text'],
+                              'outputModalities': ['text'],
+                            },
+                          ]
+                        : <Object>[],
+                  },
+                  'deepseek': {
+                    'provider': 'deepseek',
+                    'available': true,
+                    'source': 'DeepSeek',
+                    'models': [
+                      {
+                        'id': 'deepseek-flash',
+                        'displayName': 'DeepSeek Flash',
+                        'ownedBy': 'deepseek',
+                        'inputModalities': ['text'],
+                        'outputModalities': ['text'],
+                      },
+                    ],
+                  },
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+      addTearDown(gateway.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ModelPage(
+            activeStore: authenticatedTestStore,
+            aiGatewayService: gateway,
+            defaultModel: '',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('unavailable-model-provider-openai')),
+        findsOneWidget,
+      );
+      expect(find.text('OpenAI 模型目录不可用'), findsOneWidget);
+      expect(
+        find.text('Country, region, or territory not supported'),
+        findsOneWidget,
+      );
+      expect(find.text('系统托管'), findsNWidgets(2));
+
+      openAiAvailable = true;
+      await tester.tap(
+        find.byKey(const Key('refresh-unavailable-model-provider-openai')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('unavailable-model-provider-openai')),
+        findsNothing,
+      );
+      expect(find.text('gpt-5.1'), findsOneWidget);
     },
   );
 }
