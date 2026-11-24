@@ -150,7 +150,8 @@ Release 包含以下产物：
 Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给 Cloudflare Pages
 或 Wrangler 上传。Web Release 构建固定使用正式商家环境，并将应用版本写入页面版本号。
 Cloudflare 不自行监听分支构建；GitHub Actions 在版本变化且全部构建成功后，使用固定
-Flutter `3.50.0` 生成的 `build/web` 部署 Pages。
+Flutter `3.50.0` 生成的 `build/web` 先部署 Pages，Cloudflare 部署成功后再创建
+GitHub Release。
 
 macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
 如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。

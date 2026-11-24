@@ -38,8 +38,9 @@ Cloudflare 不监听 `main` 自动构建。唯一发布入口是 GitHub Actions�
 5. 版本发生变化时，使用固定 Flutter SDK `3.50.0` 打包。
 6. 应用版本和所有安装包版本都从 `pubspec.yaml` 读取，不接受 Cloudflare 或
    GitHub 自动生成的其他版本号。
-7. macOS、Windows、Linux、Web 全部构建成功后，才创建 GitHub Release。
-8. Release 发布后，上传已经由 GitHub Actions 构建好的 `build/web`。
+7. macOS、Windows、Linux、Web 全部构建成功后，先上传已经由 GitHub Actions
+   构建好的 `build/web` 到 Cloudflare Pages。
+8. Cloudflare Pages 部署成功后，才创建 GitHub Release。
 
 Web 使用 Flutter 3.50 的 WASM 生产构建，同时生成 JavaScript fallback。
 `web/flutter_bootstrap.js` 为 Chromium、Safari 和 Firefox 启用 WASM；
