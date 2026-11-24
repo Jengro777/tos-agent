@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/model_capabilities.dart';
@@ -11,10 +13,14 @@ class ModelPage extends StatefulWidget {
     super.key,
     required this.activeStore,
     required this.aiGatewayService,
+    required this.defaultModel,
+    this.onDefaultModelChanged,
   });
 
   final SellerSession activeStore;
   final AiGatewayService aiGatewayService;
+  final String defaultModel;
+  final ValueChanged<String>? onDefaultModelChanged;
 
   @override
   State<ModelPage> createState() => _ModelPageState();
@@ -24,33 +30,188 @@ class _ModelPageState extends State<ModelPage> {
   final Set<int> _visibleApiKeys = {};
   final Set<String> _testingModelIds = {};
   final Map<String, _ModelTestResult> _modelTestMessages = {};
+  Map<String, AiProviderBalance> _balances = const {};
+  AiModelCatalog? _modelCatalog;
+  List<_ModelConfig> _models = const [];
+  bool _isLoadingBalances = false;
+  bool _isLoadingModels = true;
+  String? _balanceError;
+  String? _modelCatalogError;
+  int _balanceLoadRun = 0;
+  int _modelCatalogLoadRun = 0;
   int _nextModelId = 2;
-  final List<_ModelConfig> _models = [
-    const _ModelConfig(
-      id: 'model-0',
-      supplier: _ModelSupplier.deepSeek,
-      modelName: 'DeepSeek Flash',
-      apiKey: '',
-      managed: true,
-      credentialLabel: '系统默认',
-      isDefault: true,
-    ),
-    const _ModelConfig(
-      id: 'model-1',
-      supplier: _ModelSupplier.openAi,
-      modelName: 'GPT-6.1 Terra',
-      apiKey: '',
-      managed: true,
-      credentialLabel: '系统默认',
-      isDefault: false,
-    ),
-  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_loadBalances());
+      unawaited(_loadModels());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ModelPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeStore.key != oldWidget.activeStore.key ||
+        widget.activeStore.token.accessToken !=
+            oldWidget.activeStore.token.accessToken) {
+      unawaited(_loadBalances());
+      unawaited(_loadModels());
+    } else if (widget.defaultModel != oldWidget.defaultModel) {
+      final catalog = _modelCatalog;
+      if (catalog != null) _applyModelCatalog(catalog);
+    }
+  }
+
+  Future<void> _loadModels() async {
+    final run = ++_modelCatalogLoadRun;
+    setState(() {
+      _isLoadingModels = true;
+      _modelCatalogError = null;
+    });
+    try {
+      final catalog = await widget.aiGatewayService.fetchModelCatalog(
+        session: widget.activeStore,
+      );
+      if (!mounted || run != _modelCatalogLoadRun) return;
+      _applyModelCatalog(catalog);
+    } on Object catch (error) {
+      if (!mounted || run != _modelCatalogLoadRun) return;
+      setState(() {
+        _isLoadingModels = false;
+        _modelCatalogError = error.toString();
+      });
+    }
+  }
+
+  void _applyModelCatalog(AiModelCatalog catalog) {
+    final providers = [
+      ('openai', _ModelSupplier.openAi),
+      ('deepseek', _ModelSupplier.deepSeek),
+    ];
+    final userModels = _models
+        .where((model) => !model.managed)
+        .toList(growable: false);
+    final managedModels = <_ModelConfig>[];
+    for (final (provider, supplier) in providers) {
+      final available = catalog.modelsFor(provider);
+      if (available.isEmpty) continue;
+      final preferred = widget.defaultModel.trim();
+      final modelName = available.any((model) => model.id == preferred)
+          ? preferred
+          : available.first.id;
+      managedModels.add(
+        _ModelConfig(
+          id: 'managed-$provider',
+          supplier: supplier,
+          modelName: modelName,
+          availableModels: available
+              .map((model) => model.id)
+              .toList(growable: false),
+          apiKey: '',
+          managed: true,
+          credentialLabel: '系统默认',
+          isDefault: false,
+        ),
+      );
+    }
+    String? matchedDefault;
+    for (final model in managedModels) {
+      if (model.modelName == widget.defaultModel.trim()) {
+        matchedDefault = model.modelName;
+        break;
+      }
+    }
+    final selectedDefault =
+        matchedDefault ??
+        (managedModels.isEmpty
+            ? widget.defaultModel
+            : managedModels.first.modelName);
+    final nextModels = [
+      for (final model in managedModels)
+        model.copyWith(
+          modelName: model.modelName == selectedDefault
+              ? selectedDefault
+              : model.modelName,
+          isDefault: model.modelName == selectedDefault,
+        ),
+      ...userModels,
+    ];
+    setState(() {
+      _modelCatalog = catalog;
+      _models = nextModels;
+      _isLoadingModels = false;
+    });
+    if (selectedDefault.isNotEmpty && selectedDefault != widget.defaultModel) {
+      widget.onDefaultModelChanged?.call(selectedDefault);
+    }
+  }
+
+  Future<void> _loadBalances() async {
+    final run = ++_balanceLoadRun;
+    setState(() {
+      _isLoadingBalances = true;
+      _balanceError = null;
+    });
+    try {
+      final balances = await widget.aiGatewayService.fetchBalances(
+        session: widget.activeStore,
+      );
+      if (!mounted || run != _balanceLoadRun) return;
+      setState(() {
+        _balances = balances;
+        _isLoadingBalances = false;
+      });
+    } on Object catch (error) {
+      if (!mounted || run != _balanceLoadRun) return;
+      setState(() {
+        _isLoadingBalances = false;
+        _balanceError = error.toString();
+      });
+    }
+  }
+
+  AiProviderBalance? _balanceFor(_ModelConfig model) {
+    if (!model.managed) return null;
+    final provider = switch (model.supplier) {
+      _ModelSupplier.openAi => 'openai',
+      _ModelSupplier.deepSeek => 'deepseek',
+      _ModelSupplier.compatible => null,
+    };
+    return provider == null ? null : _balances[provider];
+  }
+
+  String _balanceValue(_ModelConfig model) {
+    if (!model.managed) return '个人密钥 · 请在供应商控制台查看';
+    final balance = _balanceFor(model);
+    if (balance != null) return balance.displayValue;
+    if (_isLoadingBalances) return '查询中...';
+    return _balanceError == null ? '暂不可用' : '余额查询失败';
+  }
 
   Future<void> _addModel() async {
+    final catalog = _modelCatalog;
+    final availableModels = {
+      _ModelSupplier.openAi:
+          catalog
+              ?.modelsFor('openai')
+              .map((model) => model.id)
+              .toList(growable: false) ??
+          const <String>[],
+      _ModelSupplier.deepSeek:
+          catalog
+              ?.modelsFor('deepseek')
+              .map((model) => model.id)
+              .toList(growable: false) ??
+          const <String>[],
+      _ModelSupplier.compatible: const ['自定义模型'],
+    };
     final draft = await showDialog<_ModelDraft>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.46),
-      builder: (context) => const _AddModelDialog(),
+      builder: (context) => _AddModelDialog(availableModels: availableModels),
     );
     if (draft == null || !mounted) return;
     setState(() {
@@ -59,6 +220,7 @@ class _ModelPageState extends State<ModelPage> {
           id: 'model-${_nextModelId++}',
           supplier: draft.supplier,
           modelName: draft.modelName,
+          availableModels: availableModels[draft.supplier] ?? [draft.modelName],
           apiKey: draft.apiKey,
           managed: false,
           credentialLabel: draft.credentialLabel,
@@ -84,12 +246,14 @@ class _ModelPageState extends State<ModelPage> {
   }
 
   void _setDefault(int index) {
+    final modelName = _models[index].modelName;
     setState(() {
       for (var i = 0; i < _models.length; i++) {
         _models[i] = _models[i].copyWith(isDefault: i == index);
       }
     });
-    _showMessage('已将 ${_models[index].modelName} 设为默认模型');
+    widget.onDefaultModelChanged?.call(modelName);
+    _showMessage('已将 $modelName 设为默认模型');
   }
 
   void _changeModel(String modelId, String modelName) {
@@ -99,6 +263,9 @@ class _ModelPageState extends State<ModelPage> {
       _models[index] = _models[index].copyWith(modelName: modelName);
       _modelTestMessages.remove(modelId);
     });
+    if (_models[index].isDefault) {
+      widget.onDefaultModelChanged?.call(modelName);
+    }
     _showMessage('已切换为 $modelName');
   }
 
@@ -117,6 +284,9 @@ class _ModelPageState extends State<ModelPage> {
         _models[0] = _models[0].copyWith(isDefault: true);
       }
     });
+    if (removed.isDefault && _models.isNotEmpty) {
+      widget.onDefaultModelChanged?.call(_models[0].modelName);
+    }
     _showMessage('已移除 ${removed.modelName}');
   }
 
@@ -149,19 +319,25 @@ class _ModelPageState extends State<ModelPage> {
       setState(() {
         _testingModelIds.remove(model.id);
         if (stillConnected) {
-          _modelTestMessages[model.id] = const _ModelTestResult(
-            message: '连接成功 · 响应正常',
+          _modelTestMessages[model.id] = _ModelTestResult(
+            message: model.managed ? '系统模型可用 · 响应正常' : '连接成功 · 响应正常',
             succeeded: true,
           );
         }
       });
       if (stillConnected) {
-        _showMessage('${model.modelName} 连接成功');
+        _showMessage(
+          model.managed
+              ? '${model.modelName} 系统托管服务正常'
+              : '${model.modelName} 连接成功',
+        );
       }
     } on Object catch (error) {
       if (!mounted) return;
       final message = error is AiGatewayException && error.isAuthenticationError
           ? '店铺登录状态异常：${error.message}'
+          : error is AiGatewayException && error.upstream != null
+          ? '连接失败（${error.upstream}）：${error.message}'
           : '连接失败：$error';
       setState(() {
         _testingModelIds.remove(model.id);
@@ -271,6 +447,27 @@ class _ModelPageState extends State<ModelPage> {
                 ),
               ),
             ),
+            IconButton(
+              key: const Key('refresh-model-catalog'),
+              tooltip: '刷新模型列表',
+              onPressed: _isLoadingModels ? null : _loadModels,
+              visualDensity: VisualDensity.compact,
+              icon: _isLoadingModels
+                  ? const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.6,
+                        color: AppColors.textFaint,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.sync_rounded,
+                      size: 16,
+                      color: AppColors.textFaint,
+                    ),
+            ),
+            const SizedBox(width: 4),
             Text(
               '${_models.length} 个模型',
               style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
@@ -278,7 +475,11 @@ class _ModelPageState extends State<ModelPage> {
           ],
         ),
         const SizedBox(height: 12),
-        if (_models.isEmpty)
+        if (_isLoadingModels && _models.isEmpty)
+          _ModelCatalogState(message: '正在从供应商获取可用模型...', loading: true)
+        else if (_modelCatalogError != null && _models.isEmpty)
+          _ModelCatalogState(message: _modelCatalogError!, onRetry: _loadModels)
+        else if (_models.isEmpty)
           _EmptyModelState(onAddModel: _addModel)
         else
           for (var index = 0; index < _models.length; index++) ...[
@@ -288,6 +489,8 @@ class _ModelPageState extends State<ModelPage> {
               config: _models[index],
               showApiKey: _visibleApiKeys.contains(index),
               isTesting: _testingModelIds.contains(_models[index].id),
+              balanceValue: _balanceValue(_models[index]),
+              isRefreshingBalance: _isLoadingBalances,
               testMessage: _modelTestMessages[_models[index].id],
               testSucceeded:
                   _modelTestMessages[_models[index].id]?.succeeded ?? false,
@@ -300,6 +503,7 @@ class _ModelPageState extends State<ModelPage> {
                 });
               },
               onTest: () => _testModelConnection(_models[index]),
+              onRefreshBalance: _loadBalances,
               onModelChanged: (modelName) {
                 _changeModel(_models[index].id, modelName);
               },
@@ -446,10 +650,13 @@ class _ModelCard extends StatelessWidget {
     required this.config,
     required this.showApiKey,
     required this.isTesting,
+    required this.balanceValue,
+    required this.isRefreshingBalance,
     required this.testMessage,
     required this.testSucceeded,
     required this.onToggleApiKey,
     required this.onTest,
+    required this.onRefreshBalance,
     required this.onModelChanged,
     required this.onSetDefault,
     required this.onRemove,
@@ -458,10 +665,13 @@ class _ModelCard extends StatelessWidget {
   final _ModelConfig config;
   final bool showApiKey;
   final bool isTesting;
+  final String balanceValue;
+  final bool isRefreshingBalance;
   final _ModelTestResult? testMessage;
   final bool testSucceeded;
   final VoidCallback onToggleApiKey;
   final VoidCallback onTest;
+  final VoidCallback onRefreshBalance;
   final ValueChanged<String> onModelChanged;
   final VoidCallback onSetDefault;
   final VoidCallback onRemove;
@@ -520,21 +730,21 @@ class _ModelCard extends StatelessWidget {
                             itemBuilder: (context) => [
                               for (
                                 var index = 0;
-                                index < config.supplier.models.length;
+                                index < config.availableModels.length;
                                 index++
                               )
                                 PopupMenuItem(
                                   key: Key('model-choice-${config.id}-$index'),
-                                  value: config.supplier.models[index],
+                                  value: config.availableModels[index],
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          config.supplier.models[index],
+                                          config.availableModels[index],
                                         ),
                                       ),
                                       if (config.modelName ==
-                                          config.supplier.models[index])
+                                          config.availableModels[index])
                                         const Icon(
                                           Icons.check_rounded,
                                           size: 16,
@@ -674,17 +884,58 @@ class _ModelCard extends StatelessWidget {
                 label: '接口协议',
                 value: 'OpenAI Compatible',
               );
+              final balance = _ModelMetadata(
+                label: '账户余额',
+                value: balanceValue,
+                trailing: config.managed
+                    ? IconButton(
+                        key: Key('refresh-model-balance-${config.id}'),
+                        onPressed: isRefreshingBalance
+                            ? null
+                            : onRefreshBalance,
+                        tooltip: '刷新余额',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 24,
+                          minHeight: 24,
+                        ),
+                        icon: isRefreshingBalance
+                            ? const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                  color: AppColors.textFaint,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.refresh_rounded,
+                                size: 15,
+                                color: AppColors.textFaint,
+                              ),
+                      )
+                    : null,
+              );
               if (constraints.maxWidth < 620) {
                 return Column(
-                  children: [details, const SizedBox(height: 14), protocol],
+                  children: [
+                    details,
+                    const SizedBox(height: 14),
+                    protocol,
+                    const SizedBox(height: 14),
+                    balance,
+                  ],
                 );
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(flex: 3, child: details),
-                  const SizedBox(width: 32),
+                  const SizedBox(width: 24),
                   Expanded(flex: 2, child: protocol),
+                  const SizedBox(width: 24),
+                  Expanded(flex: 2, child: balance),
                 ],
               );
             },
@@ -744,8 +995,18 @@ class _ModelCard extends StatelessWidget {
               const SizedBox(width: 12),
               AppButton(
                 key: Key('test-connected-model-${config.id}'),
-                label: isTesting ? '测试中...' : '测试连接',
-                icon: isTesting ? null : Icons.wifi_tethering_rounded,
+                label: isTesting
+                    ? config.managed
+                          ? '检查中...'
+                          : '测试中...'
+                    : config.managed
+                    ? '测试系统模型'
+                    : '测试连接',
+                icon: isTesting
+                    ? null
+                    : config.managed
+                    ? Icons.cloud_done_outlined
+                    : Icons.wifi_tethering_rounded,
                 onPressed: isTesting ? null : onTest,
                 variant: AppButtonVariant.secondary,
                 small: true,
@@ -920,6 +1181,65 @@ class _ConnectedBadge extends StatelessWidget {
   }
 }
 
+class _ModelCatalogState extends StatelessWidget {
+  const _ModelCatalogState({
+    required this.message,
+    this.loading = false,
+    this.onRetry,
+  });
+
+  final String message;
+  final bool loading;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.gray200),
+      ),
+      child: Column(
+        children: [
+          if (loading)
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            const Icon(
+              Icons.cloud_off_outlined,
+              color: AppColors.textFaint,
+              size: 24,
+            ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+              height: 1.45,
+            ),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 14),
+            AppButton(
+              label: '重新获取',
+              onPressed: onRetry,
+              variant: AppButtonVariant.secondary,
+              small: true,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyModelState extends StatelessWidget {
   const _EmptyModelState({required this.onAddModel});
 
@@ -978,7 +1298,9 @@ class _EmptyModelState extends StatelessWidget {
 }
 
 class _AddModelDialog extends StatefulWidget {
-  const _AddModelDialog();
+  const _AddModelDialog({required this.availableModels});
+
+  final Map<_ModelSupplier, List<String>> availableModels;
 
   @override
   State<_AddModelDialog> createState() => _AddModelDialogState();
@@ -988,13 +1310,34 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   final TextEditingController _apiKeyController = TextEditingController();
   final TextEditingController _credentialLabelController =
       TextEditingController(text: '个人密钥');
-  _ModelSupplier _supplier = _ModelSupplier.deepSeek;
-  String _modelName = _ModelSupplier.deepSeek.models.first;
+  late _ModelSupplier _supplier;
+  late String _modelName;
   bool _obscureApiKey = true;
   bool _hasTriedSave = false;
   bool _isTesting = false;
   String? _testMessage;
   bool _testSucceeded = false;
+
+  List<String> _modelsFor(_ModelSupplier supplier) =>
+      widget.availableModels[supplier] ?? const [];
+
+  String _firstModelFor(_ModelSupplier supplier) {
+    final models = _modelsFor(supplier);
+    return models.isEmpty ? '' : models.first;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _supplier = _ModelSupplier.openAi;
+    for (final supplier in _ModelSupplier.values) {
+      if (_modelsFor(supplier).isNotEmpty) {
+        _supplier = supplier;
+        break;
+      }
+    }
+    _modelName = _firstModelFor(_supplier);
+  }
 
   @override
   void dispose() {
@@ -1007,7 +1350,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     if (supplier == null) return;
     setState(() {
       _supplier = supplier;
-      _modelName = supplier.models.first;
+      _modelName = _firstModelFor(supplier);
       _testMessage = null;
       _testSucceeded = false;
     });
@@ -1039,7 +1382,9 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   void _save() {
     final apiKey = _apiKeyController.text.trim();
     final credentialLabel = _credentialLabelController.text.trim();
-    if (apiKey.isEmpty || credentialLabel.isEmpty) {
+    if (apiKey.isEmpty ||
+        credentialLabel.isEmpty ||
+        _modelName.trim().isEmpty) {
       setState(() {
         _hasTriedSave = true;
         _testMessage = null;
@@ -1301,13 +1646,13 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                       items: [
                         for (
                           var index = 0;
-                          index < _supplier.models.length;
+                          index < _modelsFor(_supplier).length;
                           index++
                         )
                           DropdownMenuItem(
                             key: Key('model-name-option-$index'),
-                            value: _supplier.models[index],
-                            child: Text(_supplier.models[index]),
+                            value: _modelsFor(_supplier)[index],
+                            child: Text(_modelsFor(_supplier)[index]),
                           ),
                       ],
                       onChanged: (value) {
@@ -1413,32 +1758,31 @@ enum _ModelSupplier {
     label: '深度求索',
     icon: Icons.psychology_alt_outlined,
     iconBackground: Color(0xFFF3F4F6),
-    models: ['DeepSeek Flash', 'DeepSeek V4 Pro'],
+    providerKey: 'deepseek',
   ),
   openAi(
     label: 'OpenAI',
     icon: Icons.blur_circular_rounded,
     iconBackground: Color(0xFFF0FDF4),
-    models: ['GPT-6.1 Terra', 'GPT-6.1 Sol', 'GPT-6 Astra', 'GPT-5.6'],
+    providerKey: 'openai',
   ),
   compatible(
     label: '兼容服务',
     icon: Icons.hub_outlined,
     iconBackground: Color(0xFFEFF6FF),
-    models: ['自定义模型'],
   );
 
   const _ModelSupplier({
     required this.label,
     required this.icon,
     required this.iconBackground,
-    required this.models,
+    this.providerKey,
   });
 
   final String label;
   final IconData icon;
   final Color iconBackground;
-  final List<String> models;
+  final String? providerKey;
 }
 
 List<_ModelCapability> _modelCapabilities(
@@ -1499,6 +1843,7 @@ class _ModelConfig {
     required this.id,
     required this.supplier,
     required this.modelName,
+    required this.availableModels,
     required this.apiKey,
     required this.managed,
     required this.credentialLabel,
@@ -1508,6 +1853,7 @@ class _ModelConfig {
   final String id;
   final _ModelSupplier supplier;
   final String modelName;
+  final List<String> availableModels;
   final String apiKey;
   final bool managed;
   final String credentialLabel;
@@ -1518,6 +1864,7 @@ class _ModelConfig {
       id: id,
       supplier: supplier,
       modelName: modelName ?? this.modelName,
+      availableModels: availableModels,
       apiKey: apiKey,
       managed: managed,
       credentialLabel: credentialLabel,

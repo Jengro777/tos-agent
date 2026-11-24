@@ -42,12 +42,16 @@ void main() {
       final gateway = AiGatewayService(
         endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
         client: MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.path.endsWith('/api/ai/models')) {
+            return testModelCatalogResponse();
+          }
           calls++;
           return _modelReply(_nailListing());
         }),
       );
       addTearDown(gateway.close);
-      await tester.pumpWidget(_host(gateway, model: 'DeepSeek Flash'));
+      await tester.pumpWidget(_host(gateway, model: 'deepseek-flash'));
       await tester.pumpAndSettle();
       await tester.enterText(
         _field('product-name-input'),
@@ -127,7 +131,7 @@ void main() {
     expect(requests, hasLength(1));
     final request = requests.single;
     expect(request['provider'], 'openai');
-    expect(request['model'], 'GPT-6.1 Terra');
+    expect(request['model'], 'gpt-5.1');
     final payload = request['payload'] as Map;
     expect(
       payload['instructions'],
@@ -347,7 +351,7 @@ void _setView(WidgetTester tester) {
 Widget _host(
   AiGatewayService gateway, {
   SellerSession store = authenticatedTestStore,
-  String model = 'GPT-6.1 Terra',
+  String model = 'gpt-5.1',
   VoidCallback? onCategoryRequest,
 }) => MaterialApp(
   theme: AppTheme.light,
@@ -389,6 +393,10 @@ AiGatewayService _gateway(
 ) => AiGatewayService(
   endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
   client: MockClient((request) async {
+    if (request.method == 'GET' &&
+        request.url.path.endsWith('/api/ai/models')) {
+      return testModelCatalogResponse();
+    }
     final auditReply = testAiAuditReply(request);
     if (auditReply != null) return auditReply;
     return handler(request);
@@ -413,7 +421,7 @@ ProductFormSnapshot _snapshot(WidgetTester tester) => tester
 
 http.Response _modelReply(Map<String, dynamic> listing) => _jsonResponse({
   'provider': 'openai',
-  'model': 'GPT-6.1 Terra',
+  'model': 'gpt-5.1',
   'result': {
     'status': 'completed',
     'output': [

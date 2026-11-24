@@ -18,7 +18,7 @@ const _englishListing = <String, dynamic>{
 
 void main() {
   for (final provider in ['openai', 'deepseek']) {
-    final model = provider == 'openai' ? 'GPT-6.1 Terra' : 'DeepSeek Flash';
+    final model = provider == 'openai' ? 'gpt-5.1' : 'deepseek-flash';
 
     test(
       '$provider sends the actual listing for an independent English audit',
@@ -229,7 +229,7 @@ void main() {
       await expectLater(
         ProductCopyLanguageService(gateway: gateway).violations(
           session: authenticatedTestStore,
-          model: 'DeepSeek Flash',
+          model: 'deepseek-flash',
           provider: 'deepseek',
           listing: _englishListing,
         ),

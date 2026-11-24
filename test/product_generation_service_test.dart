@@ -108,7 +108,7 @@ void main() {
       final generated = await ProductGenerationService(gateway: gateway)
           .generate(
             session: authenticatedTestStore,
-            model: 'DeepSeek Flash',
+            model: 'deepseek-flash',
             systemPrompt: 'My saved product system prompt',
             userPrompt: 'Keep the five supplied styles',
             sourceDescription: _source,
@@ -118,7 +118,7 @@ void main() {
           );
 
       expect(captured['provider'], 'deepseek');
-      expect(captured['model'], 'DeepSeek Flash');
+      expect(captured['model'], 'deepseek-flash');
       final payload = captured['payload'] as Map;
       final messages = payload['messages'] as List;
       expect(
@@ -194,7 +194,7 @@ void main() {
 
     final generated = await ProductGenerationService(gateway: gateway).generate(
       session: authenticatedTestStore,
-      model: 'GPT-6.1 Terra',
+      model: 'gpt-5.1',
       userPrompt: 'Use the reference image',
       sourceDescription: _source,
       uploads: [
@@ -245,7 +245,7 @@ void main() {
     addTearDown(gateway.close);
     await ProductGenerationService(gateway: gateway).generate(
       session: authenticatedTestStore,
-      model: 'DeepSeek Flash',
+      model: 'deepseek-flash',
       userPrompt: '',
       sourceDescription: '',
       uploads: [
@@ -391,7 +391,7 @@ void main() {
       await expectLater(
         ProductGenerationService(gateway: gateway).generate(
           session: authenticatedTestStore,
-          model: 'DeepSeek Flash',
+          model: 'deepseek-flash',
           userPrompt: '',
           sourceDescription: _source,
           uploads: const [],
@@ -421,7 +421,7 @@ void main() {
       await expectLater(
         ProductGenerationService(gateway: gateway).generate(
           session: authenticatedTestStore,
-          model: 'DeepSeek Flash',
+          model: 'deepseek-flash',
           userPrompt: '',
           sourceDescription: source,
           uploads: const [],
@@ -455,7 +455,7 @@ void main() {
       await expectLater(
         ProductGenerationService(gateway: gateway).generate(
           session: authenticatedTestStore,
-          model: 'DeepSeek Flash',
+          model: 'deepseek-flash',
           userPrompt: '',
           sourceDescription: '',
           uploads: const [

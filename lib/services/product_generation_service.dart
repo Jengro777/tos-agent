@@ -20,6 +20,7 @@ class ProductGenerationService {
   Future<GeneratedProduct> generate({
     required SellerSession session,
     required String model,
+    String? provider,
     required String userPrompt,
     required String sourceDescription,
     required List<PickedUpload> uploads,
@@ -27,13 +28,13 @@ class ProductGenerationService {
     required List<MerchantBrand> brands,
     String systemPrompt = defaultPublishProductSystemPrompt,
   }) async {
-    final provider = _provider(model);
+    final resolvedProvider = _provider(model, provider: provider);
     final textMaterials = <String>[sourceDescription];
     final images = <String>[];
     final imageUploads = <PickedUpload, String>{};
     for (final upload in uploads) {
       if (upload.isImage) {
-        if (provider != StructuredModelProvider.openAi) {
+        if (resolvedProvider != StructuredModelProvider.openAi) {
           throw const AiGatewayException(
             '当前生成接口不支持此模型的图片输入，请切换 OpenAI 模型或使用包含图片链接的文字素材',
           );
@@ -66,6 +67,7 @@ class ProductGenerationService {
         .verify(
           session: session,
           model: model,
+          supportsVision: resolvedProvider == StructuredModelProvider.openAi,
           imageUrls: {...candidateUrls, ...images}.toList(),
         );
     final verifiedUrls = candidateUrls.intersection(verifiedInputs);
@@ -78,7 +80,7 @@ class ProductGenerationService {
           verifiedUploads.length < imageUploads.length)
         '部分素材图片含非英文文字或无法确认文字语言，已排除；未通过检查的原图不会自动发布。',
     ];
-    final providerName = provider == StructuredModelProvider.openAi
+    final providerName = resolvedProvider == StructuredModelProvider.openAi
         ? 'openai'
         : 'deepseek';
     final baseInput = <String, dynamic>{
@@ -109,7 +111,7 @@ class ProductGenerationService {
     Map<String, dynamic>? previous;
     for (var attempt = 0; attempt < 2; attempt++) {
       final request = StructuredModelRequestBuilder.build(
-        provider: provider,
+        provider: resolvedProvider,
         model: model,
         systemPrompt:
             '$systemPrompt\n\n$_sourceGroundingRules\n$_englishOutputRules',
@@ -150,7 +152,7 @@ class ProductGenerationService {
         payload: payload,
         maxOutputTokens: 12000,
       );
-      final content = _responseText(reply.result, provider);
+      final content = _responseText(reply.result, resolvedProvider);
       final Object? decoded;
       try {
         decoded = jsonDecode(content);
@@ -198,16 +200,17 @@ class ProductGenerationService {
   }
 }
 
-StructuredModelProvider _provider(String model) {
-  if (const ['DeepSeek Flash', 'DeepSeek V4 Pro'].contains(model)) {
+StructuredModelProvider _provider(String model, {String? provider}) {
+  final normalized = model.toLowerCase();
+  if (provider == '深度求索' || normalized.startsWith('deepseek')) {
     return StructuredModelProvider.deepSeek;
   }
-  if (const [
-    'GPT-6.1 Terra',
-    'GPT-6.1 Sol',
-    'GPT-6 Astra',
-    'GPT-5.6',
-  ].contains(model)) {
+  if (provider == 'OpenAI' ||
+      normalized.startsWith('gpt-') ||
+      normalized.startsWith('chatgpt-') ||
+      normalized.startsWith('o1') ||
+      normalized.startsWith('o3') ||
+      normalized.startsWith('o4')) {
     return StructuredModelProvider.openAi;
   }
   throw AiGatewayException('模型「$model」尚未配置真实 AI 服务');

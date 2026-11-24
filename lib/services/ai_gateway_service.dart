@@ -6,10 +6,15 @@ import 'package:http/http.dart' as http;
 import '../models/seller_account.dart';
 
 class AiGatewayException implements Exception {
-  const AiGatewayException(this.message, {this.isAuthenticationError = false});
+  const AiGatewayException(
+    this.message, {
+    this.isAuthenticationError = false,
+    this.upstream,
+  });
 
   final String message;
   final bool isAuthenticationError;
+  final String? upstream;
 
   @override
   String toString() => message;
@@ -39,6 +44,232 @@ class AiGeneratedImage {
   final Uint8List bytes;
   final String mimeType;
   final String? revisedPrompt;
+}
+
+class AiProviderBalanceAmount {
+  const AiProviderBalanceAmount({
+    required this.currency,
+    required this.amount,
+    this.grantedAmount,
+    this.toppedUpAmount,
+  });
+
+  final String currency;
+  final double amount;
+  final double? grantedAmount;
+  final double? toppedUpAmount;
+
+  factory AiProviderBalanceAmount.fromJson(Map<String, dynamic> json) {
+    double? number(Object? value) {
+      if (value is num) return value.toDouble();
+      return double.tryParse(value?.toString() ?? '');
+    }
+
+    return AiProviderBalanceAmount(
+      currency: json['currency']?.toString().trim() ?? '',
+      amount: number(json['amount']) ?? 0,
+      grantedAmount: number(json['grantedAmount']),
+      toppedUpAmount: number(json['toppedUpAmount']),
+    );
+  }
+
+  String get displayValue {
+    final symbol = switch (currency.toUpperCase()) {
+      'USD' => r'$',
+      'CNY' => '¥',
+      _ => '$currency ',
+    };
+    return '$symbol${amount.toStringAsFixed(2)}';
+  }
+}
+
+class AiProviderBalance {
+  const AiProviderBalance({
+    required this.provider,
+    required this.source,
+    required this.available,
+    required this.balances,
+    this.message,
+    this.sufficient,
+    this.checkedAt,
+  });
+
+  final String provider;
+  final String source;
+  final bool available;
+  final List<AiProviderBalanceAmount> balances;
+  final String? message;
+  final bool? sufficient;
+  final DateTime? checkedAt;
+
+  factory AiProviderBalance.fromJson(Map<String, dynamic> json) {
+    final rawBalances = json['balances'];
+    return AiProviderBalance(
+      provider: json['provider']?.toString() ?? '',
+      source: json['source']?.toString() ?? '',
+      available: json['available'] == true,
+      balances: rawBalances is List
+          ? rawBalances
+                .whereType<Map>()
+                .map(
+                  (item) => AiProviderBalanceAmount.fromJson(
+                    Map<String, dynamic>.from(item),
+                  ),
+                )
+                .toList(growable: false)
+          : const [],
+      message: json['message']?.toString(),
+      sufficient: json['sufficient'] is bool
+          ? json['sufficient'] as bool
+          : null,
+      checkedAt: DateTime.tryParse(json['checkedAt']?.toString() ?? ''),
+    );
+  }
+
+  String get displayValue {
+    if (!available || balances.isEmpty) {
+      final reason = message?.trim() ?? '';
+      return reason.isEmpty ? '$source 暂不可用' : reason;
+    }
+    final amounts = balances.map((item) => item.displayValue).join(' / ');
+    return '$source · $amounts';
+  }
+}
+
+class AiModelInfo {
+  const AiModelInfo({
+    required this.provider,
+    required this.id,
+    required this.displayName,
+    required this.ownedBy,
+    required this.inputModalities,
+    required this.outputModalities,
+    this.createdAt,
+    this.contextWindow,
+    this.maxOutputTokens,
+  });
+
+  final String provider;
+  final String id;
+  final String displayName;
+  final String ownedBy;
+  final List<String> inputModalities;
+  final List<String> outputModalities;
+  final int? createdAt;
+  final int? contextWindow;
+  final int? maxOutputTokens;
+
+  factory AiModelInfo.fromJson(String provider, Map<String, dynamic> json) {
+    int? integer(Object? value) {
+      if (value is int) return value;
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '');
+    }
+
+    List<String> strings(Object? value) {
+      if (value is! List) return const ['text'];
+      final values = value
+          .whereType<String>()
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList(growable: false);
+      return values.isEmpty ? const ['text'] : values;
+    }
+
+    final id = json['id']?.toString().trim() ?? '';
+    return AiModelInfo(
+      provider: provider,
+      id: id,
+      displayName: json['displayName']?.toString().trim().isNotEmpty == true
+          ? json['displayName'].toString().trim()
+          : id,
+      ownedBy: json['ownedBy']?.toString() ?? provider,
+      inputModalities: strings(json['inputModalities']),
+      outputModalities: strings(json['outputModalities']),
+      createdAt: integer(json['createdAt']),
+      contextWindow: integer(json['contextWindow']),
+      maxOutputTokens: integer(json['maxOutputTokens']),
+    );
+  }
+}
+
+class AiModelCatalog {
+  const AiModelCatalog({required this.providers});
+
+  final Map<String, AiModelCatalogProvider> providers;
+
+  factory AiModelCatalog.fromJson(Map<String, dynamic> json) {
+    final rawProviders = json['providers'];
+    return AiModelCatalog(
+      providers: rawProviders is Map
+          ? {
+              for (final entry in rawProviders.entries)
+                if (entry.value is Map)
+                  entry.key.toString(): AiModelCatalogProvider.fromJson(
+                    entry.key.toString(),
+                    Map<String, dynamic>.from(entry.value as Map),
+                  ),
+            }
+          : const {},
+    );
+  }
+
+  List<AiModelInfo> get models => [
+    ...?providers['openai']?.models,
+    ...?providers['deepseek']?.models,
+  ];
+
+  List<AiModelInfo> modelsFor(String provider) =>
+      providers[provider]?.models ?? const [];
+
+  String? providerForModel(String modelId) {
+    for (final entry in providers.entries) {
+      if (entry.value.models.any((model) => model.id == modelId)) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+}
+
+class AiModelCatalogProvider {
+  const AiModelCatalogProvider({
+    required this.provider,
+    required this.available,
+    required this.source,
+    required this.models,
+    this.message,
+  });
+
+  final String provider;
+  final bool available;
+  final String source;
+  final List<AiModelInfo> models;
+  final String? message;
+
+  factory AiModelCatalogProvider.fromJson(
+    String provider,
+    Map<String, dynamic> json,
+  ) {
+    final rawModels = json['models'];
+    return AiModelCatalogProvider(
+      provider: provider,
+      available: json['available'] == true,
+      source: json['source']?.toString() ?? '',
+      message: json['message']?.toString(),
+      models: rawModels is List
+          ? rawModels
+                .whereType<Map>()
+                .map(
+                  (item) => AiModelInfo.fromJson(
+                    provider,
+                    Map<String, dynamic>.from(item),
+                  ),
+                )
+                .toList(growable: false)
+          : const [],
+    );
+  }
 }
 
 class AiGatewayService {
@@ -95,6 +326,7 @@ class AiGatewayService {
       throw AiGatewayException(
         body['error'] as String? ?? 'AI 服务请求失败（HTTP ${response.statusCode}）',
         isAuthenticationError: response.statusCode == 401,
+        upstream: body['upstream'] as String?,
       );
     }
 
@@ -210,6 +442,96 @@ class AiGatewayService {
     );
   }
 
+  Future<Map<String, AiProviderBalance>> fetchBalances({
+    required SellerSession session,
+  }) async {
+    final endpoint = _balanceEndpoint();
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法查询模型余额。');
+    }
+
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            endpoint,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+    } on Object catch (error) {
+      throw AiGatewayException('模型余额查询失败：$error');
+    }
+
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(response.body) as Map<String, dynamic>;
+    } on Object {
+      throw AiGatewayException('余额服务返回了无法识别的数据（HTTP ${response.statusCode}）');
+    }
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '模型余额查询失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+      );
+    }
+
+    final balances = body['balances'];
+    if (balances is! Map) {
+      throw const AiGatewayException('余额服务响应格式不正确');
+    }
+    return {
+      for (final entry in balances.entries)
+        if (entry.value is Map)
+          entry.key.toString(): AiProviderBalance.fromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          ),
+    };
+  }
+
+  Future<AiModelCatalog> fetchModelCatalog({
+    required SellerSession session,
+  }) async {
+    final endpoint = _modelsEndpoint();
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法获取模型列表。');
+    }
+
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            endpoint,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+    } on Object catch (error) {
+      throw AiGatewayException('模型列表查询失败：$error');
+    }
+
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(response.body) as Map<String, dynamic>;
+    } on Object {
+      if (_isHtmlResponse(response)) {
+        throw AiGatewayException('模型目录接口尚未部署或请求被网页路由接管：${endpoint.path}');
+      }
+      throw AiGatewayException('模型服务返回了无法识别的数据（HTTP ${response.statusCode}）');
+    }
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '模型列表查询失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+      );
+    }
+    return AiModelCatalog.fromJson(body);
+  }
+
   void close() {
     if (_closed) return;
     _closed = true;
@@ -242,5 +564,29 @@ class AiGatewayService {
     final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/image');
     if (path != endpoint.path) return endpoint.replace(path: path);
     return endpoint.replace(path: '/api/ai/image');
+  }
+
+  Uri? _balanceEndpoint() {
+    final endpoint = _endpoint;
+    if (endpoint == null) return null;
+    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/balance');
+    if (path != endpoint.path) return endpoint.replace(path: path);
+    return endpoint.replace(path: '/api/ai/balance');
+  }
+
+  Uri? _modelsEndpoint() {
+    final endpoint = _endpoint;
+    if (endpoint == null) return null;
+    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/models');
+    if (path != endpoint.path) return endpoint.replace(path: path);
+    return endpoint.replace(path: '/api/ai/models');
+  }
+
+  bool _isHtmlResponse(http.Response response) {
+    final contentType = response.headers['content-type']?.toLowerCase() ?? '';
+    final body = response.body.trimLeft().toLowerCase();
+    return contentType.contains('text/html') ||
+        body.startsWith('<!doctype html') ||
+        body.startsWith('<html');
   }
 }

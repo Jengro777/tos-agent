@@ -31,9 +31,9 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 Worker 会直接调用：
 
 ```text
-OpenAI   → https://api.openai.com/v1/responses
-DeepSeek → https://api.deepseek.com/chat/completions
-OpenAI Images → https://api.openai.com/v1/images/generations 或 /edits
+OpenAI   → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/responses
+DeepSeek → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/deepseek/chat/completions
+OpenAI Images → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/images/generations 或 /edits
 ```
 
 Web 端默认请求同域 `/api/ai/chat`。桌面客户端默认请求：
@@ -45,8 +45,8 @@ https://tos-agent.pages.dev/api/ai/chat
 使用自定义域名时，可以通过 GitHub Actions Repository Variable
 `AI_CHAT_ENDPOINT` 覆盖。
 
-如果在 Pages 中没有配置某个 Provider 的 Secret，Worker 才尝试对应的 AI Gateway
-BYOK。AI Gateway 现在是可选回退，不再是运行系统默认模型的必要条件。
+如果完整配置了 AI Gateway，Worker 会优先通过 AI Gateway BYOK 调用。未完整配置
+AI Gateway 时，才回退到 Pages Secret 直连对应 Provider。
 
 可选的 AI Gateway 环境变量：
 
@@ -55,23 +55,25 @@ CF_AIG_ACCOUNT_ID
 CF_AIG_GATEWAY_ID
 CF_AIG_AUTHORIZATION
 CF_AIG_BYOK_ALIAS
+CF_BILLING_API_TOKEN
 ```
 
-## 模型标识映射
+`CF_BILLING_API_TOKEN` 仅用于查询 Cloudflare AI Gateway 信用余额；未单独配置时会复用
+`CF_AIG_AUTHORIZATION`。Token 需要具备 AI Gateway Read 权限。
 
-前端显示名称和 Provider 模型 ID 默认映射如下：
+## 动态模型目录
 
-| 前端名称 | Provider | 默认模型 ID | 覆盖变量 |
-| --- | --- | --- | --- |
-| `GPT-6.1 Terra` | OpenAI | `gpt-6.1-terra` | `OPENAI_MODEL_TERRA` |
-| `GPT-6.1 Sol` | OpenAI | `gpt-6.1-sol` | `OPENAI_MODEL_SOL` |
-| `GPT-6 Astra` | OpenAI | `gpt-6-astra` | `OPENAI_MODEL_ASTRA` |
-| `GPT-5.6` | OpenAI | `gpt-5.6` | `OPENAI_MODEL_5_6` |
-| `DeepSeek Flash` | DeepSeek | `deepseek-flash` | `DEEPSEEK_MODEL_FLASH` |
-| `DeepSeek V4 Pro` | DeepSeek | `deepseek-v4-pro` | `DEEPSEEK_MODEL_PRO` |
+前端不内置具体模型 ID。模型页和发布页通过以下接口获取当前密钥实际可访问的模型：
 
-如果 Provider 要求不同的模型 ID，在 Pages 项目中添加对应的普通 Variable 覆盖默认值，
-不需要修改前端。
+```http
+GET /api/ai/models
+Authorization: Bearer <当前店铺 Access Token>
+```
+
+Worker 优先通过 AI Gateway BYOK 调用 `openai/models` 和 `deepseek/models`，Gateway
+不可用时再使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`。
+返回内容包含真实模型 ID、显示名、上下文窗口、输出上限及输入/输出模态。
+新增、下线或改名模型后，客户端刷新模型目录即可同步。
 
 ## API 请求
 
@@ -84,7 +86,7 @@ Content-Type: application/json
 ```json
 {
   "provider": "openai",
-  "model": "GPT-6.1 Terra",
+  "model": "gpt-5.1",
   "maxOutputTokens": 1200,
   "payload": {
     "instructions": "system prompt",
@@ -106,8 +108,8 @@ Worker 会：
 - 拒绝非白名单 Provider、模型和来源。
 - 只转发允许的请求字段。
 - 限制请求体、Prompt 和输出 Token 大小。
-- 默认从 Pages Secret 读取 Provider Key，并在服务端携带 `Authorization: Bearer`。
-- 只有对应 Pages Secret 不存在时，才尝试 AI Gateway BYOK。
+- 优先通过 AI Gateway BYOK 调用，避免在 Worker 请求中携带 Provider Key。
+- 只有 AI Gateway 未完整配置时，才回退到 Pages Secret 直连 Provider。
 - 超时时间为 60 秒，并返回可诊断的 `requestId`。
 
 商品生成请求使用 `maxOutputTokens: 12000`；Worker 接受 64–16000 的输出上限。
@@ -157,6 +159,23 @@ OpenAI 图片在生成前通过实际 `input_image` 审核，可返回整图无�
 
 这会增加模型请求数量及等待时间。视觉审核属于模型判断，无法提供像素级零漏检保证；
 也不执行原图擦字或英文重绘。
+
+## 模型余额
+
+模型页通过 `GET /api/ai/balance` 查询系统托管模型的余额，接口同样要求当前店铺
+Bearer Token：
+
+```http
+GET /api/ai/balance
+Authorization: Bearer <当前店铺 Access Token>
+```
+
+- OpenAI 系统模型显示 Cloudflare AI Gateway 的美元信用余额。OpenAI 本身不提供
+  可用的剩余额度查询 API，因此余额来源会明确标注为 `Cloudflare AI Gateway`。
+- DeepSeek 使用官方 `GET https://api.deepseek.com/user/balance`，读取
+  `balance_infos` 中的币种和可用余额。
+- 查询凭据只保存在 Pages Secret，不会返回客户端。缺少查询凭据或供应商暂不可用时，
+  卡片显示不可用原因，不影响模型测试和调用。
 
 ## SKU 规格图
 

@@ -168,8 +168,9 @@ Cloudflare 的严格发布规则、`GITHUB_TOKEN` 配置、部署方式和
 `CLIENT_DOWNLOAD_ENDPOINT` 构建变量说明见
 [`docs/client-downloads.md`](docs/client-downloads.md)。
 
-系统托管的 OpenAI / DeepSeek 默认模型通过 Cloudflare AI Gateway BYOK 调用，配置与
-模型映射说明见 [`docs/ai-gateway.md`](docs/ai-gateway.md)。
+系统托管的 OpenAI / DeepSeek 默认模型通过 Cloudflare AI Gateway BYOK 调用。
+模型列表从供应商模型 API 动态读取，不在客户端写死；配置说明见
+[`docs/ai-gateway.md`](docs/ai-gateway.md)。
 
 ## 店铺登录环境
 

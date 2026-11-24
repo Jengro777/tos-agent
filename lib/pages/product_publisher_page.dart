@@ -30,7 +30,7 @@ class ProductPublisherPage extends StatefulWidget {
     this.draftName,
     this.draftId,
     this.onBack,
-    this.defaultModel = 'DeepSeek Flash',
+    this.defaultModel = '',
     this.onDefaultModelChanged,
     this.activeStore,
     this.onOpenStoreSwitcher,
@@ -57,39 +57,10 @@ class ProductPublisherPage extends StatefulWidget {
 }
 
 class _ProductPublisherPageState extends State<ProductPublisherPage> {
-  static const _modelOptions = [
-    _PublisherModelOption(
-      model: 'DeepSeek Flash',
-      provider: '深度求索',
-      credential: 'DEEPSEEK_API_KEY · 系统默认',
-    ),
-    _PublisherModelOption(
-      model: 'DeepSeek V4 Pro',
-      provider: '深度求索',
-      credential: 'DEEPSEEK_API_KEY · 系统默认',
-    ),
-    _PublisherModelOption(
-      model: 'GPT-6.1 Terra',
-      provider: 'OpenAI',
-      credential: 'OPENAI_API_KEY · 系统默认',
-    ),
-    _PublisherModelOption(
-      model: 'GPT-6.1 Sol',
-      provider: 'OpenAI',
-      credential: 'OPENAI_API_KEY · 系统默认',
-    ),
-    _PublisherModelOption(
-      model: 'GPT-6 Astra',
-      provider: 'OpenAI',
-      credential: 'OPENAI_API_KEY · 系统默认',
-    ),
-    _PublisherModelOption(
-      model: 'GPT-5.6',
-      provider: 'OpenAI',
-      credential: 'OPENAI_API_KEY · 系统默认',
-    ),
-  ];
-
+  List<_PublisherModelOption> _modelOptions = const [];
+  bool _isLoadingModels = true;
+  String? _modelsError;
+  int _modelCatalogRun = 0;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScrollController _workspaceScrollController = ScrollController();
   final AiChatController _chatController = AiChatController();
@@ -130,6 +101,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _defaultModel = widget.defaultModel;
     _aiGateway = widget.aiGatewayService ?? AiGatewayService();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadModels());
       unawaited(_loadMerchantCatalog());
       unawaited(_loadDraftDetail());
     });
@@ -138,14 +110,18 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   @override
   void didUpdateWidget(covariant ProductPublisherPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.defaultModel != oldWidget.defaultModel) {
+    if (widget.defaultModel != oldWidget.defaultModel &&
+        _modelOptions.any((option) => option.model == widget.defaultModel)) {
       _defaultModel = widget.defaultModel;
     }
-    if (widget.activeStore?.key != oldWidget.activeStore?.key) {
+    if (widget.activeStore?.key != oldWidget.activeStore?.key ||
+        widget.activeStore?.token.accessToken !=
+            oldWidget.activeStore?.token.accessToken) {
       _invalidateGeneration();
       _categories = const [];
       _brands = const [];
       _draftDetail = null;
+      unawaited(_loadModels());
       unawaited(_loadMerchantCatalog());
       unawaited(_loadDraftDetail());
     }
@@ -162,6 +138,74 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _chatController.dispose();
     if (widget.aiGatewayService == null) _aiGateway.close();
     super.dispose();
+  }
+
+  Future<void> _loadModels() async {
+    final store = widget.activeStore;
+    if (store == null) return;
+    final run = ++_modelCatalogRun;
+    setState(() {
+      _isLoadingModels = true;
+      _modelsError = null;
+    });
+    try {
+      final catalog = await _aiGateway.fetchModelCatalog(session: store);
+      if (!mounted || run != _modelCatalogRun) return;
+      final options = [
+        for (final model in catalog.models)
+          _PublisherModelOption(
+            model: model.id,
+            provider: switch (model.provider) {
+              'openai' => 'OpenAI',
+              'deepseek' => '深度求索',
+              _ => model.ownedBy,
+            },
+            credential: switch (model.provider) {
+              'openai' => 'OPENAI_API_KEY · 系统默认',
+              'deepseek' => 'DEEPSEEK_API_KEY · 系统默认',
+              _ => '系统默认',
+            },
+          ),
+      ];
+      if (options.isEmpty && widget.defaultModel.trim().isNotEmpty) {
+        options.add(_fallbackModelOption(widget.defaultModel.trim()));
+      }
+      var selected = _defaultModel;
+      if (!options.any((option) => option.model == selected)) {
+        selected = options.isEmpty ? '' : options.first.model;
+      }
+      setState(() {
+        _modelOptions = options;
+        _defaultModel = selected;
+        _isLoadingModels = false;
+      });
+      if (selected.isNotEmpty && selected != widget.defaultModel) {
+        widget.onDefaultModelChanged?.call(selected);
+      }
+    } on Object catch (error) {
+      if (!mounted || run != _modelCatalogRun) return;
+      setState(() {
+        final fallback = widget.defaultModel.trim();
+        _modelOptions = fallback.isEmpty
+            ? const []
+            : [_fallbackModelOption(fallback)];
+        _defaultModel = fallback;
+        _isLoadingModels = false;
+        _modelsError = error.toString();
+      });
+    }
+  }
+
+  _PublisherModelOption _fallbackModelOption(String model) {
+    final normalized = model.toLowerCase();
+    final isDeepSeek = normalized.startsWith('deepseek');
+    return _PublisherModelOption(
+      model: model,
+      provider: isDeepSeek ? '深度求索' : 'OpenAI',
+      credential: isDeepSeek
+          ? 'DEEPSEEK_API_KEY · 系统默认'
+          : 'OPENAI_API_KEY · 系统默认',
+    );
   }
 
   Future<void> _startAnalysis() async {
@@ -185,6 +229,14 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             ),
           ),
         );
+      return;
+    }
+    if (_modelOptions.isEmpty) {
+      _showMessage(
+        _isLoadingModels
+            ? '正在从供应商获取可用模型，请稍后重试'
+            : _modelsError ?? '当前没有可用于文本生成的模型',
+      );
       return;
     }
     final modelOption = _modelOptions.firstWhere(
@@ -241,6 +293,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
           .generate(
             session: session,
             model: model,
+            provider: modelOption.provider,
             systemPrompt: systemPrompt,
             userPrompt: userPrompt,
             sourceDescription: sourceDescription,
@@ -682,6 +735,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             title: widget.draftName == null ? '发布商品' : '编辑草稿',
             subtitle: widget.draftName ?? 'AI 智能商品生成',
             modelOptions: _modelOptions,
+            modelsLoading: _isLoadingModels,
+            modelsError: _modelsError,
             defaultModel: _defaultModel,
             onDefaultModelChanged: (model) {
               setState(() => _defaultModel = model);
@@ -914,6 +969,8 @@ class _TopNavigation extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.modelOptions,
+    required this.modelsLoading,
+    required this.modelsError,
     required this.defaultModel,
     required this.onDefaultModelChanged,
     required this.isDraft,
@@ -931,6 +988,8 @@ class _TopNavigation extends StatelessWidget {
   final String title;
   final String subtitle;
   final List<_PublisherModelOption> modelOptions;
+  final bool modelsLoading;
+  final String? modelsError;
   final String defaultModel;
   final ValueChanged<String> onDefaultModelChanged;
   final bool isDraft;
@@ -1019,6 +1078,8 @@ class _TopNavigation extends StatelessWidget {
             _DefaultModelSelector(
               width: width,
               options: modelOptions,
+              loading: modelsLoading,
+              error: modelsError,
               value: defaultModel,
               onChanged: onDefaultModelChanged,
             ),
@@ -1087,17 +1148,75 @@ class _DefaultModelSelector extends StatelessWidget {
   const _DefaultModelSelector({
     required this.width,
     required this.options,
+    required this.loading,
+    required this.error,
     required this.value,
     required this.onChanged,
   });
 
   final double width;
   final List<_PublisherModelOption> options;
+  final bool loading;
+  final String? error;
   final String value;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    if (options.isEmpty) {
+      final label = loading
+          ? '模型加载中...'
+          : error == null
+          ? '暂无可用模型'
+          : '模型加载失败';
+      if (width < 760) {
+        return Tooltip(
+          message: error ?? label,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Center(
+              child: loading
+                  ? const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(strokeWidth: 1.6),
+                    )
+                  : const Icon(
+                      Icons.cloud_off_outlined,
+                      size: 16,
+                      color: AppColors.textFaint,
+                    ),
+            ),
+          ),
+        );
+      }
+      return Tooltip(
+        message: error ?? label,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading)
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 1.6),
+              )
+            else
+              const Icon(
+                Icons.cloud_off_outlined,
+                size: 15,
+                color: AppColors.textFaint,
+              ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(color: AppColors.textFaint, fontSize: 10),
+            ),
+          ],
+        ),
+      );
+    }
     if (width >= 1300) {
       return Row(
         mainAxisSize: MainAxisSize.min,

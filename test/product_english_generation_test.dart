@@ -283,7 +283,7 @@ void main() {
       final generated = await _generate(
         gateway,
         source: 'Nail art. $_plain',
-        model: 'DeepSeek Flash',
+        model: 'deepseek-flash',
       );
 
       expect(visionCalls, 0);
@@ -345,7 +345,7 @@ void main() {
 Future<GeneratedProduct> _generate(
   AiGatewayService gateway, {
   String? source,
-  String model = 'GPT-6.1 Terra',
+  String model = 'gpt-5.1',
   List<PickedUpload> uploads = const [],
 }) => ProductGenerationService(gateway: gateway).generate(
   session: authenticatedTestStore,

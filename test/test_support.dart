@@ -93,6 +93,45 @@ AiGatewayService testAiGatewayService() {
   return AiGatewayService(
     endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
     client: MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/api/ai/models')) {
+        return testModelCatalogResponse();
+      }
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/api/ai/balance')) {
+        return http.Response(
+          jsonEncode({
+            'balances': {
+              'openai': {
+                'provider': 'openai',
+                'source': 'Cloudflare AI Gateway',
+                'available': true,
+                'balances': [
+                  {'currency': 'USD', 'amount': 12.5},
+                ],
+                'checkedAt': '2026-11-24T10:00:00.000Z',
+              },
+              'deepseek': {
+                'provider': 'deepseek',
+                'source': 'DeepSeek',
+                'available': true,
+                'sufficient': true,
+                'balances': [
+                  {
+                    'currency': 'CNY',
+                    'amount': 110,
+                    'grantedAmount': 10,
+                    'toppedUpAmount': 100,
+                  },
+                ],
+                'checkedAt': '2026-11-24T10:00:00.000Z',
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
       final auditReply = testAiAuditReply(request);
       if (auditReply != null) return auditReply;
       final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -130,6 +169,59 @@ AiGatewayService testAiGatewayService() {
         headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }),
+  );
+}
+
+http.Response testModelCatalogResponse() {
+  return http.Response(
+    jsonEncode({
+      'providers': {
+        'openai': {
+          'provider': 'openai',
+          'available': true,
+          'source': 'AI Gateway BYOK',
+          'models': [
+            {
+              'id': 'gpt-5.1',
+              'displayName': 'GPT-5.1',
+              'ownedBy': 'openai',
+              'inputModalities': ['text', 'image'],
+              'outputModalities': ['text'],
+            },
+            {
+              'id': 'gpt-5-mini',
+              'displayName': 'GPT-5 mini',
+              'ownedBy': 'openai',
+              'inputModalities': ['text', 'image'],
+              'outputModalities': ['text'],
+            },
+          ],
+        },
+        'deepseek': {
+          'provider': 'deepseek',
+          'available': true,
+          'source': 'AI Gateway BYOK',
+          'models': [
+            {
+              'id': 'deepseek-flash',
+              'displayName': 'DeepSeek Flash',
+              'ownedBy': 'deepseek',
+              'inputModalities': ['text', 'image'],
+              'outputModalities': ['text'],
+            },
+            {
+              'id': 'deepseek-v4-pro',
+              'displayName': 'DeepSeek V4 Pro',
+              'ownedBy': 'deepseek',
+              'inputModalities': ['text'],
+              'outputModalities': ['text'],
+            },
+          ],
+        },
+      },
+    }),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
   );
 }
 

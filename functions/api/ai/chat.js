@@ -2,28 +2,6 @@ const maxRequestBytes = 12 * 1024 * 1024;
 const maxPromptCharacters = 200_000;
 const maxInputImages = 20;
 
-const modelAliases = Object.freeze({
-  openai: {
-    'GPT-6.1 Terra': 'OPENAI_MODEL_TERRA',
-    'GPT-6.1 Sol': 'OPENAI_MODEL_SOL',
-    'GPT-6 Astra': 'OPENAI_MODEL_ASTRA',
-    'GPT-5.6': 'OPENAI_MODEL_5_6',
-  },
-  deepseek: {
-    'DeepSeek Flash': 'DEEPSEEK_MODEL_FLASH',
-    'DeepSeek V4 Pro': 'DEEPSEEK_MODEL_PRO',
-  },
-});
-
-const defaultModels = Object.freeze({
-  'OPENAI_MODEL_TERRA': 'gpt-6.1-terra',
-  'OPENAI_MODEL_SOL': 'gpt-6.1-sol',
-  'OPENAI_MODEL_ASTRA': 'gpt-6-astra',
-  'OPENAI_MODEL_5_6': 'gpt-5.6',
-  'DEEPSEEK_MODEL_FLASH': 'deepseek-flash',
-  'DEEPSEEK_MODEL_PRO': 'deepseek-v4-pro',
-});
-
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -73,7 +51,22 @@ function gatewayUrl(env, provider) {
   return `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/${endpoint}`;
 }
 
+function gatewayConfigured(env) {
+  return Boolean(
+    env.CF_AIG_ACCOUNT_ID?.trim() &&
+      env.CF_AIG_GATEWAY_ID?.trim() &&
+      env.CF_AIG_AUTHORIZATION?.trim(),
+  );
+}
+
 function upstreamConfig(env, provider) {
+  if (gatewayConfigured(env)) {
+    return {
+      url: gatewayUrl(env, provider),
+      headers: gatewayHeaders(env),
+      route: 'AI Gateway BYOK',
+    };
+  }
   if (provider === 'openai') {
     const directKey = env.OPENAI_API_KEY?.trim();
     if (directKey) {
@@ -83,6 +76,7 @@ function upstreamConfig(env, provider) {
           Authorization: `Bearer ${directKey}`,
           'Content-Type': 'application/json',
         },
+        route: 'Pages Secret 直连',
       };
     }
   }
@@ -95,14 +89,12 @@ function upstreamConfig(env, provider) {
           Authorization: `Bearer ${directKey}`,
           'Content-Type': 'application/json',
         },
+        route: 'Pages Secret 直连',
       };
     }
   }
 
-  return {
-    url: gatewayUrl(env, provider),
-    headers: gatewayHeaders(env),
-  };
+  throw new Error(`${provider} provider credentials are not configured`);
 }
 
 function gatewayHeaders(env) {
@@ -120,11 +112,25 @@ function gatewayHeaders(env) {
 }
 
 function resolveModel(env, provider, requestedModel) {
-  const envKey = modelAliases[provider]?.[requestedModel];
-  if (!envKey) {
-    throw new Error(`Model ${requestedModel} is not allowed for ${provider}`);
+  const model = typeof requestedModel === 'string'
+    ? requestedModel.trim()
+    : '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
+    throw new Error('Invalid model identifier');
   }
-  return env[envKey]?.trim() || defaultModels[envKey];
+  return model;
+}
+
+function upstreamErrorMessage(result, fallback) {
+  const message = result?.error?.message ?? result?.message ?? result?.error;
+  if (typeof message !== 'string') return fallback;
+  if (
+    result?.error?.code === 'unsupported_country_region_territory' ||
+    /country, region, or territory not supported/i.test(message)
+  ) {
+    return 'OpenAI 当前服务出口地区不受支持，请切换受支持地区的中转出口或模型';
+  }
+  return message;
 }
 
 function openAiInput(input, instructions) {
@@ -318,10 +324,12 @@ async function chat({ request, env }) {
 
   let url;
   let headers;
+  let route;
   try {
     const upstream = upstreamConfig(env, provider);
     url = upstream.url;
     headers = upstream.headers;
+    route = upstream.route;
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
@@ -335,7 +343,10 @@ async function chat({ request, env }) {
       signal: AbortSignal.timeout(60_000),
     });
   } catch {
-    return jsonResponse({ error: 'AI 服务连接超时，请稍后重试' }, 504);
+    return jsonResponse(
+      { error: 'AI 服务连接超时，请稍后重试', upstream: route },
+      504,
+    );
   }
 
   const text = await upstream.text();
@@ -346,9 +357,11 @@ async function chat({ request, env }) {
     result = { error: text.slice(0, 500) };
   }
   if (!upstream.ok) {
-    const message = result?.error?.message ?? result?.message ?? result?.error;
     return jsonResponse(
-      { error: typeof message === 'string' ? message : 'AI 服务请求失败' },
+      {
+        error: upstreamErrorMessage(result, 'AI 服务请求失败'),
+        upstream: route,
+      },
       upstream.status >= 400 && upstream.status < 500 ? 400 : 502,
     );
   }
@@ -356,6 +369,7 @@ async function chat({ request, env }) {
   return jsonResponse({
     provider,
     model: body.model,
+    upstream: route,
     requestId:
       upstream.headers.get('cf-aig-request-id') ??
       upstream.headers.get('x-request-id'),

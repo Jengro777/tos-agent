@@ -37,7 +37,9 @@ class ModelCapabilities {
     }
 
     if (provider == '深度求索') {
-      final isFlash = model == 'DeepSeek Flash';
+      final normalized = model.toLowerCase();
+      final isFlash =
+          normalized.contains('deepseek') && normalized.contains('flash');
       return ModelCapabilities(
         provider: provider,
         model: model,

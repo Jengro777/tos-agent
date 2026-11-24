@@ -27,7 +27,7 @@ function context(body, headers = {}) {
 function openAiRequest(input, maxOutputTokens = 12000) {
   return {
     provider: 'openai',
-    model: 'GPT-6.1 Terra',
+    model: 'gpt-5.1',
     maxOutputTokens,
     payload: { instructions: 'Generate from supplied materials.', input },
   };
@@ -60,7 +60,7 @@ test('forwards text and supplied product images with a 12000 token budget', asyn
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://api.openai.com/v1/responses');
   assert.equal(calls[0].body.max_output_tokens, 12000);
-  assert.equal(calls[0].body.model, 'gpt-6.1-terra');
+  assert.equal(calls[0].body.model, 'gpt-5.1');
   assert.deepEqual(calls[0].body.input, [{
     role: 'user',
     content: [
@@ -82,12 +82,25 @@ test('retains string inputs and clamps output tokens for both providers', async 
   }
   const deepSeek = await onRequestPost(context({
     provider: 'deepseek',
-    model: 'DeepSeek Flash',
+    model: 'deepseek-flash',
     maxOutputTokens: 12000,
     payload: { messages: [{ role: 'user', content: 'Generate a listing.' }] },
   }));
   assert.equal(deepSeek.status, 200);
   assert.equal(calls.at(-1).body.max_tokens, 12000);
+});
+
+test('accepts model identifiers returned by provider discovery APIs', async () => {
+  const calls = mockUpstream();
+  const response = await onRequestPost(context({
+    provider: 'openai',
+    model: 'gpt-provider-discovered-2027',
+    maxOutputTokens: 64,
+    payload: { instructions: 'test', input: 'OK' },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(calls[0].body.model, 'gpt-provider-discovered-2027');
 });
 
 test('rejects malformed image payloads without calling the provider', async () => {
@@ -153,7 +166,7 @@ test('bounds actual request bytes even without Content-Length', async () => {
 test('DeepSeek continues to reject image content rather than dropping it', async () => {
   const calls = mockUpstream();
   const response = await onRequestPost(context({
-    provider: 'deepseek', model: 'DeepSeek Flash',
+    provider: 'deepseek', model: 'deepseek-flash',
     payload: { messages: [{ role: 'user', content: [{
       type: 'input_image', image_url: 'https://example.com/image.jpg',
     }] }] },

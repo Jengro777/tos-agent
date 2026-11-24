@@ -192,8 +192,6 @@ void main() {
     );
     await tester.pump();
     await tester.tap(find.text('开始生成'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('model-capability-confirm')));
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
     await tester.ensureVisible(
@@ -269,6 +267,7 @@ void main() {
     await tester.pumpWidget(
       AiProductPublisherApp(
         sellerAuthService: auth,
+        aiGatewayService: testAiGatewayService(),
         merchantApiFactory: (session) =>
             MerchantApiService(session: session, client: merchantClient),
       ),
@@ -357,6 +356,7 @@ void main() {
         sellerAuthService: SellerAuthService(
           environment: SellerEnvironment.test,
         ),
+        aiGatewayService: testAiGatewayService(),
       ),
     );
     await tester.pumpAndSettle();

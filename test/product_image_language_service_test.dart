@@ -163,7 +163,8 @@ void main() {
       final service = ProductImageLanguageService(gateway: gateway);
       final result = await service.verify(
         session: authenticatedTestStore,
-        model: 'DeepSeek Flash',
+        model: 'deepseek-flash',
+        supportsVision: false,
         imageUrls: [_first],
       );
       expect(result, isEmpty);
@@ -234,7 +235,8 @@ void main() {
 Future<Set<String>> _verify(AiGatewayService gateway, List<String> images) =>
     ProductImageLanguageService(gateway: gateway).verify(
       session: authenticatedTestStore,
-      model: 'GPT-6.1 Terra',
+      model: 'gpt-5.1',
+      supportsVision: true,
       imageUrls: images,
     );
 

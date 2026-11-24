@@ -61,7 +61,7 @@ class _AppShellPageState extends State<AppShellPage> {
   String? _editingDraftId;
   int _draftRefreshRevision = 0;
   int _reviewRefreshRevision = 0;
-  String _defaultModel = 'DeepSeek Flash';
+  String _defaultModel = '';
   String _publishProductSystemPrompt = defaultPublishProductSystemPrompt;
   String _assistantSystemPrompt = defaultAssistantSystemPrompt;
   final Map<String, SellerSession> _stores = {};
@@ -197,6 +197,8 @@ class _AppShellPageState extends State<AppShellPage> {
       ModelPage(
         activeStore: _activeStore!,
         aiGatewayService: _aiGatewayService,
+        defaultModel: _defaultModel,
+        onDefaultModelChanged: _changeDefaultModel,
       ),
       PromptPage(
         publishProductPrompt: _publishProductSystemPrompt,

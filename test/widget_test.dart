@@ -55,6 +55,14 @@ void main() {
       expect(find.text('模型'), findsNothing);
       expect(find.text('AI 智能商品生成'), findsOneWidget);
       expect(find.text('默认模型'), findsOneWidget);
+      expect(
+        tester
+            .widget<AppSelect<String>>(
+              find.byKey(const Key('publisher-default-model-select')),
+            )
+            .value,
+        'gpt-5.1',
+      );
       expect(find.text('产品素材'), findsOneWidget);
       expect(
         find.descendant(
@@ -88,16 +96,16 @@ void main() {
       await tester.tap(find.byKey(const Key('publisher-default-model-select')));
       await tester.pumpAndSettle();
       expect(find.text('OPENAI_API_KEY · 系统默认'), findsWidgets);
-      await tester.tap(find.text('GPT-6.1 Terra · OpenAI'));
+      await tester.tap(find.text('gpt-5-mini · OpenAI'));
       await tester.pumpAndSettle();
       final modelSelector = tester.widget<AppSelect<String>>(
         find.byKey(const Key('publisher-default-model-select')),
       );
-      expect(modelSelector.value, 'GPT-6.1 Terra');
+      expect(modelSelector.value, 'gpt-5-mini');
       expect(
         find.descendant(
           of: find.byKey(const Key('publisher-default-model-select')),
-          matching: find.text('GPT-6.1 Terra'),
+          matching: find.text('gpt-5-mini'),
         ),
         findsWidgets,
       );
@@ -228,17 +236,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('model-capability-confirm-dialog')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('当前模型不支持图片和视频生成'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('model-capability-cancel')));
-    await tester.pumpAndSettle();
-    expect(find.text('正在分析素材...'), findsNothing);
-
-    await _selectOpenAiModel(tester);
-    await tester.tap(find.text('开始生成'));
-    await tester.pump();
 
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
@@ -335,8 +334,6 @@ void main() {
 
     await _enterProductMaterial(tester);
     await tester.tap(find.text('开始生成'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('model-capability-confirm')));
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
@@ -424,6 +421,7 @@ void main() {
     await tester.pumpWidget(
       AiProductPublisherApp(
         sellerAuthService: auth,
+        aiGatewayService: testAiGatewayService(),
         merchantApiFactory: (session) =>
             MerchantApiService(session: session, client: merchantClient),
       ),
@@ -489,20 +487,20 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('model-card-0')),
-        matching: find.text('DeepSeek Flash'),
+        matching: find.text('gpt-5.1'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: find.byKey(const Key('model-card-1')),
-        matching: find.text('GPT-6.1 Terra'),
+        matching: find.text('deepseek-flash'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: find.byKey(const Key('model-card-1')),
+        of: find.byKey(const Key('model-card-0')),
         matching: find.text('支持'),
       ),
       findsNWidgets(4),
@@ -510,10 +508,42 @@ void main() {
     expect(find.text('系统托管'), findsNWidgets(2));
     expect(find.text('深度求索 系统密钥 · 加密不可见'), findsOneWidget);
     expect(find.text('OpenAI 系统密钥 · 加密不可见'), findsOneWidget);
+    expect(find.text('账户余额'), findsNWidgets(2));
+    expect(find.text(r'Cloudflare AI Gateway · $12.50'), findsOneWidget);
+    expect(find.text('DeepSeek · ¥110.00'), findsOneWidget);
+    expect(
+      find.byKey(const Key('refresh-model-balance-managed-openai')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('refresh-model-balance-managed-deepseek')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(
         of: find.byKey(const Key('model-card-0')),
         matching: find.byKey(const Key('model-card-actions')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.byKey(const Key('model-card-actions')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-0')),
+        matching: find.text('默认'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('model-card-1')),
+        matching: find.text('默认'),
       ),
       findsNothing,
     );
@@ -523,29 +553,34 @@ void main() {
     expect(find.text('图片生成'), findsNWidgets(2));
     expect(find.text('视频生成'), findsNWidgets(2));
     expect(find.text('DeepSeek 不支持'), findsNWidgets(2));
+    expect(find.text('测试系统模型'), findsNWidgets(2));
 
-    await tester.tap(find.byKey(const Key('test-connected-model-model-0')));
+    await tester.tap(
+      find.byKey(const Key('test-connected-model-managed-openai')),
+    );
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
-    expect(find.text('连接成功 · 响应正常'), findsOneWidget);
+    expect(find.text('系统模型可用 · 响应正常'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('model-selector-model-1')));
-    await tester.tap(find.byKey(const Key('model-selector-model-1')));
+    await tester.ensureVisible(
+      find.byKey(const Key('model-selector-managed-openai')),
+    );
+    await tester.tap(find.byKey(const Key('model-selector-managed-openai')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('model-choice-model-1-1')));
+    await tester.tap(find.byKey(const Key('model-choice-managed-openai-1')));
     await tester.pumpAndSettle();
 
     expect(
       find.descendant(
-        of: find.byKey(const Key('model-card-1')),
-        matching: find.text('GPT-6.1 Sol'),
+        of: find.byKey(const Key('model-card-0')),
+        matching: find.text('gpt-5-mini'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: find.byKey(const Key('model-card-1')),
+        of: find.byKey(const Key('model-card-0')),
         matching: find.text('支持'),
       ),
       findsNWidgets(4),
@@ -565,11 +600,15 @@ void main() {
     expect(find.byKey(const Key('model-name-select')), findsOneWidget);
     expect(find.text('保存后可在“已连接模型”区域切换默认模型。'), findsOneWidget);
 
+    await tester.tap(find.byKey(const Key('model-supplier-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深度求索').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('model-name-select')));
     await tester.pumpAndSettle();
-    expect(find.text('DeepSeek Flash'), findsWidgets);
-    expect(find.text('DeepSeek V4 Pro'), findsOneWidget);
-    await tester.tap(find.text('DeepSeek V4 Pro'));
+    expect(find.text('deepseek-flash'), findsWidgets);
+    expect(find.text('deepseek-v4-pro'), findsWidgets);
+    await tester.tap(find.text('deepseek-v4-pro'));
     await tester.pumpAndSettle();
     expect(find.text('该模型不支持'), findsOneWidget);
 
@@ -584,7 +623,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('model-card-2')),
-        matching: find.text('DeepSeek V4 Pro'),
+        matching: find.text('deepseek-v4-pro'),
       ),
       findsOneWidget,
     );
@@ -696,6 +735,7 @@ void main() {
     await tester.pumpWidget(
       AiProductPublisherApp(
         sellerAuthService: auth,
+        aiGatewayService: testAiGatewayService(),
         merchantApiFactory: (session) =>
             MerchantApiService(session: session, client: merchantClient),
       ),
@@ -837,7 +877,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('publisher-default-model-select')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('GPT-6.1 Sol · OpenAI'));
+    await tester.tap(find.text('gpt-5-mini · OpenAI'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('draft-editor-back')));
@@ -852,7 +892,7 @@ void main() {
             find.byKey(const Key('publisher-default-model-select')),
           )
           .value,
-      'GPT-6.1 Sol',
+      'gpt-5-mini',
     );
 
     await tester.tap(find.byKey(const Key('sidebar-nav-2')));
@@ -1130,6 +1170,6 @@ Future<void> _selectOpenAiModel(WidgetTester tester) async {
   );
   await tester.tap(find.byKey(const Key('publisher-default-model-select')));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('GPT-6.1 Terra · OpenAI'));
+  await tester.tap(find.text('gpt-5.1 · OpenAI'));
   await tester.pumpAndSettle();
 }

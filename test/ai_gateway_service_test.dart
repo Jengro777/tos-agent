@@ -19,7 +19,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'provider': 'deepseek',
-              'model': 'DeepSeek Flash',
+              'model': 'deepseek-flash',
               'requestId': 'request-123',
               'result': {
                 'choices': [
@@ -39,7 +39,7 @@ void main() {
       final reply = await service.testConnection(
         session: authenticatedTestStore,
         provider: 'deepseek',
-        model: 'DeepSeek Flash',
+        model: 'deepseek-flash',
       );
 
       expect(captured.url.path, '/api/ai/chat');
@@ -55,7 +55,7 @@ void main() {
       endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
       client: MockClient(
         (_) async => http.Response(
-          jsonEncode({'error': '模型不在允许列表'}),
+          jsonEncode({'error': '模型不在允许列表', 'upstream': 'AI Gateway BYOK'}),
           400,
           headers: {'content-type': 'application/json'},
         ),
@@ -67,17 +67,146 @@ void main() {
       service.testConnection(
         session: authenticatedTestStore,
         provider: 'openai',
-        model: 'GPT-6.1 Terra',
+        model: 'gpt-5.1',
       ),
       throwsA(
-        isA<AiGatewayException>().having(
-          (error) => error.message,
-          'message',
-          '模型不在允许列表',
-        ),
+        isA<AiGatewayException>()
+            .having((error) => error.message, 'message', '模型不在允许列表')
+            .having((error) => error.upstream, 'upstream', 'AI Gateway BYOK'),
       ),
     );
   });
+
+  test('loads provider balances through the authenticated service', () async {
+    late http.Request captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'balances': {
+              'openai': {
+                'provider': 'openai',
+                'source': 'Cloudflare AI Gateway',
+                'available': true,
+                'balances': [
+                  {'currency': 'USD', 'amount': 12.505},
+                ],
+              },
+              'deepseek': {
+                'provider': 'deepseek',
+                'source': 'DeepSeek',
+                'available': true,
+                'sufficient': true,
+                'balances': [
+                  {'currency': 'CNY', 'amount': 110},
+                ],
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final balances = await service.fetchBalances(
+      session: authenticatedTestStore,
+    );
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/ai/balance');
+    expect(captured.headers['Authorization'], 'Bearer test-access');
+    expect(balances['openai']?.displayValue, r'Cloudflare AI Gateway · $12.51');
+    expect(balances['deepseek']?.displayValue, 'DeepSeek · ¥110.00');
+  });
+
+  test('loads the actual provider model catalog', () async {
+    late http.Request captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'providers': {
+              'openai': {
+                'available': true,
+                'source': 'AI Gateway BYOK',
+                'models': [
+                  {
+                    'id': 'gpt-5.1',
+                    'displayName': 'GPT-5.1',
+                    'ownedBy': 'openai',
+                    'inputModalities': ['text', 'image'],
+                    'outputModalities': ['text'],
+                  },
+                ],
+              },
+              'deepseek': {
+                'available': true,
+                'source': 'DeepSeek',
+                'models': [
+                  {
+                    'id': 'deepseek-flash',
+                    'displayName': 'DeepSeek Flash',
+                    'ownedBy': 'deepseek',
+                    'inputModalities': ['text', 'image'],
+                    'outputModalities': ['text'],
+                  },
+                ],
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final catalog = await service.fetchModelCatalog(
+      session: authenticatedTestStore,
+    );
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/ai/models');
+    expect(catalog.models.map((model) => model.id), [
+      'gpt-5.1',
+      'deepseek-flash',
+    ]);
+    expect(catalog.providerForModel('deepseek-flash'), 'deepseek');
+  });
+
+  test(
+    'explains a Pages HTML fallback instead of a JSON API response',
+    () async {
+      final service = AiGatewayService(
+        endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+        client: MockClient(
+          (_) async => http.Response(
+            '<!DOCTYPE html><html><body>Flutter app</body></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          ),
+        ),
+      );
+      addTearDown(service.close);
+
+      await expectLater(
+        service.fetchModelCatalog(session: authenticatedTestStore),
+        throwsA(
+          isA<AiGatewayException>().having(
+            (error) => error.message,
+            'message',
+            contains('模型目录接口尚未部署'),
+          ),
+        ),
+      );
+    },
+  );
 
   test('marks an unauthorized gateway response as a session error', () async {
     final service = AiGatewayService(
@@ -96,7 +225,7 @@ void main() {
       service.testConnection(
         session: authenticatedTestStore,
         provider: 'deepseek',
-        model: 'DeepSeek Flash',
+        model: 'deepseek-flash',
       ),
       throwsA(
         isA<AiGatewayException>()

@@ -43,25 +43,35 @@ function gatewayHeaders(env) {
   return headers;
 }
 
+function gatewayConfigured(env) {
+  return Boolean(
+    env.CF_AIG_ACCOUNT_ID?.trim() &&
+      env.CF_AIG_GATEWAY_ID?.trim() &&
+      env.CF_AIG_AUTHORIZATION?.trim(),
+  );
+}
+
 function imageUpstream(env, operation) {
+  if (gatewayConfigured(env)) {
+    const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
+    const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
+    return {
+      url:
+        `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}` +
+        `/openai/images/${operation}`,
+      headers: gatewayHeaders(env),
+      route: 'AI Gateway BYOK',
+    };
+  }
   const directKey = env.OPENAI_API_KEY?.trim();
   if (directKey) {
     return {
       url: `https://api.openai.com/v1/images/${operation}`,
       headers: { Authorization: `Bearer ${directKey}` },
+      route: 'Pages Secret 直连',
     };
   }
-  const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
-  const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
-  if (!accountId || !gatewayId) {
-    throw new Error('OpenAI image generation is not configured');
-  }
-  return {
-    url:
-      `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}` +
-      `/openai/images/${operation}`,
-    headers: gatewayHeaders(env),
-  };
+  throw new Error('OpenAI image generation is not configured');
 }
 
 async function readJson(request) {
@@ -129,6 +139,18 @@ function bytesToBase64(bytes) {
     );
   }
   return btoa(chunks.join(''));
+}
+
+function upstreamErrorMessage(result, fallback) {
+  const message = result?.error?.message ?? result?.message ?? result?.error;
+  if (typeof message !== 'string') return fallback;
+  if (
+    result?.error?.code === 'unsupported_country_region_territory' ||
+    /country, region, or territory not supported/i.test(message)
+  ) {
+    return 'OpenAI 当前服务出口地区不受支持，请切换受支持地区的中转出口或模型';
+  }
+  return message;
 }
 
 async function resultImage(result) {
@@ -211,6 +233,7 @@ async function generateImage({ request, env }) {
 
   let requestBody;
   let headers = { ...upstream.headers };
+  const route = upstream.route;
   if (referenceUrl) {
     let reference;
     try {
@@ -254,7 +277,10 @@ async function generateImage({ request, env }) {
       signal: AbortSignal.timeout(110_000),
     });
   } catch {
-    return jsonResponse({ error: 'AI 图片服务连接超时，请稍后重试' }, 504);
+    return jsonResponse(
+      { error: 'AI 图片服务连接超时，请稍后重试', upstream: route },
+      504,
+    );
   }
 
   const text = await response.text();
@@ -265,9 +291,11 @@ async function generateImage({ request, env }) {
     result = { error: text.slice(0, 500) };
   }
   if (!response.ok) {
-    const message = result?.error?.message ?? result?.message ?? result?.error;
     return jsonResponse(
-      { error: typeof message === 'string' ? message : 'AI 图片生成失败' },
+      {
+        error: upstreamErrorMessage(result, 'AI 图片生成失败'),
+        upstream: route,
+      },
       response.status >= 400 && response.status < 500 ? 400 : 502,
     );
   }
@@ -276,6 +304,7 @@ async function generateImage({ request, env }) {
     const image = await resultImage(result);
     return jsonResponse({
       model,
+      upstream: route,
       requestId:
         response.headers.get('cf-aig-request-id') ??
         response.headers.get('x-request-id'),

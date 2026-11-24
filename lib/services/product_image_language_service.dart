@@ -14,9 +14,10 @@ class ProductImageLanguageService {
   Future<Set<String>> verify({
     required SellerSession session,
     required String model,
+    required bool supportsVision,
     required List<String> imageUrls,
   }) async {
-    if (!_visionModels.contains(model)) return const {};
+    if (!supportsVision) return const {};
 
     final approved = <String>{};
     final batch = <String>[];
@@ -134,12 +135,6 @@ class ProductImageLanguageService {
   }
 }
 
-const _visionModels = {
-  'GPT-6.1 Terra',
-  'GPT-6.1 Sol',
-  'GPT-6 Astra',
-  'GPT-5.6',
-};
 const _maxBatchImageBytes = 10 * 1024 * 1024;
 const _classifications = {
   'no_text',

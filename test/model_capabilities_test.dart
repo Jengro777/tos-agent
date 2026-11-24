@@ -7,7 +7,7 @@ void main() {
     () {
       final capabilities = ModelCapabilities.resolve(
         provider: '深度求索',
-        model: 'DeepSeek Flash',
+        model: 'deepseek-flash',
       );
 
       expect(capabilities.imageUnderstanding, isTrue);
@@ -22,7 +22,7 @@ void main() {
   test('OpenAI models support image and video generation', () {
     final capabilities = ModelCapabilities.resolve(
       provider: 'OpenAI',
-      model: 'GPT-6.1 Terra',
+      model: 'gpt-5.1',
     );
 
     expect(capabilities.supportsGeneration, isTrue);
