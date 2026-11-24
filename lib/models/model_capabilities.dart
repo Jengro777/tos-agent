@@ -57,7 +57,7 @@ class ModelCapabilities {
         imageUnderstanding: true,
         videoUnderstanding: true,
         imageGeneration: true,
-        videoGeneration: false,
+        videoGeneration: true,
       );
     }
 

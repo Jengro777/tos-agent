@@ -29,21 +29,18 @@ void main() {
     expect(capabilities.unsupportedGenerationCapabilities, isEmpty);
   });
 
-  test(
-    'Qwen models support image and video understanding and image output',
-    () {
-      final capabilities = ModelCapabilities.resolve(
-        provider: '千问',
-        model: 'qwen3.8-max',
-      );
+  test('Qwen models support image/video understanding and generation', () {
+    final capabilities = ModelCapabilities.resolve(
+      provider: '千问',
+      model: 'qwen3.8-max',
+    );
 
-      expect(capabilities.imageUnderstanding, isTrue);
-      expect(capabilities.imageGeneration, isTrue);
-      expect(capabilities.videoUnderstanding, isTrue);
-      expect(capabilities.videoGeneration, isFalse);
-      expect(capabilities.unsupportedGenerationCapabilities, ['视频生成']);
-    },
-  );
+    expect(capabilities.imageUnderstanding, isTrue);
+    expect(capabilities.imageGeneration, isTrue);
+    expect(capabilities.videoUnderstanding, isTrue);
+    expect(capabilities.videoGeneration, isTrue);
+    expect(capabilities.unsupportedGenerationCapabilities, isEmpty);
+  });
 
   test('Qwen provider capabilities are visible before a model is selected', () {
     final capabilities = ModelCapabilities.resolve(provider: '千问', model: '');
@@ -51,7 +48,7 @@ void main() {
     expect(capabilities.imageUnderstanding, isTrue);
     expect(capabilities.videoUnderstanding, isTrue);
     expect(capabilities.imageGeneration, isTrue);
-    expect(capabilities.videoGeneration, isFalse);
+    expect(capabilities.videoGeneration, isTrue);
   });
 
   test(

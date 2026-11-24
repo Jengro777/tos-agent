@@ -10,6 +10,38 @@ import '../theme/app_theme.dart';
 import 'category_picker_dialog.dart';
 import 'ui_kit.dart';
 
+enum _RequiredProductField {
+  category('商品分类'),
+  productName('产品名称'),
+  title('销售标题'),
+  brand('品牌'),
+  price('价格'),
+  salesUnit('销售单位'),
+  specName('规格名称'),
+  skuCombination('规格组合'),
+  stock('库存'),
+  productImage('商品图片'),
+  specImage('规格图片');
+
+  const _RequiredProductField(this.label);
+
+  final String label;
+
+  Key marker([Object? qualifier]) {
+    final suffix = qualifier == null ? '' : '-$qualifier';
+    return ValueKey('required-product-$name$suffix');
+  }
+}
+
+const _draftRequiredFields = <_RequiredProductField>{
+  _RequiredProductField.productName,
+  _RequiredProductField.price,
+  _RequiredProductField.salesUnit,
+  _RequiredProductField.specName,
+  _RequiredProductField.skuCombination,
+  _RequiredProductField.specImage,
+};
+
 class ProductInfoTab extends StatefulWidget {
   const ProductInfoTab({
     super.key,
@@ -450,19 +482,62 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     );
   }
 
-  bool get _requiredFieldsComplete {
+  bool get _requiredFieldsComplete =>
+      _missingRequiredFields(fields: _draftRequiredFields).isEmpty;
+
+  List<String> get _videoGenerationMissingFields => _missingRequiredFields();
+
+  List<String> _missingRequiredFields({
+    Iterable<_RequiredProductField>? fields,
+  }) {
+    return [
+      for (final field in fields ?? _RequiredProductField.values)
+        if (_isRequiredProductFieldApplicable(field) &&
+            !_isRequiredProductFieldComplete(field))
+          field.label,
+    ];
+  }
+
+  bool _isRequiredProductFieldApplicable(_RequiredProductField field) {
     final activeRows = _activeSkuRows;
-    final specImagesComplete =
-        _categorySpecification?.imageRequired != true ||
-        (activeRows.isNotEmpty &&
-            activeRows.every((row) => row.picture != null));
-    return _nameController.text.trim().isNotEmpty &&
-        _validPrices.isNotEmpty &&
-        _salesUnit != null &&
+    return switch (field) {
+      _RequiredProductField.stock => _deliveryType == 1,
+      _RequiredProductField.specImage =>
+        _categorySpecification?.imageRequired == true && activeRows.isNotEmpty,
+      _ => true,
+    };
+  }
+
+  bool _isRequiredProductFieldComplete(_RequiredProductField field) {
+    final activeRows = _activeSkuRows;
+    return switch (field) {
+      _RequiredProductField.category => _category != null,
+      _RequiredProductField.productName =>
+        _nameController.text.trim().isNotEmpty,
+      _RequiredProductField.title => _titleController.text.trim().isNotEmpty,
+      _RequiredProductField.brand => _brand != null,
+      _RequiredProductField.price =>
+        activeRows.isNotEmpty &&
+            activeRows.every((row) {
+              final price = double.tryParse(row.priceController.text.trim());
+              return price != null && price.isFinite && price > 0;
+            }),
+      _RequiredProductField.salesUnit => _salesUnit != null,
+      _RequiredProductField.specName =>
         _spec1Controller.text.trim().isNotEmpty &&
-        (_specMode == 1 || _spec2Controller.text.trim().isNotEmpty) &&
-        activeRows.every(_hasValidSkuCombination) &&
-        specImagesComplete;
+            (_specMode == 1 || _spec2Controller.text.trim().isNotEmpty),
+      _RequiredProductField.skuCombination =>
+        activeRows.isNotEmpty && activeRows.every(_hasValidSkuCombination),
+      _RequiredProductField.stock =>
+        activeRows.isNotEmpty &&
+            activeRows.every((row) {
+              final stock = double.tryParse(row.stockController.text.trim());
+              return stock != null && stock.isFinite && stock >= 0;
+            }),
+      _RequiredProductField.productImage => _mediaImages.isNotEmpty,
+      _RequiredProductField.specImage =>
+        activeRows.isNotEmpty && activeRows.every((row) => row.picture != null),
+    };
   }
 
   bool _hasValidSkuCombination(_SkuRow row) {
@@ -514,6 +589,15 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   Future<void> _generateVideo() async {
+    if (!_isAiTarget(AiEditTarget.productVideo)) {
+      widget.onMessage('请先选择“商品视频”AI 编辑范围，再生成视频');
+      return;
+    }
+    final missingFields = _videoGenerationMissingFields;
+    if (missingFields.isNotEmpty) {
+      widget.onMessage('请先完善以下必填项再生成视频：${missingFields.join('、')}');
+      return;
+    }
     final generator = widget.productVideoGenerator;
     if (generator == null || _isGeneratingVideo) {
       if (generator == null) widget.onMessage('AI 视频生成尚未配置，请先上传视频');
@@ -1010,7 +1094,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               onTap: () => _selectAiTarget(AiEditTarget.productCategory),
             ),
           ),
-          const FieldLabel('选择分类', required: true),
+          FieldLabel(
+            '选择分类',
+            key: _RequiredProductField.category.marker(),
+            required: true,
+          ),
           _CategorySelectionField(
             category: selectedCategory,
             rateText: rateText,
@@ -1033,6 +1121,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
         children: [
           FieldLabel(
             '产品名称(简短题)',
+            key: _RequiredProductField.productName.marker(),
             required: true,
             trailing: AiEditTargetButton(
               key: const Key('ai-select-product-name'),
@@ -1052,7 +1141,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             },
           ),
           const SizedBox(height: 16),
-          const FieldLabel('Title(销售标题)', required: true),
+          FieldLabel(
+            'Title(销售标题)',
+            key: _RequiredProductField.title.marker(),
+            required: true,
+          ),
           SizedBox(
             height: 80,
             child: Stack(
@@ -1118,7 +1211,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   ],
                   onChanged: (value) => setState(() => _brand = value),
                 ),
-                required: true,
+                requiredField: _RequiredProductField.brand,
               ),
               _labeledField(
                 '原产地',
@@ -1139,7 +1232,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   text: _priceText,
                   icon: Icons.calculate_outlined,
                 ),
-                required: true,
+                requiredField: _RequiredProductField.price,
+                requiredMarkerQualifier: 'summary',
               ),
               _labeledField(
                 '销售单位',
@@ -1157,7 +1251,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                     _notifyRequiredFields();
                   },
                 ),
-                required: true,
+                requiredField: _RequiredProductField.salesUnit,
               ),
               _labeledField(
                 '保质期 (天)',
@@ -1517,6 +1611,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       children: [
         FieldLabel(
           '规格名称$index',
+          key: _RequiredProductField.specName.marker(index),
           required: true,
           trailing: bound
               ? const Row(
@@ -1661,6 +1756,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   }
 
   Widget _buildMediaCard() {
+    final videoTargetSelected = _isAiTarget(AiEditTarget.productVideo);
+    final missingVideoFields = videoTargetSelected
+        ? _videoGenerationMissingFields
+        : const <String>[];
     return AppCard(
       selected: _isAiTarget(AiEditTarget.media),
       onTap: () => _selectAiTarget(AiEditTarget.media),
@@ -1680,22 +1779,49 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             '视频',
             trailing: AiEditTargetButton(
               key: const Key('ai-select-product-video'),
-              selected: _isAiTarget(AiEditTarget.productVideo),
+              selected: videoTargetSelected,
               onTap: () => _selectAiTarget(AiEditTarget.productVideo),
             ),
           ),
+          if (!videoTargetSelected)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: InlineHint(
+                children: [
+                  Text('选择视频旁的“AI 编辑”后，才能生成新的商品视频。', style: _helpStyle),
+                ],
+              ),
+            ),
+          if (missingVideoFields.isNotEmpty)
+            Padding(
+              key: const Key('product-video-required-fields'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InlineHint(
+                background: AppColors.amber50,
+                border: AppColors.amber200,
+                children: [
+                  Text(
+                    '请先完善必填项：${missingVideoFields.join('、')}',
+                    style: _helpStyle,
+                  ),
+                ],
+              ),
+            ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              AppButton(
-                key: const Key('product-video-generate'),
-                label: _isGeneratingVideo ? '正在生成视频...' : 'AI 生成视频',
-                icon: Icons.movie_creation_outlined,
-                onPressed: _isGeneratingVideo ? null : _generateVideo,
-                variant: AppButtonVariant.soft,
-                small: true,
-              ),
+              if (videoTargetSelected)
+                AppButton(
+                  key: const Key('product-video-generate'),
+                  label: _isGeneratingVideo ? '正在生成视频...' : 'AI 生成视频',
+                  icon: Icons.movie_creation_outlined,
+                  onPressed: _isGeneratingVideo || missingVideoFields.isNotEmpty
+                      ? null
+                      : _generateVideo,
+                  variant: AppButtonVariant.soft,
+                  small: true,
+                ),
               AppButton(
                 key: const Key('product-video-analyze'),
                 label: _isAnalyzingVideo ? '正在分析视频...' : 'AI 理解视频',
@@ -1709,7 +1835,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           const SizedBox(height: 8),
           _AiAssetSelectionFrame(
             key: const Key('ai-target-product-video'),
-            selected: _isAiTarget(AiEditTarget.productVideo),
+            selected: videoTargetSelected,
             onTap: () => _selectAiTarget(AiEditTarget.productVideo),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -1776,6 +1902,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           const SizedBox(height: 16),
           FieldLabel(
             '图片',
+            key: _RequiredProductField.productImage.marker(),
             required: true,
             trailing: AiEditTargetButton(
               key: const Key('ai-select-product-images'),
@@ -1985,11 +2112,20 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     );
   }
 
-  Widget _labeledField(String label, Widget child, {bool required = false}) {
+  Widget _labeledField(
+    String label,
+    Widget child, {
+    _RequiredProductField? requiredField,
+    String? requiredMarkerQualifier,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FieldLabel(label, required: required),
+        FieldLabel(
+          label,
+          key: requiredField?.marker(requiredMarkerQualifier),
+          required: requiredField != null,
+        ),
         child,
       ],
     );
@@ -2586,6 +2722,16 @@ class _SkuTable extends StatelessWidget {
   final ValueChanged<_SkuRow> onCombinationChanged;
   final VoidCallback onChanged;
 
+  _RequiredProductField? _requiredField(int column) {
+    return switch (column) {
+      0 => specImageRequired ? _RequiredProductField.specImage : null,
+      1 => _RequiredProductField.skuCombination,
+      2 => _RequiredProductField.price,
+      3 => stockRequired ? _RequiredProductField.stock : null,
+      _ => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     const widths = [104.0, 222.0, 86.0, 76.0, 118.0, 44.0];
@@ -2616,13 +2762,8 @@ class _SkuTable extends StatelessWidget {
                           ),
                           child: FieldLabel(
                             labels[i],
-                            required: switch (i) {
-                              0 => specImageRequired,
-                              1 => true,
-                              2 => true,
-                              3 => stockRequired,
-                              _ => false,
-                            },
+                            key: _requiredField(i)?.marker('sku-header'),
+                            required: _requiredField(i) != null,
                             small: true,
                           ),
                         ),
@@ -3137,7 +3278,7 @@ class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
               ),
               const SizedBox(height: 6),
               const Text(
-                '使用智谱 CogVideoX 异步生成。若已有商品图，会自动作为首帧参考。',
+                '根据当前模型服务商使用 OpenAI Sora、千问万相或智谱 CogVideoX 异步生成。若已有商品图，会自动作为首帧参考。',
                 style: TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 12,

@@ -32,7 +32,7 @@ SKU 规格图
 商品视频
 → POST /api/ai/video
 → Cloudflare Pages Function
-→ 智谱 CogVideoX
+→ OpenAI Sora / 千问万相 / 智谱 CogVideoX
 → GET /api/ai/video?taskId=...
 ```
 
@@ -55,6 +55,10 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 | `QWEN_IMAGE_MODEL` | Variable | 可选，默认 `qwen-image-3.0-pro` |
 | `ZHIPU_IMAGE_MODEL` | Variable | 可选，默认 `glm-image` |
 | `ZHIPU_IMAGE_WATERMARK_ENABLED` | Variable | 可选，`true` 时启用智谱图片水印，默认关闭 |
+| `AI_VIDEO_PROVIDER` | Variable | 可选，`openai`、`qwen` 或 `zhipu`；客户端未传服务商时使用，默认 `zhipu` |
+| `OPENAI_VIDEO_MODEL` | Variable | 可选，默认 `sora-2` |
+| `QWEN_VIDEO_T2V_MODEL` | Variable | 可选，千问文生视频默认 `wan2.6-t2v` |
+| `QWEN_VIDEO_I2V_MODEL` | Variable | 可选，千问图生视频默认 `wan2.6-i2v-flash` |
 | `ZHIPU_VIDEO_MODEL` | Variable | 可选，默认 `cogvideox-3` |
 | `ZHIPU_BASE_URL` | Variable | 可选，默认 `https://open.bigmodel.cn/api/paas/v4` |
 | `BAILIAN_BASE_URL` | Variable | 建议配置业务空间专属域名；未配置时使用北京地域 `https://dashscope.aliyuncs.com` |
@@ -69,6 +73,9 @@ OpenAI   → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/res
 百炼任务 → https://dashscope.aliyuncs.com/api/v1/tasks/<task_id>
 DeepSeek → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/deepseek/chat/completions
 OpenAI Images → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/images/generations 或 /edits
+OpenAI 视频 → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/videos 或 https://api.openai.com/v1/videos
+千问视频 → https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis
+千问结果 → https://dashscope.aliyuncs.com/api/v1/tasks/<task_id>
 智谱文本 → https://open.bigmodel.cn/api/paas/v4/chat/completions
 智谱生图 → https://open.bigmodel.cn/api/paas/v4/images/generations
 智谱视频 → https://open.bigmodel.cn/api/paas/v4/videos/generations
@@ -390,9 +397,10 @@ POST 提交 `prompt`、可选 `model`、`size`（默认 `1024*1024`）和 `n`（
 `referenceImageUrl` 当作编辑参考图；传入参考图会明确返回 400，而不是静默忽略。
 结果 URL 的有效期为 30 天，Worker 会立即下载并转换为 `image.base64` 供商家后台上传。
 
-## 智谱视频生成
+## 商品视频生成
 
-商品视频区域提供“AI 生成视频”按钮，服务端接口为：
+商品生成不会自动生成视频。单独选择“商品视频”AI 编辑范围且商品必填项全部完成后，
+“AI 生成视频”按钮才可用。客户端根据当前默认模型所在服务商选择视频接口，服务端接口为：
 
 ```http
 POST /api/ai/video
@@ -405,16 +413,28 @@ Authorization: Bearer <当前店铺 Access Token>
 ```json
 {
   "prompt": "Slow camera orbit around the product.",
-  "model": "cogvideox-3",
+  "provider": "openai",
+  "model": "sora-2",
   "imageUrls": ["https://example.com/first.jpg"],
-  "quality": "quality",
-  "withAudio": true,
-  "size": "1920x1080",
-  "fps": 30
+  "size": "1280x720",
+  "duration": 8
 }
 ```
 
-`imageUrls` 可为空、单张首帧或两张首尾帧；视频提示词最多 512 个字符。Worker 将
-`PROCESSING` 归一化为 `RUNNING`，将智谱 `SUCCESS` / `FAIL` 归一化为
-`SUCCEEDED` / `FAILED`。客户端每 5 秒查询一次，最长等待 10 分钟，成功后把视频 URL
-填入商品视频链接字段。
+`provider` 支持 `openai`、`qwen`、`zhipu`；未传时使用 `AI_VIDEO_PROVIDER`。
+`imageUrls` 可为空或单张首帧。智谱额外支持两张首尾帧。视频提示词最多 512 个字符。
+Worker 会把各服务商的 `queued`、`in_progress`、`PROCESSING`、`SUCCESS`、`FAILED`
+等状态统一为 `PENDING`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELED`。
+客户端每 5 秒查询一次，最长等待 10 分钟。
+
+- OpenAI 使用 `/v1/videos`，完成后通过 `/v1/videos/<id>/content` 下载视频。
+- 千问根据是否带参考图选择文生视频或图生视频模型。
+- 智谱使用 CogVideoX，并通过异步结果读取视频。
+- 三家完成后均优先把视频上传到商家素材存储并回填链接；下载或上传失败时，千问和智谱保留其临时 URL 作为回退。
+
+官方接口参考：
+
+- [OpenAI Video generation](https://developers.openai.com/api/docs/guides/video-generation)
+- [千问万相文生视频](https://help.aliyun.com/zh/model-studio/legacy-wan-text-to-video-api-reference)
+- [千问万相图生视频](https://help.aliyun.com/zh/model-studio/legacy-image-to-video-api-reference)
+- [智谱视频生成](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E8%A7%86%E9%A2%91%E7%94%9F%E6%88%90%E5%BC%82%E6%AD%A5)

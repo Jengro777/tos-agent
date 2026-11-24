@@ -111,6 +111,32 @@ class AiImageTask {
   }
 }
 
+class AiGeneratedVideo {
+  const AiGeneratedVideo({required this.bytes, required this.mimeType});
+
+  final Uint8List bytes;
+  final String mimeType;
+
+  factory AiGeneratedVideo.fromJson(Map<String, dynamic> json) {
+    final encoded = json['base64'] is String ? json['base64'] as String : '';
+    Uint8List bytes;
+    try {
+      bytes = base64Decode(encoded);
+    } on FormatException {
+      throw const AiGatewayException('AI 视频服务返回了无效的视频数据');
+    }
+    if (bytes.isEmpty) {
+      throw const AiGatewayException('AI 视频服务返回了空视频');
+    }
+    return AiGeneratedVideo(
+      bytes: bytes,
+      mimeType: json['mimeType'] is String
+          ? json['mimeType'] as String
+          : 'video/mp4',
+    );
+  }
+}
+
 class AiVideoTask {
   const AiVideoTask({
     required this.provider,
@@ -120,6 +146,7 @@ class AiVideoTask {
     this.message,
     this.urls = const [],
     this.coverUrls = const [],
+    this.video,
   });
 
   final String provider;
@@ -129,6 +156,7 @@ class AiVideoTask {
   final String? message;
   final List<String> urls;
   final List<String> coverUrls;
+  final AiGeneratedVideo? video;
 
   bool get isPending => status == 'PENDING' || status == 'RUNNING';
   bool get isSucceeded => status == 'SUCCEEDED';
@@ -138,6 +166,7 @@ class AiVideoTask {
     List<String> urls(Object? value) => value is List
         ? value.whereType<String>().toList(growable: false)
         : const [];
+    final rawVideo = json['video'];
     return AiVideoTask(
       provider: json['provider']?.toString() ?? 'zhipu',
       taskId: json['taskId']?.toString() ?? '',
@@ -146,6 +175,9 @@ class AiVideoTask {
       message: json['message']?.toString(),
       urls: urls(json['urls']),
       coverUrls: urls(json['coverUrls']),
+      video: rawVideo is Map
+          ? AiGeneratedVideo.fromJson(Map<String, dynamic>.from(rawVideo))
+          : null,
     );
   }
 }
@@ -567,6 +599,7 @@ class AiGatewayService {
   Future<AiVideoTask> submitVideoGeneration({
     required SellerSession session,
     required String prompt,
+    String? provider,
     String? model,
     String? imageUrl,
     List<String> imageUrls = const [],
@@ -574,6 +607,7 @@ class AiGatewayService {
     bool withAudio = true,
     String size = '1920x1080',
     int fps = 30,
+    int? duration,
   }) async {
     final endpoint = _operationEndpoint('video');
     if (endpoint == null) {
@@ -602,22 +636,25 @@ class AiGatewayService {
             },
             body: jsonEncode({
               'prompt': normalizedPrompt,
+              if (provider?.trim().isNotEmpty == true)
+                'provider': provider!.trim(),
               if (model?.trim().isNotEmpty == true) 'model': model!.trim(),
               if (references.isNotEmpty) 'imageUrls': references,
               'quality': quality,
               'withAudio': withAudio,
               'size': size,
               'fps': fps,
+              'duration': ?duration,
             }),
           )
           .timeout(const Duration(seconds: 45));
     } on Object catch (error) {
-      throw AiGatewayException('智谱视频任务提交失败：$error');
+      throw AiGatewayException('AI 视频任务提交失败：$error');
     }
-    final body = _decodeObject(response, '智谱视频任务提交');
+    final body = _decodeObject(response, 'AI 视频任务提交');
     if (response.statusCode != 200) {
       throw AiGatewayException(
-        body['error'] as String? ?? '智谱视频任务提交失败（HTTP ${response.statusCode}）',
+        body['error'] as String? ?? 'AI 视频任务提交失败（HTTP ${response.statusCode}）',
         isAuthenticationError: response.statusCode == 401,
         upstream: body['upstream'] as String?,
       );
@@ -628,6 +665,7 @@ class AiGatewayService {
   Future<AiVideoTask> fetchVideoTask({
     required SellerSession session,
     required String taskId,
+    String? provider,
   }) async {
     final endpoint = _operationEndpoint('video');
     if (endpoint == null) {
@@ -640,20 +678,26 @@ class AiGatewayService {
     try {
       response = await _client
           .get(
-            endpoint.replace(queryParameters: {'taskId': taskId.trim()}),
+            endpoint.replace(
+              queryParameters: {
+                'taskId': taskId.trim(),
+                if (provider?.trim().isNotEmpty == true)
+                  'provider': provider!.trim(),
+              },
+            ),
             headers: {
               'Accept': 'application/json',
               'Authorization': session.token.authorization,
             },
           )
-          .timeout(const Duration(seconds: 35));
+          .timeout(const Duration(seconds: 130));
     } on Object catch (error) {
-      throw AiGatewayException('智谱视频任务查询失败：$error');
+      throw AiGatewayException('AI 视频任务查询失败：$error');
     }
-    final body = _decodeObject(response, '智谱视频任务查询');
+    final body = _decodeObject(response, 'AI 视频任务查询');
     if (response.statusCode != 200) {
       throw AiGatewayException(
-        body['error'] as String? ?? '智谱视频任务查询失败（HTTP ${response.statusCode}）',
+        body['error'] as String? ?? 'AI 视频任务查询失败（HTTP ${response.statusCode}）',
         isAuthenticationError: response.statusCode == 401,
         upstream: body['upstream'] as String?,
       );

@@ -570,31 +570,67 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       throw const MerchantApiException('请先登录并选择店铺');
     }
     final session = await widget.onEnsureActiveStore?.call() ?? store;
+    final option = _modelOptions.firstWhere(
+      (item) => item.model == _defaultModel,
+      orElse: () => _fallbackModelOption(_defaultModel),
+    );
+    final provider = switch (option.provider) {
+      'OpenAI' => 'openai',
+      '千问' => 'qwen',
+      '智谱' => 'zhipu',
+      _ => throw AiGatewayException(
+        '${option.provider} 暂不支持视频生成，请切换为 OpenAI、千问或智谱模型',
+      ),
+    };
+    final service = _merchantService(session);
     var task = await _aiGateway.submitVideoGeneration(
       session: session,
       prompt: prompt,
       imageUrl: referenceImageUrl,
+      provider: provider,
     );
     final deadline = DateTime.now().add(const Duration(minutes: 10));
     while (task.isPending) {
       if (DateTime.now().isAfter(deadline)) {
-        throw const AiGatewayException('视频生成等待超时，请稍后在智谱控制台检查任务');
+        throw const AiGatewayException('视频生成等待超时，请稍后到对应服务商控制台检查任务');
       }
       if (task.taskId.trim().isEmpty) {
-        throw const AiGatewayException('智谱视频服务未返回任务 ID');
+        throw const AiGatewayException('AI 视频服务未返回任务 ID');
       }
       await Future<void>.delayed(const Duration(seconds: 5));
       task = await _aiGateway.fetchVideoTask(
         session: session,
         taskId: task.taskId,
+        provider: task.provider,
       );
     }
-    if (task.isFailed || task.urls.isEmpty) {
+    if (task.isFailed) {
       throw AiGatewayException(
-        task.message?.trim().isNotEmpty == true ? task.message! : '智谱视频生成失败',
+        task.message?.trim().isNotEmpty == true ? task.message! : '视频生成失败',
       );
     }
-    return task.urls.first;
+    final generatedVideo = task.video;
+    if (generatedVideo != null) {
+      final extension = switch (generatedVideo.mimeType) {
+        'video/webm' => 'webm',
+        'video/quicktime' => 'mov',
+        _ => 'mp4',
+      };
+      final upload = PickedUpload(
+        name:
+            'generated-video-${DateTime.now().millisecondsSinceEpoch}.$extension',
+        size: generatedVideo.bytes.length,
+        kind: UploadKind.video,
+        bytes: generatedVideo.bytes,
+      );
+      try {
+        return await service.uploadProductVideo(upload);
+      } on Object {
+        if (task.urls.isEmpty) rethrow;
+      }
+    }
+    if (task.urls.isNotEmpty) return task.urls.first;
+    throw const AiGatewayException('视频生成已完成，但服务未返回可发布的视频文件');
   }
 
   Future<String> _analyzeProductVideo(String videoUrl) async {

@@ -211,9 +211,20 @@ class MerchantApiService {
   }
 
   Future<String> uploadProductImage(PickedUpload upload) async {
+    return _uploadProductAsset(upload, assetLabel: '图片');
+  }
+
+  Future<String> uploadProductVideo(PickedUpload upload) async {
+    return _uploadProductAsset(upload, assetLabel: '视频');
+  }
+
+  Future<String> _uploadProductAsset(
+    PickedUpload upload, {
+    required String assetLabel,
+  }) async {
     final bytes = upload.bytes;
     if (bytes == null || bytes.isEmpty) {
-      throw MerchantApiException('图片 ${upload.name} 没有可上传的数据');
+      throw MerchantApiException('$assetLabel ${upload.name} 没有可上传的数据');
     }
     final request = http.MultipartRequest(
       'POST',
@@ -241,7 +252,7 @@ class MerchantApiService {
       final url = _firstText([data['url'], data['imgUrl'], data['path']]);
       if (url.isNotEmpty) return url;
     }
-    throw const MerchantApiException('图片上传接口未返回 URL');
+    throw MerchantApiException('$assetLabel上传接口未返回 URL');
   }
 
   Future<List<MerchantProductSummary>> _loadProductPage(
@@ -455,6 +466,9 @@ class MerchantApiService {
       _ when lower.endsWith('.png') => http.MediaType('image', 'png'),
       _ when lower.endsWith('.webp') => http.MediaType('image', 'webp'),
       _ when lower.endsWith('.gif') => http.MediaType('image', 'gif'),
+      _ when lower.endsWith('.mp4') => http.MediaType('video', 'mp4'),
+      _ when lower.endsWith('.mov') => http.MediaType('video', 'quicktime'),
+      _ when lower.endsWith('.webm') => http.MediaType('video', 'webm'),
       _ => http.MediaType('image', 'jpeg'),
     };
   }

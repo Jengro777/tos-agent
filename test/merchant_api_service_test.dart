@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ai_product_publisher/models/merchant_product.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/merchant_publish_mapper.dart';
+import 'package:ai_product_publisher/services/upload_types.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -414,6 +416,42 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('uploads provider-generated video with a video MIME type', () async {
+    late http.Request captured;
+    final client = MockClient((request) async {
+      captured = request;
+      return http.Response(
+        jsonEncode({
+          'code': 0,
+          'data': 'https://cdn.example.com/generated-video.mp4',
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final service = MerchantApiService(session: _session(), client: client);
+    final bytes = Uint8List.fromList([0, 1, 2, 3]);
+
+    final url = await service.uploadProductVideo(
+      PickedUpload(
+        name: 'generated-video.mp4',
+        size: bytes.length,
+        kind: UploadKind.video,
+        bytes: bytes,
+      ),
+    );
+
+    expect(url, 'https://cdn.example.com/generated-video.mp4');
+    expect(
+      captured.url.path,
+      '/admin/ums/seller/create/object/product-pic-bucket/product_pic',
+    );
+    expect(captured.headers['content-type'], contains('multipart/form-data'));
+    final multipart = latin1.decode(captured.bodyBytes);
+    expect(multipart, contains('filename="generated-video.mp4"'));
+    expect(multipart.toLowerCase(), contains('content-type: video/mp4'));
   });
 }
 

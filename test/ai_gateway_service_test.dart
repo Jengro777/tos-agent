@@ -514,20 +514,38 @@ void main() {
       session: authenticatedTestStore,
       prompt: 'A slow product orbit.',
       imageUrl: 'https://cdn.example.com/product.jpg',
+      provider: 'zhipu',
     );
     final completed = await service.fetchVideoTask(
       session: authenticatedTestStore,
       taskId: submitted.taskId,
+      provider: submitted.provider,
     );
 
     expect(requests.first.url.path, '/api/ai/video');
     final submittedBody = jsonDecode(requests.first.body) as Map;
     expect(submittedBody['prompt'], 'A slow product orbit.');
+    expect(submittedBody['provider'], 'zhipu');
     expect(submittedBody['imageUrls'], ['https://cdn.example.com/product.jpg']);
     expect(requests.last.url.queryParameters['taskId'], 'video-1');
+    expect(requests.last.url.queryParameters['provider'], 'zhipu');
     expect(completed.isSucceeded, isTrue);
     expect(completed.urls, ['https://cdn.bigmodel.cn/product.mp4']);
     expect(completed.coverUrls, ['https://cdn.bigmodel.cn/product.jpg']);
+  });
+
+  test('reads provider-generated video bytes', () {
+    final task = AiVideoTask.fromJson({
+      'provider': 'openai',
+      'taskId': 'video-openai',
+      'status': 'SUCCEEDED',
+      'video': {'base64': 'AQID', 'mimeType': 'video/mp4'},
+    });
+
+    expect(task.provider, 'openai');
+    expect(task.isSucceeded, isTrue);
+    expect(task.video?.mimeType, 'video/mp4');
+    expect(task.video?.bytes, [1, 2, 3]);
   });
 
   test('sends a Zhipu video understanding content block', () async {

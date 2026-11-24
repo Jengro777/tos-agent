@@ -58,6 +58,35 @@ void main() {
       await _expectLockedTarget(tester, targetKey);
     }
   });
+
+  testWidgets('video generation requires selecting the product video target', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testPublisherApp());
+    await tester.pumpAndSettle();
+
+    final generateVideo = find.byKey(const Key('product-video-generate'));
+    expect(generateVideo, findsNothing);
+
+    final videoTarget = find.byKey(const Key('ai-select-product-video'));
+    await tester.ensureVisible(videoTarget);
+    await tester.tap(videoTarget);
+    await tester.pumpAndSettle();
+
+    expect(generateVideo, findsOneWidget);
+
+    final categoryTarget = find.byKey(const Key('ai-select-product-category'));
+    await tester.ensureVisible(categoryTarget);
+    await tester.tap(categoryTarget);
+    await tester.pumpAndSettle();
+
+    expect(generateVideo, findsNothing);
+  });
 }
 
 Future<void> _expectSelectableTarget(
