@@ -485,4 +485,98 @@ void main() {
     expect(completed.isSucceeded, isTrue);
     expect(completed.image?.bytes, [1, 2, 3]);
   });
+
+  test('submits and reads a Zhipu video task', () async {
+    final requests = <http.Request>[];
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        requests.add(request);
+        final body = request.method == 'POST'
+            ? {'provider': 'zhipu', 'taskId': 'video-1', 'status': 'RUNNING'}
+            : {
+                'provider': 'zhipu',
+                'taskId': 'video-1',
+                'status': 'SUCCEEDED',
+                'urls': ['https://cdn.bigmodel.cn/product.mp4'],
+                'coverUrls': ['https://cdn.bigmodel.cn/product.jpg'],
+              };
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final submitted = await service.submitVideoGeneration(
+      session: authenticatedTestStore,
+      prompt: 'A slow product orbit.',
+      imageUrl: 'https://cdn.example.com/product.jpg',
+    );
+    final completed = await service.fetchVideoTask(
+      session: authenticatedTestStore,
+      taskId: submitted.taskId,
+    );
+
+    expect(requests.first.url.path, '/api/ai/video');
+    final submittedBody = jsonDecode(requests.first.body) as Map;
+    expect(submittedBody['prompt'], 'A slow product orbit.');
+    expect(submittedBody['imageUrls'], ['https://cdn.example.com/product.jpg']);
+    expect(requests.last.url.queryParameters['taskId'], 'video-1');
+    expect(completed.isSucceeded, isTrue);
+    expect(completed.urls, ['https://cdn.bigmodel.cn/product.mp4']);
+    expect(completed.coverUrls, ['https://cdn.bigmodel.cn/product.jpg']);
+  });
+
+  test('sends a Zhipu video understanding content block', () async {
+    late Map<String, dynamic> captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'provider': 'zhipu',
+            'model': 'glm-5.3-flash',
+            'result': {
+              'choices': [
+                {
+                  'finish_reason': 'stop',
+                  'message': {'content': 'A product rotates on a white table.'},
+                },
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final reply = await service.analyzeVideo(
+      session: authenticatedTestStore,
+      provider: 'zhipu',
+      model: 'glm-5.3-flash',
+      videoUrl: 'https://cdn.example.com/product.mp4',
+      prompt: 'Describe the product video.',
+    );
+
+    final payload = captured['payload'] as Map;
+    final content = ((payload['messages'] as List).single as Map)['content'];
+    expect(content, [
+      {'type': 'text', 'text': 'Describe the product video.'},
+      {
+        'type': 'video_url',
+        'video_url': {'url': 'https://cdn.example.com/product.mp4'},
+      },
+    ]);
+    final choices = reply.result['choices'] as List;
+    expect(
+      (choices.single as Map)['message']['content'],
+      'A product rotates on a white table.',
+    );
+  });
 }

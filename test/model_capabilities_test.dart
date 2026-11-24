@@ -53,4 +53,20 @@ void main() {
     expect(capabilities.imageGeneration, isTrue);
     expect(capabilities.videoGeneration, isFalse);
   });
+
+  test(
+    'Zhipu provider exposes image and video understanding and generation',
+    () {
+      final capabilities = ModelCapabilities.resolve(
+        provider: '智谱',
+        model: 'glm-5.3-flash',
+      );
+
+      expect(capabilities.imageUnderstanding, isTrue);
+      expect(capabilities.videoUnderstanding, isTrue);
+      expect(capabilities.imageGeneration, isTrue);
+      expect(capabilities.videoGeneration, isTrue);
+      expect(capabilities.supportsGeneration, isTrue);
+    },
+  );
 }

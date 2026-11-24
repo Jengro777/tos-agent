@@ -1,6 +1,43 @@
 const queryTimeoutMs = 15_000;
 const maxRequestBytes = 16 * 1024;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
+const zhipuModels = [
+  {
+    id: 'glm-5.3-flash',
+    displayName: 'GLM-5.3-Flash',
+    inputModalities: ['text', 'image', 'video', 'file'],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+  },
+  {
+    id: 'glm-5.3-flashx',
+    displayName: 'GLM-5.3-FlashX',
+    inputModalities: ['text', 'image', 'video', 'file'],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+  },
+  {
+    id: 'glm-5.3',
+    displayName: 'GLM-5.3',
+    inputModalities: ['text'],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+  },
+  {
+    id: 'glm-5.2',
+    displayName: 'GLM-5.2',
+    inputModalities: ['text'],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+  },
+  {
+    id: 'glm-4.7-flash',
+    displayName: 'GLM-4.7-Flash',
+    inputModalities: ['text'],
+    contextWindow: 131_072,
+    maxOutputTokens: 32_768,
+  },
+];
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -92,6 +129,31 @@ function providerCandidates(env, provider) {
     });
   }
   return candidates;
+}
+
+function zhipuProviderCatalog(env) {
+  if (!env.ZHIPU_API_KEY?.trim()) {
+    return {
+      provider: 'zhipu',
+      available: false,
+      source: '',
+      message: '未配置 ZHIPU_API_KEY 模型查询凭据',
+      models: [],
+    };
+  }
+  return {
+    provider: 'zhipu',
+    available: true,
+    source: '智谱 BigModel 官方模型目录',
+    message:
+      '智谱未提供公开的模型列表接口，此处使用官方文档中兼容 Chat Completions 的文本模型目录',
+    models: zhipuModels.map((model) => ({
+      ...model,
+      ownedBy: 'zhipu',
+      createdAt: null,
+      outputModalities: ['text'],
+    })),
+  };
 }
 
 function textStrings(value) {
@@ -318,6 +380,7 @@ async function queryModels(candidate, provider) {
 }
 
 async function providerCatalog(env, provider) {
+  if (provider === 'zhipu') return zhipuProviderCatalog(env);
   const candidates = providerCandidates(env, provider);
   if (candidates.length === 0) {
     return {
@@ -367,6 +430,7 @@ async function getModels({ request, env }) {
     providerCatalog(env, 'openai'),
     providerCatalog(env, 'qwen'),
     providerCatalog(env, 'deepseek'),
+    providerCatalog(env, 'zhipu'),
   ]);
   return jsonResponse({
     providers: Object.fromEntries(
@@ -401,6 +465,7 @@ async function getModelsWithApiKey({ request, env }) {
     openai: 'OPENAI_API_KEY',
     qwen: 'DASHSCOPE_API_KEY',
     deepseek: 'DEEPSEEK_API_KEY',
+    zhipu: 'ZHIPU_API_KEY',
   };
   if (!Object.hasOwn(credentialNames, provider)) {
     return jsonResponse({ error: '不支持的模型服务商' }, 400);

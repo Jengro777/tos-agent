@@ -276,6 +276,64 @@ void main() {
     },
   );
 
+  test(
+    'Zhipu receives image bytes through Chat Completions and parses output',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {'content': jsonEncode(_nailListing())},
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+      final imageBytes = Uint8List.fromList([137, 80, 78, 71]);
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'glm-5.3-flash',
+            userPrompt: 'Use the reference image',
+            sourceDescription: _source,
+            uploads: [
+              PickedUpload(
+                name: 'nail.png',
+                size: imageBytes.length,
+                kind: UploadKind.image,
+                bytes: imageBytes,
+                previewUrl: 'blob:browser-local',
+              ),
+            ],
+            categories: _categories,
+            brands: _brands,
+          );
+
+      expect(captured['provider'], 'zhipu');
+      final payload = captured['payload'] as Map;
+      expect(payload.containsKey('input'), isFalse);
+      expect(payload['response_format'], {'type': 'json_object'});
+      final messages = payload['messages'] as List;
+      final parts = (messages.last as Map)['content'] as List;
+      expect(parts.first['type'], 'text');
+      expect(parts.last['type'], 'image_url');
+      expect(
+        (parts.last['image_url'] as Map)['url'],
+        'data:image/png;base64,iVBORw==',
+      );
+      expect(generated.product.skus, hasLength(5));
+    },
+  );
+
   test('includes UTF-8 CSV rows rather than just the file name', () async {
     late String source;
     final gateway = AiGatewayService(

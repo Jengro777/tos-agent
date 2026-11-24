@@ -24,6 +24,7 @@ function context(body, headers = {}) {
       OPENAI_API_KEY: 'test-key',
       DASHSCOPE_API_KEY: 'test-key',
       DEEPSEEK_API_KEY: 'test-key',
+      ZHIPU_API_KEY: 'test-key',
     },
   };
 }
@@ -222,5 +223,82 @@ test('DeepSeek continues to reject image content rather than dropping it', async
     }] }] },
   }));
   assert.equal(response.status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test('routes Zhipu chat with image and video understanding blocks', async () => {
+  const calls = mockUpstream();
+  const response = await onRequestPost(context({
+    provider: 'zhipu',
+    model: 'glm-5.3-flash',
+    maxOutputTokens: 12000,
+    payload: {
+      messages: [
+        { role: 'system', content: 'Analyze the product.' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Describe the attached media.' },
+            {
+              type: 'image_url',
+              image_url: { url: 'https://cdn.example.com/product.jpg' },
+            },
+            {
+              type: 'video_url',
+              video_url: { url: 'https://cdn.example.com/product.mp4' },
+            },
+          ],
+        },
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.6,
+      top_p: 0.95,
+      thinking: { type: 'enabled', clear_thinking: false },
+      reasoning_effort: 'high',
+    },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    calls[0].url,
+    'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+  );
+  assert.equal(calls[0].headers.Authorization, 'Bearer test-key');
+  assert.equal(calls[0].body.model, 'glm-5.3-flash');
+  assert.equal(calls[0].body.max_tokens, 12000);
+  assert.deepEqual(calls[0].body.response_format, { type: 'json_object' });
+  assert.deepEqual(calls[0].body.thinking, {
+    type: 'enabled',
+    clear_thinking: false,
+  });
+  assert.equal(calls[0].body.reasoning_effort, 'high');
+  assert.deepEqual(calls[0].body.messages[1].content, [
+    { type: 'text', text: 'Describe the attached media.' },
+    {
+      type: 'image_url',
+      image_url: { url: 'https://cdn.example.com/product.jpg' },
+    },
+    {
+      type: 'video_url',
+      video_url: { url: 'https://cdn.example.com/product.mp4' },
+    },
+  ]);
+});
+
+test('rejects invalid or insecure Zhipu media URLs before calling upstream', async () => {
+  const calls = mockUpstream();
+  for (const block of [
+    { type: 'image_url', image_url: { url: 'http://example.com/a.png' } },
+    { type: 'video_url', video_url: { url: 'data:video/mp4;base64,YQ==' } },
+  ]) {
+    const response = await onRequestPost(context({
+      provider: 'zhipu',
+      model: 'glm-5.3-flash',
+      payload: {
+        messages: [{ role: 'user', content: [block] }],
+      },
+    }));
+    assert.equal(response.status, 400);
+  }
   assert.equal(calls.length, 0);
 });

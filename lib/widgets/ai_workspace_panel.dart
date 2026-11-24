@@ -44,6 +44,8 @@ class AiWorkspacePanel extends StatefulWidget {
     this.categoryRateLoader,
     this.categorySpecificationLoader,
     this.skuSpecImageGenerator,
+    this.productVideoGenerator,
+    this.productVideoAnalyzer,
     this.tradeForm,
   });
 
@@ -82,6 +84,9 @@ class AiWorkspacePanel extends StatefulWidget {
   categorySpecificationLoader;
   final Future<PickedUpload> Function(SkuSpecImageRequest request)?
   skuSpecImageGenerator;
+  final Future<String> Function(String prompt, String? referenceImageUrl)?
+  productVideoGenerator;
+  final Future<String> Function(String videoUrl)? productVideoAnalyzer;
   final int? tradeForm;
 
   @override
@@ -136,6 +141,8 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 categoryRateLoader: widget.categoryRateLoader,
                 categorySpecificationLoader: widget.categorySpecificationLoader,
                 skuSpecImageGenerator: widget.skuSpecImageGenerator,
+                productVideoGenerator: widget.productVideoGenerator,
+                productVideoAnalyzer: widget.productVideoAnalyzer,
                 tradeForm: widget.tradeForm,
                 onRequiredFieldsChanged: widget.onRequiredFieldsChanged,
               ),

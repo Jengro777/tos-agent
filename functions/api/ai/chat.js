@@ -1,7 +1,9 @@
 const maxRequestBytes = 12 * 1024 * 1024;
 const maxPromptCharacters = 200_000;
 const maxInputImages = 20;
+const maxInputVideos = 4;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
+const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -62,6 +64,22 @@ function gatewayConfigured(env) {
 }
 
 function upstreamConfig(env, provider) {
+  if (provider === 'zhipu') {
+    const directKey = env.ZHIPU_API_KEY?.trim();
+    if (!directKey) {
+      throw new Error('智谱模型未配置 ZHIPU_API_KEY');
+    }
+    const baseUrl =
+      env.ZHIPU_BASE_URL?.trim().replace(/\/+$/, '') || zhipuBaseUrl;
+    return {
+      url: `${baseUrl}/chat/completions`,
+      headers: {
+        Authorization: `Bearer ${directKey}`,
+        'Content-Type': 'application/json',
+      },
+      route: '智谱 BigModel 直连',
+    };
+  }
   if (provider === 'qwen') {
     const directKey = env.DASHSCOPE_API_KEY?.trim();
     if (directKey) {
@@ -309,6 +327,144 @@ function deepSeekPayload(payload, model, maxOutputTokens) {
   return result;
 }
 
+function zhipuMediaUrl(value, kind) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`Invalid Zhipu ${kind} URL`);
+  }
+  if (value.startsWith('data:')) {
+    if (kind !== 'image') throw new Error('Zhipu video must use an HTTPS URL');
+    if (
+      !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+        value,
+      )
+    ) {
+      throw new Error('Invalid Zhipu image data URL');
+    }
+    return value;
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Invalid Zhipu ${kind} URL`);
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new Error(`Zhipu ${kind} URL must use HTTPS`);
+  }
+  return value;
+}
+
+function zhipuPayload(payload, model, maxOutputTokens) {
+  if (!Array.isArray(payload.messages) || payload.messages.length === 0) {
+    throw new Error('Zhipu payload requires messages');
+  }
+  if (payload.messages.length > 30) {
+    throw new Error('Too many Zhipu messages');
+  }
+  let totalCharacters = 0;
+  let imageCount = 0;
+  let videoCount = 0;
+  const messages = payload.messages.map((message) => {
+    if (!isPlainObject(message)) throw new Error('Invalid Zhipu message');
+    if (!['system', 'user', 'assistant'].includes(message.role)) {
+      throw new Error('Invalid Zhipu message role');
+    }
+    if (typeof message.content === 'string') {
+      totalCharacters += message.content.length;
+      return { role: message.role, content: message.content };
+    }
+    if (
+      message.role === 'system' ||
+      !Array.isArray(message.content) ||
+      message.content.length === 0 ||
+      message.content.length > 100
+    ) {
+      throw new Error('Invalid Zhipu message content');
+    }
+    const content = message.content.map((part) => {
+      if (!isPlainObject(part)) throw new Error('Invalid Zhipu content');
+      if (part.type === 'text' && typeof part.text === 'string') {
+        totalCharacters += part.text.length;
+        return { type: 'text', text: part.text };
+      }
+      if (
+        part.type === 'image_url' &&
+        isPlainObject(part.image_url) &&
+        typeof part.image_url.url === 'string'
+      ) {
+        imageCount += 1;
+        if (imageCount > maxInputImages) throw new Error('Too many input images');
+        return {
+          type: 'image_url',
+          image_url: {
+            url: zhipuMediaUrl(part.image_url.url, 'image'),
+          },
+        };
+      }
+      if (
+        part.type === 'video_url' &&
+        isPlainObject(part.video_url) &&
+        typeof part.video_url.url === 'string'
+      ) {
+        videoCount += 1;
+        if (videoCount > maxInputVideos) throw new Error('Too many input videos');
+        return {
+          type: 'video_url',
+          video_url: {
+            url: zhipuMediaUrl(part.video_url.url, 'video'),
+          },
+        };
+      }
+      throw new Error('Invalid Zhipu content block');
+    });
+    return { role: message.role, content };
+  });
+  if (totalCharacters > maxPromptCharacters) {
+    throw new Error('AI request is too large');
+  }
+
+  const result = { model, messages, max_tokens: maxOutputTokens };
+  if (payload.response_format?.type === 'json_object') {
+    result.response_format = { type: 'json_object' };
+  }
+  if (payload.temperature !== undefined) {
+    const temperature = Number(payload.temperature);
+    if (!Number.isFinite(temperature) || temperature < 0 || temperature > 1) {
+      throw new Error('Invalid Zhipu temperature');
+    }
+    result.temperature = temperature;
+  }
+  if (payload.top_p !== undefined) {
+    const topP = Number(payload.top_p);
+    if (!Number.isFinite(topP) || topP < 0.01 || topP > 1) {
+      throw new Error('Invalid Zhipu top_p');
+    }
+    result.top_p = topP;
+  }
+  if (isPlainObject(payload.thinking)) {
+    if (payload.thinking.type !== 'enabled') {
+      throw new Error('Invalid Zhipu thinking mode');
+    }
+    result.thinking = {
+      type: 'enabled',
+      ...(payload.thinking.clear_thinking === false
+        ? { clear_thinking: false }
+        : {}),
+    };
+  }
+  if (typeof payload.reasoning_effort === 'string') {
+    if (
+      !['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(
+        payload.reasoning_effort,
+      )
+    ) {
+      throw new Error('Invalid Zhipu reasoning effort');
+    }
+    result.reasoning_effort = payload.reasoning_effort;
+  }
+  return result;
+}
+
 async function chat({ request, env }) {
   if (!allowedOrigin(request, env)) {
     return jsonResponse({ error: '不允许的请求来源' }, 403);
@@ -350,7 +506,7 @@ async function chat({ request, env }) {
   }
 
   const provider = body.provider;
-  if (!['openai', 'qwen', 'deepseek'].includes(provider)) {
+  if (!['openai', 'qwen', 'deepseek', 'zhipu'].includes(provider)) {
     return jsonResponse({ error: '不支持的 AI 服务商' }, 400);
   }
 
@@ -369,9 +525,12 @@ async function chat({ request, env }) {
   );
   let upstreamPayload;
   try {
-    upstreamPayload = provider === 'openai' || provider === 'qwen'
-      ? openAiPayload(body.payload, model, maxOutputTokens)
-      : deepSeekPayload(body.payload, model, maxOutputTokens);
+    upstreamPayload =
+      provider === 'openai' || provider === 'qwen'
+        ? openAiPayload(body.payload, model, maxOutputTokens)
+        : provider === 'zhipu'
+          ? zhipuPayload(body.payload, model, maxOutputTokens)
+          : deepSeekPayload(body.payload, model, maxOutputTokens);
   } catch (error) {
     return jsonResponse({ error: error.message }, 400);
   }

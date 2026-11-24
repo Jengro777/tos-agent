@@ -280,11 +280,36 @@ test('reports missing model credentials and requires a seller session', async ()
   assert.equal(missingBody.providers.openai.available, false);
   assert.equal(missingBody.providers.qwen.available, false);
   assert.equal(missingBody.providers.deepseek.available, false);
+  assert.equal(missingBody.providers.zhipu.available, false);
 
   const unauthorized = await onRequestGet(
     context({}, { Authorization: '' }),
   );
   assert.equal(unauthorized.status, 401);
+});
+
+test('returns the documented Zhipu chat catalog without exposing its key', async () => {
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    throw new Error('Zhipu has no public model list endpoint');
+  };
+  const response = await onRequestGet(context({
+    ZHIPU_API_KEY: 'zhipu-secret',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(called, false);
+  assert.equal(body.providers.zhipu.available, true);
+  assert.equal(body.providers.zhipu.source, '智谱 BigModel 官方模型目录');
+  assert.equal(body.providers.zhipu.models[0].id, 'glm-5.3-flash');
+  assert.deepEqual(
+    body.providers.zhipu.models[0].inputModalities,
+    ['text', 'image', 'video', 'file'],
+  );
+  assert.deepEqual(body.providers.zhipu.models[0].outputModalities, ['text']);
+  assert.equal(JSON.stringify(body).includes('zhipu-secret'), false);
 });
 
 test('lists models with a caller-supplied Bailian key without echoing it', async () => {

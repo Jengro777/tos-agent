@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../models/ai_response_schemas.dart';
 
-enum StructuredModelProvider { openAi, qwen, deepSeek }
+enum StructuredModelProvider { openAi, qwen, deepSeek, zhipu }
 
 enum StructuredModelPurpose { publishProduct, optimizationAssistant }
 
@@ -17,8 +17,12 @@ class StructuredModelRequest {
   final String model;
   final Map<String, dynamic> payload;
 
+  bool get usesChatCompletions =>
+      provider == StructuredModelProvider.deepSeek ||
+      provider == StructuredModelProvider.zhipu;
+
   bool get locksJsonResponse {
-    if (provider == StructuredModelProvider.deepSeek) {
+    if (usesChatCompletions) {
       return (payload['response_format'] as Map?)?['type'] == 'json_object';
     }
     final text = payload['text'];
@@ -43,10 +47,11 @@ class StructuredModelRequestBuilder {
     final jsonInstruction =
         '$systemPrompt\n\n'
         '必须只返回合法 JSON，不得返回 Markdown、代码块或解释文本。'
-        'JSON 必须符合以下 JSON Schema：\n'
+        'JSON 必须符合名为 $name 的以下 JSON Schema：\n'
         '${const JsonEncoder.withIndent('  ').convert(schema)}';
 
-    if (provider == StructuredModelProvider.deepSeek) {
+    if (provider == StructuredModelProvider.deepSeek ||
+        provider == StructuredModelProvider.zhipu) {
       return StructuredModelRequest(
         provider: provider,
         model: model,

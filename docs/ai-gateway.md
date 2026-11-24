@@ -1,4 +1,12 @@
-# OpenAI / 阿里云百炼 / DeepSeek 系统默认模型
+# OpenAI / 阿里云百炼 / DeepSeek / 智谱系统默认模型
+
+智谱接口以 BigModel 官方文档为准：
+
+- [快速开始与鉴权](https://docs.bigmodel.cn/cn/api/introduction)
+- [对话补全（图片、视频理解）](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E5%AF%B9%E8%AF%9D%E8%A1%A5%E5%85%A8)
+- [图像生成](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E5%9B%BE%E5%83%8F%E7%94%9F%E6%88%90)
+- [视频生成（异步）](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E8%A7%86%E9%A2%91%E7%94%9F%E6%88%90%E5%BC%82%E6%AD%A5)
+- [查询异步结果](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E6%9F%A5%E8%AF%A2%E5%BC%82%E6%AD%A5%E7%BB%93%E6%9E%9C)
 
 千问接口以阿里云百炼官方文档为准：
 
@@ -14,12 +22,18 @@
 Flutter Web
 → POST /api/ai/chat
 → Cloudflare Pages Function
-→ OpenAI / 阿里云百炼 / DeepSeek
+→ OpenAI / 阿里云百炼 / DeepSeek / 智谱
 
 SKU 规格图
 → POST /api/ai/image
 → Cloudflare Pages Function
-→ 阿里云百炼图片模型 / OpenAI GPT Image
+→ 阿里云百炼图片模型 / OpenAI GPT Image / 智谱 GLM-Image
+
+商品视频
+→ POST /api/ai/video
+→ Cloudflare Pages Function
+→ 智谱 CogVideoX
+→ GET /api/ai/video?taskId=...
 ```
 
 Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub 构建参数或
@@ -34,10 +48,15 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 | `OPENAI_API_KEY` | Secret | OpenAI Project Secret Key |
 | `DASHSCOPE_API_KEY` | Secret | 阿里云百炼 API Key，必须与地域和业务空间匹配 |
 | `DEEPSEEK_API_KEY` | Secret | DeepSeek API Key |
+| `ZHIPU_API_KEY` | Secret | 智谱 BigModel 标准模型 API Key |
 | `AI_ALLOWED_ORIGINS` | Variable | 可选，额外允许的来源，逗号分隔 |
-| `AI_IMAGE_PROVIDER` | Variable | 可选，`qwen` 或 `openai`；未设置时优先使用已配置的百炼 Key |
+| `AI_IMAGE_PROVIDER` | Variable | 可选，`qwen`、`openai` 或 `zhipu`；未设置时按已配置 Key 选择 |
 | `OPENAI_IMAGE_MODEL` | Variable | 可选，默认 `gpt-image-2` |
 | `QWEN_IMAGE_MODEL` | Variable | 可选，默认 `qwen-image-3.0-pro` |
+| `ZHIPU_IMAGE_MODEL` | Variable | 可选，默认 `glm-image` |
+| `ZHIPU_IMAGE_WATERMARK_ENABLED` | Variable | 可选，`true` 时启用智谱图片水印，默认关闭 |
+| `ZHIPU_VIDEO_MODEL` | Variable | 可选，默认 `cogvideox-3` |
+| `ZHIPU_BASE_URL` | Variable | 可选，默认 `https://open.bigmodel.cn/api/paas/v4` |
 | `BAILIAN_BASE_URL` | Variable | 建议配置业务空间专属域名；未配置时使用北京地域 `https://dashscope.aliyuncs.com` |
 
 Worker 会直接调用：
@@ -50,6 +69,10 @@ OpenAI   → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/res
 百炼任务 → https://dashscope.aliyuncs.com/api/v1/tasks/<task_id>
 DeepSeek → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/deepseek/chat/completions
 OpenAI Images → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/images/generations 或 /edits
+智谱文本 → https://open.bigmodel.cn/api/paas/v4/chat/completions
+智谱生图 → https://open.bigmodel.cn/api/paas/v4/images/generations
+智谱视频 → https://open.bigmodel.cn/api/paas/v4/videos/generations
+智谱结果 → https://open.bigmodel.cn/api/paas/v4/async-result/<id>
 ```
 
 阿里云百炼文本和图像接口直接使用 Pages Secret，不经过只声明了 OpenAI/DeepSeek 的
@@ -101,6 +124,8 @@ Authorization: Bearer <当前店铺 Access Token>
 
 Worker 优先通过 AI Gateway BYOK 调用 `openai/models` 和 `deepseek/models`，Gateway
 不可用时再使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`。
+智谱没有公开的模型列表接口，因此目录使用 BigModel 官方文档中兼容 Chat Completions
+的模型 ID，并在响应中明确标注来源；模型是否对当前 Key 开放仍以实际调用为准。
 
 千问模型目录需要先查询当前业务空间已授权的推理模型：
 
@@ -132,6 +157,7 @@ Worker 会在授权查询成功时，将模型目录与 `permissions[].model` �
 
 “添加模型”弹窗在输入个人 API Key 后，会通过同一个鉴权接口调用所选供应商的模型目录：
 OpenAI 使用 `/v1/models`，DeepSeek 使用 `/models`，千问使用百炼 `/api/v1/models`。
+智谱使用服务端内置的官方文档目录，因为平台没有提供公开的模型列表 HTTP 接口。
 返回的模型 ID 会回填到“模型名称”下拉框，个人 Key 只在本次服务端查询中作为上游鉴权
 使用，不写入目录响应。
 返回内容包含真实模型 ID、显示名、上下文窗口、输出上限及输入/输出模态。
@@ -200,6 +226,42 @@ Worker 会：
 百炼还支持安全白名单内的 `previous_response_id`、`store`、`temperature` 和
 `top_p`。返回结构为 Responses API 的 `output[].content[].output_text`，商品生成和
 独立英文审核都复用现有解析逻辑。
+
+智谱请求示例：
+
+```json
+{
+  "provider": "zhipu",
+  "model": "glm-5.3-flash",
+  "maxOutputTokens": 12000,
+  "payload": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "image_url",
+            "image_url": { "url": "https://example.com/product.jpg" }
+          },
+          {
+            "type": "video_url",
+            "video_url": { "url": "https://example.com/product.mp4" }
+          },
+          { "type": "text", "text": "Describe this product." }
+        ]
+      }
+    ],
+    "response_format": { "type": "json_object" }
+  }
+}
+```
+
+智谱图片最多 20 张，视频最多 4 个。图片可为 HTTPS 或 PNG、JPEG、WebP Data URL；
+视频必须为 HTTPS URL。返回结构为 Chat Completions 的
+`choices[].message.content`。
+
+商品视频区域提供“AI 理解视频”入口。当前只允许默认模型为智谱视觉模型时调用；
+本地视频文件名不是可访问 URL，必须先生成视频或填写 HTTPS 视频链接。
 
 商品生成请求使用 `maxOutputTokens: 12000`；Worker 接受 64–16000 的输出上限。
 文本 Prompt 合计最多 200000 字符，请求体最多 12 MiB（同时检查实际读取字节数）。
@@ -305,8 +367,9 @@ AI 生成会优先把已审核商品图作为图片编辑参考，提示词只�
 Secret。正式开放额度前仍需为 `/api/ai/image` 单独配置 Rate Limiting 和预算；当前
 Bearer Token 校验不能替代商家会话真实性校验。
 
-`POST /api/ai/image` 可接收可选的 `"provider": "qwen"` 或 `"openai"`。未指定时由
-`AI_IMAGE_PROVIDER` 决定；两者都未配置时，配置了 `DASHSCOPE_API_KEY` 就优先使用百炼。
+`POST /api/ai/image` 可接收可选的 `"provider": "qwen"`、`"openai"` 或
+`"zhipu"`。未指定时由 `AI_IMAGE_PROVIDER` 决定；未显式配置时按已配置的
+`DASHSCOPE_API_KEY`、`ZHIPU_API_KEY`、`OPENAI_API_KEY` 顺序选择。
 千问 3.0 系列（百炼平台）请求 `response_format: b64_json`，图像编辑时接收 Data URL；其他系列
 使用 URL 后由 Worker 下载。两种结果都会统一转换为客户端现有的 `image.base64` 和
 `image.mimeType`。
@@ -322,3 +385,36 @@ Authorization: Bearer <当前店铺 Access Token>
 POST 提交 `prompt`、可选 `model`、`size`（默认 `1024*1024`）和 `n`（1–6），返回
 `taskId` 与 `PENDING/RUNNING/SUCCEEDED/FAILED/CANCELED/UNKNOWN` 状态。查询成功时
 同时返回临时图片地址列表和已下载并编码的 `image.base64`，避免浏览器跨域下载失败。
+
+智谱图片生成使用 `"provider": "zhipu"`，当前公开接口是文生图，不支持把
+`referenceImageUrl` 当作编辑参考图；传入参考图会明确返回 400，而不是静默忽略。
+结果 URL 的有效期为 30 天，Worker 会立即下载并转换为 `image.base64` 供商家后台上传。
+
+## 智谱视频生成
+
+商品视频区域提供“AI 生成视频”按钮，服务端接口为：
+
+```http
+POST /api/ai/video
+GET  /api/ai/video?taskId=<task_id>
+Authorization: Bearer <当前店铺 Access Token>
+```
+
+提交字段：
+
+```json
+{
+  "prompt": "Slow camera orbit around the product.",
+  "model": "cogvideox-3",
+  "imageUrls": ["https://example.com/first.jpg"],
+  "quality": "quality",
+  "withAudio": true,
+  "size": "1920x1080",
+  "fps": 30
+}
+```
+
+`imageUrls` 可为空、单张首帧或两张首尾帧；视频提示词最多 512 个字符。Worker 将
+`PROCESSING` 归一化为 `RUNNING`，将智谱 `SUCCESS` / `FAIL` 归一化为
+`SUCCEEDED` / `FAILED`。客户端每 5 秒查询一次，最长等待 10 分钟，成功后把视频 URL
+填入商品视频链接字段。

@@ -206,3 +206,71 @@ test('does not send b64_json to Bailian models that only support URLs', async ()
   assert.equal(requestBody.model, 'qwen-image-2.1-pro');
   assert.equal(requestBody.response_format, undefined);
 });
+
+test('generates with Zhipu GLM-Image and downloads its temporary URL', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).startsWith('https://cdn.bigmodel.cn/')) {
+      return new Response(new Uint8Array([137, 80, 78, 71]), {
+        headers: { 'Content-Type': 'image/png' },
+      });
+    }
+    return Response.json({
+      created: 1,
+      data: [{ url: 'https://cdn.bigmodel.cn/generated/product.png' }],
+    });
+  };
+
+  const response = await onRequestPost(
+    context(
+      {
+        provider: 'zhipu',
+        prompt: 'A clean ecommerce product thumbnail.',
+      },
+      {
+        ZHIPU_API_KEY: 'zhipu-key',
+        ZHIPU_IMAGE_MODEL: 'glm-image',
+      },
+    ),
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[0].url,
+    'https://open.bigmodel.cn/api/paas/v4/images/generations',
+  );
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer zhipu-key');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    model: 'glm-image',
+    prompt: 'A clean ecommerce product thumbnail.',
+    size: '1280x1280',
+    quality: 'hd',
+    watermark_enabled: false,
+  });
+  assert.equal(body.provider, 'zhipu');
+  assert.equal(body.image.mimeType, 'image/png');
+  assert.equal(body.image.base64, 'iVBORw==');
+});
+
+test('does not silently discard a reference image for Zhipu text-to-image', async () => {
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    return Response.json({});
+  };
+  const response = await onRequestPost(
+    context(
+      {
+        provider: 'zhipu',
+        prompt: 'Make a product image.',
+        referenceImageUrl: 'https://cdn.example.com/product.jpg',
+      },
+      { ZHIPU_API_KEY: 'zhipu-key' },
+    ),
+  );
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});

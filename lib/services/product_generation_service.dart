@@ -71,6 +71,7 @@ class ProductGenerationService {
             StructuredModelProvider.openAi => 'openai',
             StructuredModelProvider.qwen => 'qwen',
             StructuredModelProvider.deepSeek => 'deepseek',
+            StructuredModelProvider.zhipu => 'zhipu',
           },
           supportsVision: resolvedProvider != StructuredModelProvider.deepSeek,
           imageUrls: {...candidateUrls, ...images}.toList(),
@@ -89,6 +90,7 @@ class ProductGenerationService {
       StructuredModelProvider.openAi => 'openai',
       StructuredModelProvider.qwen => 'qwen',
       StructuredModelProvider.deepSeek => 'deepseek',
+      StructuredModelProvider.zhipu => 'zhipu',
     };
     final baseInput = <String, dynamic>{
       'user_instructions': userPrompt,
@@ -138,16 +140,40 @@ class ProductGenerationService {
       );
       final payload = Map<String, dynamic>.from(request.payload);
       if (images.isNotEmpty) {
-        payload['input'] = [
-          {
+        if (resolvedProvider == StructuredModelProvider.zhipu) {
+          final messages = (payload['messages'] as List)
+              .map((message) => Map<String, dynamic>.from(message as Map))
+              .toList(growable: false);
+          final userIndex = messages.lastIndexWhere(
+            (message) => message['role'] == 'user',
+          );
+          if (userIndex < 0) {
+            throw const AiGatewayException('AI 请求缺少用户消息');
+          }
+          messages[userIndex] = {
             'role': 'user',
             'content': [
-              {'type': 'input_text', 'text': payload['input']},
+              {'type': 'text', 'text': messages[userIndex]['content']},
               for (final url in images)
-                {'type': 'input_image', 'image_url': url, 'detail': 'auto'},
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': url},
+                },
             ],
-          },
-        ];
+          };
+          payload['messages'] = messages;
+        } else {
+          payload['input'] = [
+            {
+              'role': 'user',
+              'content': [
+                {'type': 'input_text', 'text': payload['input']},
+                for (final url in images)
+                  {'type': 'input_image', 'image_url': url, 'detail': 'auto'},
+              ],
+            },
+          ];
+        }
       }
       if (utf8.encode(jsonEncode(payload)).length > 12 * 1024 * 1024) {
         throw const AiGatewayException('AI 素材内容过大，请减少图片或压缩图片后重试');
@@ -211,6 +237,11 @@ StructuredModelProvider _provider(String model, {String? provider}) {
   final normalized = model.toLowerCase();
   if (provider == '深度求索' || normalized.startsWith('deepseek')) {
     return StructuredModelProvider.deepSeek;
+  }
+  if (provider == '智谱' ||
+      normalized.startsWith('glm-') ||
+      normalized.startsWith('cogview')) {
+    return StructuredModelProvider.zhipu;
   }
   if (provider == '千问' ||
       normalized.startsWith('qwen') ||
@@ -282,7 +313,8 @@ String _responseText(
   if (result['error'] != null) {
     throw const AiGatewayException('AI 服务未能生成商品信息，请重试');
   }
-  if (provider == StructuredModelProvider.deepSeek) {
+  if (provider == StructuredModelProvider.deepSeek ||
+      provider == StructuredModelProvider.zhipu) {
     final choices = result['choices'];
     if (choices is! List || choices.isEmpty || choices.first is! Map) {
       throw const AiGatewayException('AI 服务未返回商品信息');

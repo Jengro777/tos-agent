@@ -111,6 +111,45 @@ class AiImageTask {
   }
 }
 
+class AiVideoTask {
+  const AiVideoTask({
+    required this.provider,
+    required this.taskId,
+    required this.status,
+    this.requestId,
+    this.message,
+    this.urls = const [],
+    this.coverUrls = const [],
+  });
+
+  final String provider;
+  final String taskId;
+  final String status;
+  final String? requestId;
+  final String? message;
+  final List<String> urls;
+  final List<String> coverUrls;
+
+  bool get isPending => status == 'PENDING' || status == 'RUNNING';
+  bool get isSucceeded => status == 'SUCCEEDED';
+  bool get isFailed => const {'FAILED', 'CANCELED', 'UNKNOWN'}.contains(status);
+
+  factory AiVideoTask.fromJson(Map<String, dynamic> json) {
+    List<String> urls(Object? value) => value is List
+        ? value.whereType<String>().toList(growable: false)
+        : const [];
+    return AiVideoTask(
+      provider: json['provider']?.toString() ?? 'zhipu',
+      taskId: json['taskId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'UNKNOWN',
+      requestId: json['requestId']?.toString(),
+      message: json['message']?.toString(),
+      urls: urls(json['urls']),
+      coverUrls: urls(json['coverUrls']),
+    );
+  }
+}
+
 class AiProviderBalanceAmount {
   const AiProviderBalanceAmount({
     required this.currency,
@@ -283,6 +322,7 @@ class AiModelCatalog {
     ...?providers['openai']?.models,
     ...?providers['qwen']?.models,
     ...?providers['deepseek']?.models,
+    ...?providers['zhipu']?.models,
   ];
 
   List<AiModelInfo> modelsFor(String provider) =>
@@ -444,6 +484,7 @@ class AiGatewayService {
     required String prompt,
     String? referenceImageUrl,
     String? provider,
+    String? model,
   }) async {
     final endpoint = _imageEndpoint();
     if (endpoint == null) {
@@ -465,6 +506,7 @@ class AiGatewayService {
                 'referenceImageUrl': referenceImageUrl!.trim(),
               if (provider?.trim().isNotEmpty == true)
                 'provider': provider!.trim(),
+              if (model?.trim().isNotEmpty == true) 'model': model!.trim(),
             }),
           )
           .timeout(const Duration(seconds: 610));
@@ -490,6 +532,133 @@ class AiGatewayService {
       throw const AiGatewayException('AI 图片服务未返回图片');
     }
     return AiGeneratedImage.fromJson(Map<String, dynamic>.from(image));
+  }
+
+  Future<AiGatewayReply> analyzeVideo({
+    required SellerSession session,
+    required String provider,
+    required String model,
+    required String videoUrl,
+    String prompt = 'Describe the attached video in detail.',
+    int maxOutputTokens = 2000,
+  }) {
+    return chat(
+      session: session,
+      provider: provider,
+      model: model,
+      maxOutputTokens: maxOutputTokens,
+      payload: {
+        'messages': [
+          {
+            'role': 'user',
+            'content': [
+              {'type': 'text', 'text': prompt},
+              {
+                'type': 'video_url',
+                'video_url': {'url': videoUrl},
+              },
+            ],
+          },
+        ],
+      },
+    );
+  }
+
+  Future<AiVideoTask> submitVideoGeneration({
+    required SellerSession session,
+    required String prompt,
+    String? model,
+    String? imageUrl,
+    List<String> imageUrls = const [],
+    String quality = 'quality',
+    bool withAudio = true,
+    String size = '1920x1080',
+    int fps = 30,
+  }) async {
+    final endpoint = _operationEndpoint('video');
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法生成视频。');
+    }
+    final normalizedPrompt = prompt.trim();
+    if (normalizedPrompt.isEmpty) {
+      throw const AiGatewayException('请输入视频生成提示词');
+    }
+    final references = [
+      if (imageUrl?.trim().isNotEmpty == true) imageUrl!.trim(),
+      ...imageUrls.where((value) => value.trim().isNotEmpty),
+    ];
+    if (references.length > 2) {
+      throw const AiGatewayException('视频生成最多支持 2 张参考图');
+    }
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            endpoint,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'prompt': normalizedPrompt,
+              if (model?.trim().isNotEmpty == true) 'model': model!.trim(),
+              if (references.isNotEmpty) 'imageUrls': references,
+              'quality': quality,
+              'withAudio': withAudio,
+              'size': size,
+              'fps': fps,
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
+    } on Object catch (error) {
+      throw AiGatewayException('智谱视频任务提交失败：$error');
+    }
+    final body = _decodeObject(response, '智谱视频任务提交');
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '智谱视频任务提交失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+        upstream: body['upstream'] as String?,
+      );
+    }
+    return AiVideoTask.fromJson(body);
+  }
+
+  Future<AiVideoTask> fetchVideoTask({
+    required SellerSession session,
+    required String taskId,
+  }) async {
+    final endpoint = _operationEndpoint('video');
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法查询视频任务。');
+    }
+    if (taskId.trim().isEmpty) {
+      throw const AiGatewayException('视频任务 ID 不能为空');
+    }
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            endpoint.replace(queryParameters: {'taskId': taskId.trim()}),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+            },
+          )
+          .timeout(const Duration(seconds: 35));
+    } on Object catch (error) {
+      throw AiGatewayException('智谱视频任务查询失败：$error');
+    }
+    final body = _decodeObject(response, '智谱视频任务查询');
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '智谱视频任务查询失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+        upstream: body['upstream'] as String?,
+      );
+    }
+    return AiVideoTask.fromJson(body);
   }
 
   Future<Map<String, dynamic>> listQwenInputItems({
@@ -725,7 +894,7 @@ class AiGatewayService {
     required String provider,
     required String apiKey,
   }) async {
-    if (!const {'openai', 'qwen', 'deepseek'}.contains(provider)) {
+    if (!const {'openai', 'qwen', 'deepseek', 'zhipu'}.contains(provider)) {
       throw const AiGatewayException('不支持使用个人凭据获取该服务商模型');
     }
     final endpoint = _modelsEndpoint();

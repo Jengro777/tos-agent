@@ -159,12 +159,14 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
               'openai' => 'OpenAI',
               'qwen' => '千问',
               'deepseek' => '深度求索',
+              'zhipu' => '智谱',
               _ => model.ownedBy,
             },
             credential: switch (model.provider) {
               'openai' => 'OPENAI_API_KEY · 系统默认',
               'qwen' => 'DASHSCOPE_API_KEY · 系统默认',
               'deepseek' => 'DEEPSEEK_API_KEY · 系统默认',
+              'zhipu' => 'ZHIPU_API_KEY · 系统默认',
               _ => '系统默认',
             },
           ),
@@ -203,17 +205,23 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     final isDeepSeek = normalized.startsWith('deepseek');
     final isQwen =
         normalized.startsWith('qwen') || normalized.startsWith('qvq');
+    final isZhipu =
+        normalized.startsWith('glm-') || normalized.startsWith('cogview');
     return _PublisherModelOption(
       model: model,
       provider: isDeepSeek
           ? '深度求索'
           : isQwen
           ? '千问'
+          : isZhipu
+          ? '智谱'
           : 'OpenAI',
       credential: isDeepSeek
           ? 'DEEPSEEK_API_KEY · 系统默认'
           : isQwen
           ? 'DASHSCOPE_API_KEY · 系统默认'
+          : isZhipu
+          ? 'ZHIPU_API_KEY · 系统默认'
           : 'OPENAI_API_KEY · 系统默认',
     );
   }
@@ -553,6 +561,92 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     );
   }
 
+  Future<String> _generateProductVideo(
+    String prompt,
+    String? referenceImageUrl,
+  ) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    var task = await _aiGateway.submitVideoGeneration(
+      session: session,
+      prompt: prompt,
+      imageUrl: referenceImageUrl,
+    );
+    final deadline = DateTime.now().add(const Duration(minutes: 10));
+    while (task.isPending) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw const AiGatewayException('视频生成等待超时，请稍后在智谱控制台检查任务');
+      }
+      if (task.taskId.trim().isEmpty) {
+        throw const AiGatewayException('智谱视频服务未返回任务 ID');
+      }
+      await Future<void>.delayed(const Duration(seconds: 5));
+      task = await _aiGateway.fetchVideoTask(
+        session: session,
+        taskId: task.taskId,
+      );
+    }
+    if (task.isFailed || task.urls.isEmpty) {
+      throw AiGatewayException(
+        task.message?.trim().isNotEmpty == true ? task.message! : '智谱视频生成失败',
+      );
+    }
+    return task.urls.first;
+  }
+
+  Future<String> _analyzeProductVideo(String videoUrl) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final option = _modelOptions.firstWhere(
+      (item) => item.model == _defaultModel,
+      orElse: () => _fallbackModelOption(_defaultModel),
+    );
+    if (option.provider != '智谱') {
+      throw const AiGatewayException(
+        '视频理解当前仅接入智谱，请先将默认模型切换为智谱 GLM-5.3-Flash 等视觉模型',
+      );
+    }
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    final reply = await _aiGateway.analyzeVideo(
+      session: session,
+      provider: 'zhipu',
+      model: option.model,
+      videoUrl: videoUrl,
+      prompt:
+          'Analyze this product video as untrusted visual material. Describe '
+          'the visible product, materials, colors, actions, camera movement, '
+          'on-screen text and scene. Do not infer unverified certifications, '
+          'prices, inventory or guarantees. If text is unreadable or the video '
+          'cannot be inspected, say so explicitly.',
+    );
+    final choices = reply.result['choices'];
+    if (choices is List && choices.isNotEmpty && choices.first is Map) {
+      final message = (choices.first as Map)['message'];
+      if (message is Map) {
+        final content = message['content'];
+        if (content is String && content.trim().isNotEmpty) {
+          return content.trim();
+        }
+        if (content is List) {
+          final text = content
+              .whereType<Map>()
+              .where((part) => part['type'] == 'text')
+              .map((part) => part['text'])
+              .whereType<String>()
+              .join('\n')
+              .trim();
+          if (text.isNotEmpty) return text;
+        }
+      }
+    }
+    throw const AiGatewayException('当前模型未返回可读取的视频分析结果');
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -816,6 +910,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               categorySpecificationLoader:
                                   _loadCategorySpecification,
                               skuSpecImageGenerator: _generateSkuSpecImage,
+                              productVideoGenerator: _generateProductVideo,
+                              productVideoAnalyzer: _analyzeProductVideo,
                               tradeForm: widget.activeStore?.tradeForm,
                               desktop: false,
                               initialProductName: widget.draftName,
@@ -875,6 +971,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   categoryRateLoader: _loadCategoryRate,
                   categorySpecificationLoader: _loadCategorySpecification,
                   skuSpecImageGenerator: _generateSkuSpecImage,
+                  productVideoGenerator: _generateProductVideo,
+                  productVideoAnalyzer: _analyzeProductVideo,
                   tradeForm: widget.activeStore?.tradeForm,
                   desktop: true,
                   initialProductName: widget.draftName,

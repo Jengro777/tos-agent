@@ -61,6 +61,17 @@ class ModelCapabilities {
       );
     }
 
+    if (provider == '智谱') {
+      return ModelCapabilities(
+        provider: provider,
+        model: model,
+        imageUnderstanding: true,
+        videoUnderstanding: true,
+        imageGeneration: true,
+        videoGeneration: true,
+      );
+    }
+
     return ModelCapabilities(
       provider: provider,
       model: model,

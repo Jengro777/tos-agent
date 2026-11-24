@@ -53,4 +53,22 @@ void main() {
     expect(format['type'], 'json_schema');
     expect(format['schema'], assistantResponseJsonSchema);
   });
+
+  test('Zhipu uses Chat Completions with a locked JSON object response', () {
+    final request = StructuredModelRequestBuilder.build(
+      provider: StructuredModelProvider.zhipu,
+      model: 'glm-5.3-flash',
+      systemPrompt: 'Generate a product listing.',
+      userPrompt: 'Create the listing.',
+      purpose: StructuredModelPurpose.publishProduct,
+    );
+
+    expect(request.usesChatCompletions, isTrue);
+    expect(request.locksJsonResponse, isTrue);
+    expect(request.payload['response_format'], {'type': 'json_object'});
+    expect(request.payload.containsKey('input'), isFalse);
+    final messages = request.payload['messages'] as List;
+    expect(messages.first['role'], 'system');
+    expect(messages.first['content'], contains('publish_product_response'));
+  });
 }

@@ -29,6 +29,8 @@ class ProductInfoTab extends StatefulWidget {
     this.categoryRateLoader,
     this.categorySpecificationLoader,
     this.skuSpecImageGenerator,
+    this.productVideoGenerator,
+    this.productVideoAnalyzer,
     this.tradeForm,
     this.onRequiredFieldsChanged,
   });
@@ -52,6 +54,9 @@ class ProductInfoTab extends StatefulWidget {
   categorySpecificationLoader;
   final Future<PickedUpload> Function(SkuSpecImageRequest request)?
   skuSpecImageGenerator;
+  final Future<String> Function(String prompt, String? referenceImageUrl)?
+  productVideoGenerator;
+  final Future<String> Function(String videoUrl)? productVideoAnalyzer;
   final int? tradeForm;
   final ValueChanged<bool>? onRequiredFieldsChanged;
 
@@ -100,6 +105,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   final List<PickedUpload> _mediaImages = [];
   final List<PickedUpload> _detailImages = [];
   final Set<_SkuRow> _generatingSkuImages = {};
+  bool _isGeneratingVideo = false;
+  bool _isAnalyzingVideo = false;
 
   @override
   void initState() {
@@ -504,6 +511,80 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     if (!mounted || files.isEmpty) return;
     setState(() => _video = files.first);
     _videoUrlController.text = files.first.name;
+  }
+
+  Future<void> _generateVideo() async {
+    final generator = widget.productVideoGenerator;
+    if (generator == null || _isGeneratingVideo) {
+      if (generator == null) widget.onMessage('AI 视频生成尚未配置，请先上传视频');
+      return;
+    }
+    final prompt = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.46),
+      builder: (context) =>
+          _VideoGenerationDialog(productName: _nameController.text.trim()),
+    );
+    if (!mounted || prompt == null || prompt.trim().isEmpty) return;
+    final referenceImageUrl = _mediaImages
+        .map((image) => image.previewUrl)
+        .whereType<String>()
+        .where((url) => url.startsWith('https://'))
+        .firstOrNull;
+    setState(() => _isGeneratingVideo = true);
+    try {
+      final videoUrl = await generator(prompt.trim(), referenceImageUrl);
+      if (!mounted) return;
+      setState(() {
+        _isGeneratingVideo = false;
+        _videoUrlController.text = videoUrl;
+      });
+      widget.onMessage('AI 视频已生成，已填入视频链接');
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _isGeneratingVideo = false);
+      widget.onMessage(error.toString());
+    }
+  }
+
+  Future<void> _analyzeVideo() async {
+    final analyzer = widget.productVideoAnalyzer;
+    if (analyzer == null || _isAnalyzingVideo) {
+      if (analyzer == null) widget.onMessage('AI 视频理解尚未配置');
+      return;
+    }
+    final videoUrl = _videoUrlController.text.trim();
+    final uri = Uri.tryParse(videoUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      widget.onMessage('请先填写可公开访问的 HTTPS 视频链接');
+      return;
+    }
+    setState(() => _isAnalyzingVideo = true);
+    try {
+      final analysis = await analyzer(videoUrl);
+      if (!mounted) return;
+      setState(() => _isAnalyzingVideo = false);
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('AI 视频理解'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 440),
+            child: SingleChildScrollView(child: SelectableText(analysis)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _isAnalyzingVideo = false);
+      widget.onMessage(error.toString());
+    }
   }
 
   Future<void> _pickMediaImages() async {
@@ -1603,6 +1684,29 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               onTap: () => _selectAiTarget(AiEditTarget.productVideo),
             ),
           ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AppButton(
+                key: const Key('product-video-generate'),
+                label: _isGeneratingVideo ? '正在生成视频...' : 'AI 生成视频',
+                icon: Icons.movie_creation_outlined,
+                onPressed: _isGeneratingVideo ? null : _generateVideo,
+                variant: AppButtonVariant.soft,
+                small: true,
+              ),
+              AppButton(
+                key: const Key('product-video-analyze'),
+                label: _isAnalyzingVideo ? '正在分析视频...' : 'AI 理解视频',
+                icon: Icons.analytics_outlined,
+                onPressed: _isAnalyzingVideo ? null : _analyzeVideo,
+                variant: AppButtonVariant.soft,
+                small: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           _AiAssetSelectionFrame(
             key: const Key('ai-target-product-video'),
             selected: _isAiTarget(AiEditTarget.productVideo),
@@ -2973,6 +3077,110 @@ class _AttributeEditor extends StatelessWidget {
           child: AppButton(label: '删除', onPressed: onDelete, small: true),
         ),
       ],
+    );
+  }
+}
+
+class _VideoGenerationDialog extends StatefulWidget {
+  const _VideoGenerationDialog({required this.productName});
+
+  final String productName;
+
+  @override
+  State<_VideoGenerationDialog> createState() => _VideoGenerationDialogState();
+}
+
+class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
+  late final TextEditingController _promptController;
+
+  @override
+  void initState() {
+    super.initState();
+    _promptController = TextEditingController(
+      text: widget.productName.isEmpty
+          ? 'A slow cinematic camera orbit around the product, clean studio '
+                'lighting, realistic materials, no text or watermark.'
+          : 'A slow cinematic camera orbit around ${widget.productName}, '
+                'clean studio lighting, realistic materials, no text or '
+                'watermark.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _promptController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'AI 生成商品视频',
+                style: TextStyle(
+                  color: AppColors.textStrong,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '使用智谱 CogVideoX 异步生成。若已有商品图，会自动作为首帧参考。',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const Key('product-video-prompt'),
+                controller: _promptController,
+                maxLength: 512,
+                minLines: 4,
+                maxLines: 7,
+                decoration: const InputDecoration(
+                  labelText: '视频提示词',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    key: const Key('product-video-prompt-confirm'),
+                    onPressed: () {
+                      final prompt = _promptController.text.trim();
+                      if (prompt.isNotEmpty) Navigator.of(context).pop(prompt);
+                    },
+                    icon: const Icon(Icons.movie_creation_outlined, size: 16),
+                    label: const Text('开始生成'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

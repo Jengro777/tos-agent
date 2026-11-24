@@ -3,6 +3,7 @@ const maxPromptCharacters = 6000;
 const maxReferenceBytes = 15 * 1024 * 1024;
 const maxOutputBytes = 25 * 1024 * 1024;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
+const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -72,8 +73,29 @@ function qwenUpstream(env, operation) {
   };
 }
 
+function zhipuUpstream(env, operation) {
+  if (operation !== 'generations') {
+    throw new Error('智谱图像生成接口不支持参考图编辑');
+  }
+  const directKey = env.ZHIPU_API_KEY?.trim();
+  if (!directKey) {
+    throw new Error('智谱图像生成未配置 ZHIPU_API_KEY');
+  }
+  const baseUrl =
+    env.ZHIPU_BASE_URL?.trim().replace(/\/+$/, '') || zhipuBaseUrl;
+  return {
+    url: `${baseUrl}/images/generations`,
+    headers: {
+      Authorization: `Bearer ${directKey}`,
+      'Content-Type': 'application/json',
+    },
+    route: '智谱 BigModel 直连',
+  };
+}
+
 function imageUpstream(env, provider, operation) {
   if (provider === 'qwen') return qwenUpstream(env, operation);
+  if (provider === 'zhipu') return zhipuUpstream(env, operation);
   if (gatewayConfigured(env)) {
     const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
     const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
@@ -102,19 +124,20 @@ function resolveImageProvider(env, requestedProvider) {
       ? requestedProvider.trim().toLowerCase()
       : '';
   if (requested) {
-    if (!['openai', 'qwen'].includes(requested)) {
+    if (!['openai', 'qwen', 'zhipu'].includes(requested)) {
       throw new Error('不支持的图片生成服务商');
     }
     return requested;
   }
   const configured = env.AI_IMAGE_PROVIDER?.trim().toLowerCase();
   if (configured) {
-    if (!['openai', 'qwen'].includes(configured)) {
+    if (!['openai', 'qwen', 'zhipu'].includes(configured)) {
       throw new Error('AI_IMAGE_PROVIDER 配置无效');
     }
     return configured;
   }
   if (env.DASHSCOPE_API_KEY?.trim()) return 'qwen';
+  if (env.ZHIPU_API_KEY?.trim()) return 'zhipu';
   return 'openai';
 }
 
@@ -296,11 +319,22 @@ async function generateImage({ request, env }) {
   } catch (error) {
     return jsonResponse({ error: error.message }, 400);
   }
+  if (provider === 'zhipu' && prompt.length > 1000) {
+    return jsonResponse({ error: '智谱图片生成提示词不能超过 1000 个字符' }, 400);
+  }
+  if (provider === 'zhipu' && referenceUrl) {
+    return jsonResponse(
+      { error: '智谱图像生成当前仅支持文生图，不支持参考图编辑' },
+      400,
+    );
+  }
   const model =
     (typeof body.model === 'string' && body.model.trim()) ||
     (provider === 'qwen'
       ? env.QWEN_IMAGE_MODEL?.trim() || 'qwen-image-3.0-pro'
-      : env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2');
+      : provider === 'zhipu'
+        ? env.ZHIPU_IMAGE_MODEL?.trim() || 'glm-image'
+        : env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2');
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
     return jsonResponse({ error: '图片模型名称无效' }, 400);
   }
@@ -354,6 +388,19 @@ async function generateImage({ request, env }) {
               : {}),
           },
     );
+  } else if (provider === 'zhipu') {
+    headers = {
+      ...headers,
+      'Content-Type': 'application/json',
+    };
+    requestBody = JSON.stringify({
+      model,
+      prompt,
+      size: '1280x1280',
+      quality: 'hd',
+      watermark_enabled:
+        env.ZHIPU_IMAGE_WATERMARK_ENABLED?.trim().toLowerCase() === 'true',
+    });
   } else if (referenceUrl) {
     let reference;
     try {
@@ -394,7 +441,9 @@ async function generateImage({ request, env }) {
       method: 'POST',
       headers,
       body: requestBody,
-      signal: AbortSignal.timeout(provider === 'qwen' ? 600_000 : 110_000),
+      signal: AbortSignal.timeout(
+        provider === 'qwen' ? 600_000 : provider === 'zhipu' ? 180_000 : 110_000,
+      ),
     });
   } catch {
     return jsonResponse(

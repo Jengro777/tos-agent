@@ -337,13 +337,18 @@ http.Response? testAiAuditReply(http.Request request) {
   if (instructions.contains('PRODUCT_COPY_LANGUAGE_AUDIT')) {
     result = {'english_only': true, 'invalid_paths': <String>[]};
   } else if (formatName == 'product_image_language_inspection' ||
-      instructions.contains('PRODUCT_IMAGE_LANGUAGE_AUDIT')) {
-    final input = payload['input'] as List;
-    final content = (input.single as Map)['content'] as List;
-    final count = content
-        .whereType<Map>()
-        .where((item) => item['type'] == 'input_image')
-        .length;
+      instructions.contains('PRODUCT_IMAGE_LANGUAGE_AUDIT') ||
+      instructions.contains('Inspect the actual pixels of every supplied')) {
+    final input = payload['input'];
+    final messageContent = messages is List
+        ? ((messages.last as Map)['content'] as List)
+        : const [];
+    final content = input is List
+        ? ((input.single as Map)['content'] as List)
+        : messageContent;
+    final count = content.whereType<Map>().where((item) {
+      return item['type'] == 'input_image' || item['type'] == 'image_url';
+    }).length;
     result = {
       'results': [
         for (var index = 0; index < count; index++)

@@ -92,6 +92,7 @@ class _ModelPageState extends State<ModelPage> {
       ('openai', _ModelSupplier.openAi),
       ('qwen', _ModelSupplier.qwen),
       ('deepseek', _ModelSupplier.deepSeek),
+      ('zhipu', _ModelSupplier.zhipu),
     ];
     final userModels = _models
         .where((model) => !model.managed)
@@ -181,6 +182,7 @@ class _ModelPageState extends State<ModelPage> {
       _ModelSupplier.openAi => 'openai',
       _ModelSupplier.qwen => 'qwen',
       _ModelSupplier.deepSeek => 'deepseek',
+      _ModelSupplier.zhipu => 'zhipu',
       _ModelSupplier.compatible => null,
     };
     return provider == null ? null : _balances[provider];
@@ -198,7 +200,7 @@ class _ModelPageState extends State<ModelPage> {
     final catalog = _modelCatalog;
     if (catalog == null) return const [];
     final widgets = <Widget>[];
-    for (final provider in ['openai', 'qwen', 'deepseek']) {
+    for (final provider in ['openai', 'qwen', 'deepseek', 'zhipu']) {
       final state = catalog.providers[provider];
       if (state == null || (state.available && state.models.isNotEmpty)) {
         continue;
@@ -237,6 +239,12 @@ class _ModelPageState extends State<ModelPage> {
       _ModelSupplier.deepSeek:
           catalog
               ?.modelsFor('deepseek')
+              .map((model) => model.id)
+              .toList(growable: false) ??
+          const <String>[],
+      _ModelSupplier.zhipu:
+          catalog
+              ?.modelsFor('zhipu')
               .map((model) => model.id)
               .toList(growable: false) ??
           const <String>[],
@@ -366,6 +374,7 @@ class _ModelPageState extends State<ModelPage> {
           _ModelSupplier.openAi => 'openai',
           _ModelSupplier.qwen => 'qwen',
           _ModelSupplier.deepSeek => 'deepseek',
+          _ModelSupplier.zhipu => 'zhipu',
           _ModelSupplier.compatible => null,
         };
         if (provider == null) {
@@ -702,7 +711,7 @@ class _CompatibilityNotice extends StatelessWidget {
           const SizedBox(width: 11),
           const Expanded(
             child: Text(
-              'OpenAI、千问和 DeepSeek 使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
+              'OpenAI、千问、DeepSeek 和智谱使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
@@ -1814,10 +1823,6 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                                 _hasTriedSave = false;
                                 _testMessage = null;
                                 _testSucceeded = false;
-                                if (_supplier != _ModelSupplier.compatible) {
-                                  _availableModels[_supplier] = [];
-                                  _modelName = '';
-                                }
                               });
                             },
                             cursorColor: AppColors.textStrong,
@@ -2046,6 +2051,14 @@ enum _ModelSupplier {
     icon: Icons.auto_awesome_rounded,
     iconBackground: Color(0xFFF5F3FF),
     providerKey: 'qwen',
+  ),
+  zhipu(
+    label: '智谱',
+    modelSourceLabel: '智谱 BigModel',
+    documentationUrl: 'https://docs.bigmodel.cn/cn/api/introduction',
+    icon: Icons.auto_awesome_motion_rounded,
+    iconBackground: Color(0xFFEFF6FF),
+    providerKey: 'zhipu',
   ),
   compatible(
     label: '兼容服务',

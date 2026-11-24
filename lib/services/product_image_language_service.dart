@@ -48,60 +48,104 @@ class ProductImageLanguageService {
     List<String> images,
   ) async {
     try {
+      final usesChatCompletions = provider == 'zhipu';
       final reply = await gateway.chat(
         session: session,
         provider: provider,
         model: model,
         maxOutputTokens: 2000,
-        payload: {
-          'instructions': _imageInspectionInstructions,
-          'input': [
-            {
-              'role': 'user',
-              'content': [
-                for (var index = 0; index < images.length; index++) ...[
-                  {'type': 'input_text', 'text': 'Image index: $index'},
+        payload: usesChatCompletions
+            ? {
+                'messages': [
                   {
-                    'type': 'input_image',
-                    'image_url': images[index],
-                    'detail': 'high',
+                    'role': 'system',
+                    'content':
+                        '$_imageInspectionInstructions\n'
+                        '必须只返回符合以下 JSON Schema 的 JSON：\n'
+                        '${jsonEncode(_inspectionSchema)}',
+                  },
+                  {
+                    'role': 'user',
+                    'content': [
+                      for (var index = 0; index < images.length; index++) ...[
+                        {'type': 'text', 'text': 'Image index: $index'},
+                        {
+                          'type': 'image_url',
+                          'image_url': {'url': images[index]},
+                        },
+                      ],
+                    ],
                   },
                 ],
-              ],
-            },
-          ],
-          'text': {
-            'format': {
-              'type': 'json_schema',
-              'name': 'product_image_language_inspection',
-              'strict': true,
-              'schema': _inspectionSchema,
-            },
-          },
-        },
+                'response_format': {'type': 'json_object'},
+              }
+            : {
+                'instructions': _imageInspectionInstructions,
+                'input': [
+                  {
+                    'role': 'user',
+                    'content': [
+                      for (var index = 0; index < images.length; index++) ...[
+                        {'type': 'input_text', 'text': 'Image index: $index'},
+                        {
+                          'type': 'input_image',
+                          'image_url': images[index],
+                          'detail': 'high',
+                        },
+                      ],
+                    ],
+                  },
+                ],
+                'text': {
+                  'format': {
+                    'type': 'json_schema',
+                    'name': 'product_image_language_inspection',
+                    'strict': true,
+                    'schema': _inspectionSchema,
+                  },
+                },
+              },
       );
       final result = reply.result;
-      if (result['error'] != null || result['status'] != 'completed') {
+      if (result['error'] != null) {
         return const {};
       }
-      final output = result['output'];
-      if (output is! List) return const {};
-      final text = StringBuffer();
-      for (final message in output) {
-        if (message is! Map || message['type'] != 'message') continue;
-        if (message['status'] != null && message['status'] != 'completed') {
+      final String responseText;
+      if (usesChatCompletions) {
+        final choices = result['choices'];
+        if (choices is! List || choices.length != 1 || choices.single is! Map) {
           return const {};
         }
-        final parts = message['content'];
-        if (parts is! List) return const {};
-        for (final part in parts) {
-          if (part is! Map || part['type'] == 'refusal') return const {};
-          if (part['type'] == 'output_text' && part['text'] is String) {
-            text.write(part['text']);
+        final choice = choices.single as Map;
+        final message = choice['message'];
+        if (choice['finish_reason'] != 'stop' ||
+            message is! Map ||
+            message['content'] is! String) {
+          return const {};
+        }
+        responseText = (message['content'] as String).trim();
+      } else {
+        if (result['status'] != 'completed') return const {};
+        final output = result['output'];
+        if (output is! List) return const {};
+        final text = StringBuffer();
+        for (final message in output) {
+          if (message is! Map || message['type'] != 'message') continue;
+          if (message['status'] != null && message['status'] != 'completed') {
+            return const {};
+          }
+          final parts = message['content'];
+          if (parts is! List) return const {};
+          for (final part in parts) {
+            if (part is! Map || part['type'] == 'refusal') return const {};
+            if (part['type'] == 'output_text' && part['text'] is String) {
+              text.write(part['text']);
+            }
           }
         }
+        responseText = text.toString();
       }
-      final decoded = jsonDecode(text.toString());
+      final decoded = jsonDecode(responseText);
       if (decoded is! Map || decoded['results'] is! List) return const {};
       final results = decoded['results'] as List;
       final seen = <int>{};
