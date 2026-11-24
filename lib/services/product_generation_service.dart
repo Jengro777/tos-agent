@@ -34,9 +34,9 @@ class ProductGenerationService {
     final imageUploads = <PickedUpload, String>{};
     for (final upload in uploads) {
       if (upload.isImage) {
-        if (resolvedProvider != StructuredModelProvider.openAi) {
+        if (resolvedProvider == StructuredModelProvider.deepSeek) {
           throw const AiGatewayException(
-            '当前生成接口不支持此模型的图片输入，请切换 OpenAI 模型或使用包含图片链接的文字素材',
+            '当前生成接口不支持此模型的图片输入，请切换支持视觉的 OpenAI 或千问模型，或使用包含图片链接的文字素材',
           );
         }
         final input = _imageInput(upload);
@@ -67,7 +67,12 @@ class ProductGenerationService {
         .verify(
           session: session,
           model: model,
-          supportsVision: resolvedProvider == StructuredModelProvider.openAi,
+          provider: switch (resolvedProvider) {
+            StructuredModelProvider.openAi => 'openai',
+            StructuredModelProvider.qwen => 'qwen',
+            StructuredModelProvider.deepSeek => 'deepseek',
+          },
+          supportsVision: resolvedProvider != StructuredModelProvider.deepSeek,
           imageUrls: {...candidateUrls, ...images}.toList(),
         );
     final verifiedUrls = candidateUrls.intersection(verifiedInputs);
@@ -80,9 +85,11 @@ class ProductGenerationService {
           verifiedUploads.length < imageUploads.length)
         '部分素材图片含非英文文字或无法确认文字语言，已排除；未通过检查的原图不会自动发布。',
     ];
-    final providerName = resolvedProvider == StructuredModelProvider.openAi
-        ? 'openai'
-        : 'deepseek';
+    final providerName = switch (resolvedProvider) {
+      StructuredModelProvider.openAi => 'openai',
+      StructuredModelProvider.qwen => 'qwen',
+      StructuredModelProvider.deepSeek => 'deepseek',
+    };
     final baseInput = <String, dynamic>{
       'user_instructions': userPrompt,
       'source_material': material,
@@ -204,6 +211,11 @@ StructuredModelProvider _provider(String model, {String? provider}) {
   final normalized = model.toLowerCase();
   if (provider == '深度求索' || normalized.startsWith('deepseek')) {
     return StructuredModelProvider.deepSeek;
+  }
+  if (provider == '千问' ||
+      normalized.startsWith('qwen') ||
+      normalized.startsWith('qvq')) {
+    return StructuredModelProvider.qwen;
   }
   if (provider == 'OpenAI' ||
       normalized.startsWith('gpt-') ||

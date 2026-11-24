@@ -2,6 +2,7 @@ const maxRequestBytes = 64 * 1024;
 const maxPromptCharacters = 6000;
 const maxReferenceBytes = 15 * 1024 * 1024;
 const maxOutputBytes = 25 * 1024 * 1024;
+const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -51,7 +52,28 @@ function gatewayConfigured(env) {
   );
 }
 
-function imageUpstream(env, operation) {
+function qwenUpstream(env, operation) {
+  const directKey = env.DASHSCOPE_API_KEY?.trim();
+  if (!directKey) {
+    throw new Error('阿里云百炼图片生成未配置 DASHSCOPE_API_KEY');
+  }
+  const baseUrl =
+    env.BAILIAN_BASE_URL?.trim().replace(/\/+$/, '') || bailianBaseUrl;
+  return {
+    url:
+      operation === 'edits'
+        ? `${baseUrl}/api/v1/services/aigc/multimodal-generation/generation`
+        : `${baseUrl}/compatible-mode/v1/images/generations`,
+    headers: {
+      Authorization: `Bearer ${directKey}`,
+      'Content-Type': 'application/json',
+    },
+    route: '阿里云百炼 · 千问直连',
+  };
+}
+
+function imageUpstream(env, provider, operation) {
+  if (provider === 'qwen') return qwenUpstream(env, operation);
   if (gatewayConfigured(env)) {
     const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
     const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
@@ -72,6 +94,28 @@ function imageUpstream(env, operation) {
     };
   }
   throw new Error('OpenAI image generation is not configured');
+}
+
+function resolveImageProvider(env, requestedProvider) {
+  const requested =
+    typeof requestedProvider === 'string'
+      ? requestedProvider.trim().toLowerCase()
+      : '';
+  if (requested) {
+    if (!['openai', 'qwen'].includes(requested)) {
+      throw new Error('不支持的图片生成服务商');
+    }
+    return requested;
+  }
+  const configured = env.AI_IMAGE_PROVIDER?.trim().toLowerCase();
+  if (configured) {
+    if (!['openai', 'qwen'].includes(configured)) {
+      throw new Error('AI_IMAGE_PROVIDER 配置无效');
+    }
+    return configured;
+  }
+  if (env.DASHSCOPE_API_KEY?.trim()) return 'qwen';
+  return 'openai';
 }
 
 async function readJson(request) {
@@ -154,10 +198,22 @@ function upstreamErrorMessage(result, fallback) {
 }
 
 async function resultImage(result) {
-  if (!result || !Array.isArray(result.data) || result.data.length === 0) {
+  const choices = result?.output?.choices;
+  const contentImages = Array.isArray(choices)
+    ? choices
+        .flatMap((choice) => choice?.message?.content ?? [])
+        .filter((part) => typeof part?.image === 'string')
+    : [];
+  const images =
+    Array.isArray(result?.data) && result.data.length > 0
+      ? result.data
+      : contentImages.length > 0
+      ? contentImages
+      : [];
+  if (images.length === 0) {
     throw new Error('AI 图片服务未返回图片');
   }
-  const image = result.data[0];
+  const image = images[0];
   if (typeof image?.b64_json === 'string' && image.b64_json.length > 0) {
     return {
       base64: image.b64_json,
@@ -165,6 +221,18 @@ async function resultImage(result) {
       revisedPrompt:
         typeof image.revised_prompt === 'string' ? image.revised_prompt : null,
     };
+  }
+  if (typeof image?.image === 'string' && image.image.startsWith('data:')) {
+    const match = /^data:([^;,]+);base64,(.+)$/s.exec(image.image);
+    if (!match) throw new Error('AI 图片服务返回了无效的 Base64 数据');
+    return {
+      base64: match[2],
+      mimeType: match[1],
+      revisedPrompt: null,
+    };
+  }
+  if (typeof image?.image === 'string') {
+    image.url = image.image;
   }
   if (typeof image?.url === 'string') {
     let response;
@@ -222,11 +290,24 @@ async function generateImage({ request, env }) {
     return jsonResponse({ error: error.message }, 400);
   }
 
-  const model = env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2';
+  let provider;
+  try {
+    provider = resolveImageProvider(env, body.provider);
+  } catch (error) {
+    return jsonResponse({ error: error.message }, 400);
+  }
+  const model =
+    (typeof body.model === 'string' && body.model.trim()) ||
+    (provider === 'qwen'
+      ? env.QWEN_IMAGE_MODEL?.trim() || 'qwen-image-3.0-pro'
+      : env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
+    return jsonResponse({ error: '图片模型名称无效' }, 400);
+  }
   const operation = referenceUrl ? 'edits' : 'generations';
   let upstream;
   try {
-    upstream = imageUpstream(env, operation);
+    upstream = imageUpstream(env, provider, operation);
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
@@ -234,7 +315,46 @@ async function generateImage({ request, env }) {
   let requestBody;
   let headers = { ...upstream.headers };
   const route = upstream.route;
-  if (referenceUrl) {
+  if (provider === 'qwen') {
+    const supportsInlineBase64 = /^qwen-image-3\.0(?:-pro)?$/.test(model);
+    requestBody = JSON.stringify(
+      referenceUrl
+        ? {
+            model,
+            input: {
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { image: referenceUrl.toString() },
+                    { text: prompt },
+                  ],
+                },
+              ],
+            },
+            parameters: {
+              n: 1,
+              size: '1024*1024',
+              prompt_extend: true,
+              watermark: false,
+              ...(supportsInlineBase64
+                ? { response_format: 'b64_json' }
+                : {}),
+            },
+          }
+        : {
+            model,
+            prompt,
+            n: 1,
+            size: '1024x1024',
+            prompt_extend: true,
+            watermark: false,
+            ...(supportsInlineBase64
+              ? { response_format: 'b64_json' }
+              : {}),
+          },
+    );
+  } else if (referenceUrl) {
     let reference;
     try {
       reference = await referenceBlob(referenceUrl);
@@ -274,7 +394,7 @@ async function generateImage({ request, env }) {
       method: 'POST',
       headers,
       body: requestBody,
-      signal: AbortSignal.timeout(110_000),
+      signal: AbortSignal.timeout(provider === 'qwen' ? 600_000 : 110_000),
     });
   } catch {
     return jsonResponse(
@@ -304,6 +424,7 @@ async function generateImage({ request, env }) {
     const image = await resultImage(result);
     return jsonResponse({
       model,
+      provider,
       upstream: route,
       requestId:
         response.headers.get('cf-aig-request-id') ??

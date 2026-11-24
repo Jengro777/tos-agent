@@ -20,7 +20,11 @@ function context(body, headers = {}) {
       },
       body: JSON.stringify(body),
     }),
-    env: { OPENAI_API_KEY: 'test-key', DEEPSEEK_API_KEY: 'test-key' },
+    env: {
+      OPENAI_API_KEY: 'test-key',
+      DASHSCOPE_API_KEY: 'test-key',
+      DEEPSEEK_API_KEY: 'test-key',
+    },
   };
 }
 
@@ -101,6 +105,52 @@ test('accepts model identifiers returned by provider discovery APIs', async () =
 
   assert.equal(response.status, 200);
   assert.equal(calls[0].body.model, 'gpt-provider-discovered-2027');
+});
+
+test('routes Bailian through the supported Responses endpoint', async () => {
+  const calls = mockUpstream();
+  const response = await onRequestPost(context({
+    provider: 'qwen',
+    model: 'qwen3.8-max',
+    maxOutputTokens: 12000,
+    payload: {
+      input: [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: 'Describe this product.' },
+          {
+            type: 'input_image',
+            image_url: 'https://cdn.example.com/product.jpg',
+          },
+        ],
+      }],
+      previous_response_id: 'resp_previous',
+      store: true,
+      reasoning: { effort: 'medium', ignored: true },
+      temperature: 0.4,
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'product',
+          strict: true,
+          schema: { type: 'object' },
+        },
+      },
+    },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    calls[0].url,
+    'https://dashscope.aliyuncs.com/compatible-mode/v1/responses',
+  );
+  assert.equal(calls[0].body.model, 'qwen3.8-max');
+  assert.equal(calls[0].body.previous_response_id, 'resp_previous');
+  assert.equal(calls[0].body.store, true);
+  assert.deepEqual(calls[0].body.reasoning, { effort: 'medium' });
+  assert.equal(calls[0].body.temperature, 0.4);
+  assert.equal(calls[0].body.instructions, undefined);
+  assert.equal(calls[0].body.text.format.type, 'json_schema');
 });
 
 test('rejects malformed image payloads without calling the provider', async () => {

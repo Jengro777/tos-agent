@@ -1,6 +1,7 @@
 const maxRequestBytes = 12 * 1024 * 1024;
 const maxPromptCharacters = 200_000;
 const maxInputImages = 20;
+const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -45,9 +46,10 @@ function gatewayUrl(env, provider) {
   if (!accountId || !gatewayId) {
     throw new Error('AI Gateway account ID or gateway ID is not configured');
   }
-  const endpoint = provider === 'openai'
-    ? 'openai/responses'
-    : 'deepseek/chat/completions';
+  const endpoint =
+    provider === 'openai' || provider === 'qwen'
+      ? `${provider}/responses`
+      : 'deepseek/chat/completions';
   return `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/${endpoint}`;
 }
 
@@ -60,7 +62,27 @@ function gatewayConfigured(env) {
 }
 
 function upstreamConfig(env, provider) {
+  if (provider === 'qwen') {
+    const directKey = env.DASHSCOPE_API_KEY?.trim();
+    if (directKey) {
+      const baseUrl =
+        env.BAILIAN_BASE_URL?.trim().replace(/\/+$/, '') || bailianBaseUrl;
+      return {
+        url: `${baseUrl}/compatible-mode/v1/responses`,
+        headers: {
+          Authorization: `Bearer ${directKey}`,
+          'Content-Type': 'application/json',
+        },
+        route: '阿里云百炼 · 千问直连',
+      };
+    }
+  }
   if (gatewayConfigured(env)) {
+    if (provider === 'qwen') {
+      throw new Error(
+        '千问模型需要配置 DASHSCOPE_API_KEY 并直连阿里云百炼',
+      );
+    }
     return {
       url: gatewayUrl(env, provider),
       headers: gatewayHeaders(env),
@@ -203,19 +225,51 @@ function openAiInput(input, instructions) {
 
 function openAiPayload(payload, model, maxOutputTokens) {
   const instructions = payload.instructions;
-  if (typeof instructions !== 'string') {
+  if (instructions !== undefined && typeof instructions !== 'string') {
     throw new Error('OpenAI payload requires string instructions');
   }
-  const input = openAiInput(payload.input, instructions);
+  const normalizedInstructions = instructions ?? '';
+  const input = openAiInput(payload.input, normalizedInstructions);
 
   const result = {
     model,
-    instructions,
     input,
     max_output_tokens: maxOutputTokens,
   };
+  if (normalizedInstructions) result.instructions = normalizedInstructions;
   if (isPlainObject(payload.text)) {
     result.text = payload.text;
+  }
+  if (typeof payload.previous_response_id === 'string') {
+    if (
+      payload.previous_response_id.length > 256 ||
+      !/^[A-Za-z0-9_-]+$/.test(payload.previous_response_id)
+    ) {
+      throw new Error('Invalid previous_response_id');
+    }
+    result.previous_response_id = payload.previous_response_id;
+  }
+  if (typeof payload.store === 'boolean') result.store = payload.store;
+  if (isPlainObject(payload.reasoning)) {
+    const effort = payload.reasoning.effort;
+    if (!['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) {
+      throw new Error('Invalid reasoning effort');
+    }
+    result.reasoning = { effort };
+  }
+  if (payload.temperature !== undefined) {
+    const temperature = Number(payload.temperature);
+    if (!Number.isFinite(temperature) || temperature < 0 || temperature >= 2) {
+      throw new Error('Invalid temperature');
+    }
+    result.temperature = temperature;
+  }
+  if (payload.top_p !== undefined) {
+    const topP = Number(payload.top_p);
+    if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+      throw new Error('Invalid top_p');
+    }
+    result.top_p = topP;
   }
   return result;
 }
@@ -296,7 +350,7 @@ async function chat({ request, env }) {
   }
 
   const provider = body.provider;
-  if (!['openai', 'deepseek'].includes(provider)) {
+  if (!['openai', 'qwen', 'deepseek'].includes(provider)) {
     return jsonResponse({ error: '不支持的 AI 服务商' }, 400);
   }
 
@@ -315,7 +369,7 @@ async function chat({ request, env }) {
   );
   let upstreamPayload;
   try {
-    upstreamPayload = provider === 'openai'
+    upstreamPayload = provider === 'openai' || provider === 'qwen'
       ? openAiPayload(body.payload, model, maxOutputTokens)
       : deepSeekPayload(body.payload, model, maxOutputTokens);
   } catch (error) {
@@ -340,7 +394,7 @@ async function chat({ request, env }) {
       method: 'POST',
       headers,
       body: JSON.stringify(upstreamPayload),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(110_000),
     });
   } catch {
     return jsonResponse(
@@ -368,7 +422,7 @@ async function chat({ request, env }) {
 
   return jsonResponse({
     provider,
-    model: body.model,
+    model,
     upstream: route,
     requestId:
       upstream.headers.get('cf-aig-request-id') ??

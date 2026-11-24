@@ -50,6 +50,17 @@ class ModelCapabilities {
       );
     }
 
+    if (provider == '千问') {
+      return ModelCapabilities(
+        provider: provider,
+        model: model,
+        imageUnderstanding: true,
+        videoUnderstanding: true,
+        imageGeneration: true,
+        videoGeneration: false,
+      );
+    }
+
     return ModelCapabilities(
       provider: provider,
       model: model,

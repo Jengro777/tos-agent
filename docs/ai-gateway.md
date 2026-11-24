@@ -1,4 +1,12 @@
-# OpenAI / DeepSeek 系统默认模型
+# OpenAI / 阿里云百炼 / DeepSeek 系统默认模型
+
+千问接口以阿里云百炼官方文档为准：
+
+- [获取与配置百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)
+- [百炼 Responses API](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-responses)
+- [百炼图像生成与编辑](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)
+- [百炼查询模型列表](https://help.aliyun.com/zh/model-studio/list-models)
+- [百炼查询模型授权](https://help.aliyun.com/zh/model-studio/list-model-permissions)
 
 系统默认模型由 Cloudflare Pages Function 在服务端调用 Provider：
 
@@ -6,12 +14,12 @@
 Flutter Web
 → POST /api/ai/chat
 → Cloudflare Pages Function
-→ OpenAI / DeepSeek
+→ OpenAI / 阿里云百炼 / DeepSeek
 
 SKU 规格图
 → POST /api/ai/image
 → Cloudflare Pages Function
-→ OpenAI GPT Image
+→ 阿里云百炼图片模型 / OpenAI GPT Image
 ```
 
 Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub 构建参数或
@@ -24,17 +32,38 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 | 名称 | 类型 | 内容 |
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Secret | OpenAI Project Secret Key |
+| `DASHSCOPE_API_KEY` | Secret | 阿里云百炼 API Key，必须与地域和业务空间匹配 |
 | `DEEPSEEK_API_KEY` | Secret | DeepSeek API Key |
 | `AI_ALLOWED_ORIGINS` | Variable | 可选，额外允许的来源，逗号分隔 |
+| `AI_IMAGE_PROVIDER` | Variable | 可选，`qwen` 或 `openai`；未设置时优先使用已配置的百炼 Key |
 | `OPENAI_IMAGE_MODEL` | Variable | 可选，默认 `gpt-image-2` |
+| `QWEN_IMAGE_MODEL` | Variable | 可选，默认 `qwen-image-3.0-pro` |
+| `BAILIAN_BASE_URL` | Variable | 建议配置业务空间专属域名；未配置时使用北京地域 `https://dashscope.aliyuncs.com` |
 
 Worker 会直接调用：
 
 ```text
 OpenAI   → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/responses
+百炼文本 → https://dashscope.aliyuncs.com/compatible-mode/v1/responses
+百炼生图 → https://dashscope.aliyuncs.com/compatible-mode/v1/images/generations
+百炼编辑 → https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+百炼任务 → https://dashscope.aliyuncs.com/api/v1/tasks/<task_id>
 DeepSeek → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/deepseek/chat/completions
 OpenAI Images → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/images/generations 或 /edits
 ```
+
+阿里云百炼文本和图像接口直接使用 Pages Secret，不经过只声明了 OpenAI/DeepSeek 的
+AI Gateway Provider 路由。百炼图片生成使用 OpenAI 兼容协议；需要参考图的图像编辑、
+异步任务和任务查询使用 DashScope 原生协议。项目直接通过 `fetch` 调用 HTTP API，
+因此不需要在浏览器或 Flutter 中安装 Python、Java 或 Node.js SDK。
+
+生产环境建议把 `BAILIAN_BASE_URL` 配置为控制台对应地域的业务空间专属域名，例如：
+
+```text
+https://<WorkspaceId>.cn-beijing.maas.aliyuncs.com
+```
+
+API Key、模型、地域和 Base URL 必须属于同一地域与业务空间。
 
 Web 端默认请求同域 `/api/ai/chat`。桌面客户端默认请求：
 
@@ -72,6 +101,39 @@ Authorization: Bearer <当前店铺 Access Token>
 
 Worker 优先通过 AI Gateway BYOK 调用 `openai/models` 和 `deepseek/models`，Gateway
 不可用时再使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`。
+
+千问模型目录需要先查询当前业务空间已授权的推理模型：
+
+```text
+GET /api/v1/models/permissions
+authorization_scope=AUTHORIZED
+action=INFERENCE
+page_no=<页码>
+page_size=200
+```
+
+然后查询百炼官方模型目录：
+
+```text
+GET /api/v1/models
+providers=qwen
+capabilities=TG
+language=zh-CN
+page_no=<页码>
+page_size=100
+```
+
+Worker 会在授权查询成功时，将模型目录与 `permissions[].model` 中
+`permissions.inference=true` 的集合取交集，再读取 `output.models[]`，映射
+`model`、`name`、`provider`、
+`inference_metadata`、`model_info`、`published_time` 等字段，并在 `total` 未读完时
+继续分页。授权查询暂不可用但模型列表接口正常时，仍返回模型列表并在目录信息中附带
+授权查询错误；模型列表接口失败时，千问目录显示为不可用。
+
+“添加模型”弹窗在输入个人 API Key 后，会通过同一个鉴权接口调用所选供应商的模型目录：
+OpenAI 使用 `/v1/models`，DeepSeek 使用 `/models`，千问使用百炼 `/api/v1/models`。
+返回的模型 ID 会回填到“模型名称”下拉框，个人 Key 只在本次服务端查询中作为上游鉴权
+使用，不写入目录响应。
 返回内容包含真实模型 ID、显示名、上下文窗口、输出上限及输入/输出模态。
 新增、下线或改名模型后，客户端刷新模型目录即可同步。
 
@@ -110,7 +172,34 @@ Worker 会：
 - 限制请求体、Prompt 和输出 Token 大小。
 - 优先通过 AI Gateway BYOK 调用，避免在 Worker 请求中携带 Provider Key。
 - 只有 AI Gateway 未完整配置时，才回退到 Pages Secret 直连 Provider。
-- 超时时间为 60 秒，并返回可诊断的 `requestId`。
+- 文本请求超时时间为 110 秒，并返回可诊断的 `requestId`。
+
+百炼请求示例：
+
+```json
+{
+  "provider": "qwen",
+  "model": "qwen3.8-max",
+  "maxOutputTokens": 12000,
+  "payload": {
+    "instructions": "system prompt",
+    "input": "user prompt",
+    "reasoning": { "effort": "medium" },
+    "text": {
+      "format": {
+        "type": "json_schema",
+        "name": "product_response",
+        "strict": true,
+        "schema": {}
+      }
+    }
+  }
+}
+```
+
+百炼还支持安全白名单内的 `previous_response_id`、`store`、`temperature` 和
+`top_p`。返回结构为 Responses API 的 `output[].content[].output_text`，商品生成和
+独立英文审核都复用现有解析逻辑。
 
 商品生成请求使用 `maxOutputTokens: 12000`；Worker 接受 64–16000 的输出上限。
 文本 Prompt 合计最多 200000 字符，请求体最多 12 MiB（同时检查实际读取字节数）。
@@ -136,6 +225,19 @@ OpenAI `payload.input` 还支持带图片的消息数组：
 图片地址可以是 HTTPS URL，或 PNG、JPEG、WebP、GIF 的 Base64 Data URL；
 不能提交浏览器本地的 `blob:` URL。最多 20 张图片、30 条消息；
 DeepSeek 仍只接受文本消息，不会丢弃图片后继续生成。
+
+## 百炼输入项
+
+仅当创建 Responses 时设置了 `store: true`，才能查询该 Response 的输入项：
+
+```http
+GET /api/ai/input-items?responseId=resp_xxx&limit=20&order=desc&after=msg_xxx
+Authorization: Bearer <当前店铺 Access Token>
+```
+
+Worker 代理阿里云百炼
+`GET /compatible-mode/v1/responses/{response_id}/input_items`，校验 `limit`
+（1–100）、排序方向、翻页 `after` 和 Response ID，不把 API Key 返回客户端。
 
 ## 防滥用
 
@@ -177,6 +279,9 @@ Authorization: Bearer <当前店铺 Access Token>
 - 查询凭据只保存在 Pages Secret，不会返回客户端。缺少查询凭据或供应商暂不可用时，
   卡片显示不可用原因，不影响模型测试和调用。
 
+阿里云百炼当前没有在本项目使用的文档中提供账户余额查询接口，因此千问模型卡片
+会显示“暂不可用”，这不表示模型不可调用。
+
 ## SKU 规格图
 
 商品分类匹配完成后，Flutter 客户端会调用商家后台分类规格模板接口：
@@ -188,7 +293,7 @@ GET /product/mmsGoodsSpecModel/seller/listGoodsSpecModelByCategoryId?categoryId=
 当第一组规格的 `isPictureUpload=1` 时，每个规格值必须上传图片，保存草稿和发布按钮
 都会阻止缺失数据。SKU 表支持逐项上传，也支持调用 `/api/ai/image` 生成。
 
-AI 生成会优先把已审核商品图作为 OpenAI 图片编辑参考，提示词只改变当前规格属性，
+AI 生成会优先把已审核商品图作为图片编辑参考，提示词只改变当前规格属性，
 保持商品身份、结构和比例不变。生成结果先上传到商家后台
 `product-pic-bucket/product_pic`，再写入：
 
@@ -199,3 +304,21 @@ AI 生成会优先把已审核商品图作为 OpenAI 图片编辑参考，提示
 图片生成接口使用当前店铺 Bearer Token 做基础身份门禁，Provider Key 只保存在 Pages
 Secret。正式开放额度前仍需为 `/api/ai/image` 单独配置 Rate Limiting 和预算；当前
 Bearer Token 校验不能替代商家会话真实性校验。
+
+`POST /api/ai/image` 可接收可选的 `"provider": "qwen"` 或 `"openai"`。未指定时由
+`AI_IMAGE_PROVIDER` 决定；两者都未配置时，配置了 `DASHSCOPE_API_KEY` 就优先使用百炼。
+千问 3.0 系列（百炼平台）请求 `response_format: b64_json`，图像编辑时接收 Data URL；其他系列
+使用 URL 后由 Worker 下载。两种结果都会统一转换为客户端现有的 `image.base64` 和
+`image.mimeType`。
+
+异步文生图入口：
+
+```http
+POST /api/ai/image-task
+GET  /api/ai/image-task?taskId=<task_id>
+Authorization: Bearer <当前店铺 Access Token>
+```
+
+POST 提交 `prompt`、可选 `model`、`size`（默认 `1024*1024`）和 `n`（1–6），返回
+`taskId` 与 `PENDING/RUNNING/SUCCEEDED/FAILED/CANCELED/UNKNOWN` 状态。查询成功时
+同时返回临时图片地址列表和已下载并编码的 `image.base64`，避免浏览器跨域下载失败。

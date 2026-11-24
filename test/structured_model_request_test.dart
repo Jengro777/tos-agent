@@ -35,4 +35,22 @@ void main() {
     expect(format['strict'], isTrue);
     expect(format['schema'], assistantResponseJsonSchema);
   });
+
+  test('Qwen reuses Responses structured output without Chat payloads', () {
+    final request = StructuredModelRequestBuilder.build(
+      provider: StructuredModelProvider.qwen,
+      model: 'qwen3.8-max',
+      systemPrompt: 'Only update the selected field.',
+      userPrompt: 'Optimize category.',
+      purpose: StructuredModelPurpose.optimizationAssistant,
+    );
+
+    expect(request.locksJsonResponse, isTrue);
+    expect(request.payload.containsKey('messages'), isFalse);
+    expect(request.payload['input'], 'Optimize category.');
+    final format =
+        (request.payload['text'] as Map)['format'] as Map<String, dynamic>;
+    expect(format['type'], 'json_schema');
+    expect(format['schema'], assistantResponseJsonSchema);
+  });
 }

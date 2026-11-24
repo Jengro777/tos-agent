@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { onRequestGet } from '../functions/api/ai/models.js';
+import {
+  onRequestGet,
+  onRequestPost,
+} from '../functions/api/ai/models.js';
 
 const originalFetch = globalThis.fetch;
 
@@ -19,6 +22,48 @@ function context(env, headers = {}) {
     }),
     env,
   };
+}
+
+function postContext(body) {
+  return {
+    request: new Request('https://agent.example.com/api/ai/models', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer seller-session',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    }),
+    env: {},
+  };
+}
+
+function bailianModelResponse() {
+  return Response.json({
+    code: null,
+    message: null,
+    success: true,
+    output: {
+      total: 1,
+      page_no: 1,
+      page_size: 100,
+      models: [{
+        model: 'qwen3.8-max',
+        name: 'Qwen3.8-Max',
+        provider: 'qwen',
+        capabilities: ['Reasoning', 'VU', 'TG'],
+        inference_metadata: {
+          request_modality: ['Image', 'Text', 'Video'],
+          response_modality: ['Text'],
+        },
+        model_info: {
+          context_window: 1000000,
+          max_output_tokens: 131072,
+        },
+      }],
+    },
+    request_id: 'model-request',
+  });
 }
 
 test('loads actual text-generation models from each provider', async () => {
@@ -100,15 +145,236 @@ test('uses AI Gateway model discovery before direct provider keys', async () => 
   );
 });
 
+test('reports Qwen unavailable when list and permission requests both fail', async () => {
+  const called = [];
+  globalThis.fetch = async (url) => {
+    called.push(String(url));
+    return new Response('not supported', { status: 404 });
+  };
+
+  const response = await onRequestGet(context({
+    DASHSCOPE_API_KEY: 'bailian-key',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  const url = new URL(called[0]);
+  assert.equal(url.pathname, '/api/v1/models/permissions');
+  assert.equal(url.searchParams.get('authorization_scope'), 'AUTHORIZED');
+  assert.equal(url.searchParams.get('action'), 'INFERENCE');
+  assert.equal(url.searchParams.get('page_no'), '1');
+  assert.equal(url.searchParams.get('page_size'), '200');
+  assert.equal(body.providers.qwen.available, false);
+  assert.deepEqual(body.providers.qwen.models, []);
+});
+
+test('intersects official models with authorized inference permissions', async () => {
+  const called = [];
+  globalThis.fetch = async (url) => {
+    called.push(String(url));
+    if (String(url).includes('/api/v1/models/permissions')) {
+      return Response.json({
+        code: null,
+        message: null,
+        success: true,
+        output: {
+          total: 3,
+          page_no: 1,
+          page_size: 200,
+          permissions: [
+            {
+              model: 'qwen3.8-max',
+              name: 'Qwen3.8-Max',
+              permissions: { inference: true },
+            },
+            {
+              model: 'qwen-image-3.0-pro',
+              name: 'Qwen Image',
+              permissions: { inference: true },
+            },
+            {
+              model: 'qwen3.5-flash',
+              name: 'Qwen3.5-Flash',
+              permissions: { inference: false },
+            },
+          ],
+        },
+        request_id: 'permission-request',
+      });
+    }
+    return Response.json({
+      code: null,
+      message: null,
+      success: true,
+      output: {
+        total: 2,
+        page_no: 1,
+        page_size: 20,
+        models: [
+          {
+            model: 'qwen3.8-max',
+            name: 'Qwen3.8-Max',
+            provider: 'qwen',
+            capabilities: ['Reasoning', 'VU', 'TG'],
+            features: ['cache', 'function-calling'],
+            published_time: '2026-08-02 12:14:32',
+            inference_metadata: {
+              request_modality: ['Image', 'Text', 'Video'],
+              response_modality: ['Text'],
+            },
+            model_info: {
+              context_window: 1000000,
+              max_output_tokens: 131072,
+            },
+          },
+          {
+            model: 'qwen3.5-flash',
+            name: 'Qwen3.5-Flash',
+            provider: 'qwen',
+            capabilities: ['TG'],
+            inference_metadata: {
+              request_modality: ['Text'],
+              response_modality: ['Text'],
+            },
+          },
+        ],
+      },
+      request_id: 'request-1',
+    });
+  };
+
+  const response = await onRequestGet(context({
+    DASHSCOPE_API_KEY: 'bailian-key',
+    BAILIAN_BASE_URL: 'https://workspace.cn-beijing.maas.aliyuncs.com',
+  }));
+  const body = await response.json();
+  const model = body.providers.qwen.models[0];
+
+  assert.equal(response.status, 200);
+  assert.equal(called.length, 2);
+  assert.equal(
+    new URL(called[0]).origin,
+    'https://workspace.cn-beijing.maas.aliyuncs.com',
+  );
+  assert.equal(new URL(called[1]).pathname, '/api/v1/models');
+  assert.equal(new URL(called[1]).searchParams.get('capabilities'), 'TG');
+  assert.equal(body.providers.qwen.models.length, 1);
+  assert.equal(model.id, 'qwen3.8-max');
+  assert.equal(model.displayName, 'Qwen3.8-Max');
+  assert.equal(model.ownedBy, 'qwen');
+  assert.deepEqual(model.inputModalities, ['image', 'text', 'video']);
+  assert.deepEqual(model.outputModalities, ['text']);
+  assert.equal(model.contextWindow, 1000000);
+  assert.equal(model.maxOutputTokens, 131072);
+  assert.equal(
+    model.createdAt,
+    Math.trunc(Date.parse('2026-08-02 12:14:32') / 1000),
+  );
+  assert.equal(JSON.stringify(body).includes('bailian-key'), false);
+});
+
 test('reports missing model credentials and requires a seller session', async () => {
   const missing = await onRequestGet(context({}));
   const missingBody = await missing.json();
   assert.equal(missing.status, 200);
   assert.equal(missingBody.providers.openai.available, false);
+  assert.equal(missingBody.providers.qwen.available, false);
   assert.equal(missingBody.providers.deepseek.available, false);
 
   const unauthorized = await onRequestGet(
     context({}, { Authorization: '' }),
   );
   assert.equal(unauthorized.status, 401);
+});
+
+test('lists models with a caller-supplied Bailian key without echoing it', async () => {
+  const called = [];
+  globalThis.fetch = async (url, init) => {
+    called.push({ url: String(url), headers: init.headers });
+    if (String(url).includes('/permissions')) {
+      return Response.json({
+        success: true,
+        output: {
+          total: 1,
+          page_no: 1,
+          page_size: 200,
+          permissions: [{
+            model: 'qwen3.8-max',
+            name: 'Qwen3.8-Max',
+            permissions: { inference: true },
+          }],
+        },
+      });
+    }
+    return bailianModelResponse();
+  };
+
+  const response = await onRequestPost(postContext({
+    provider: 'qwen',
+    apiKey: 'sk-personal-bailian-key',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    called[0].headers.Authorization,
+    'Bearer sk-personal-bailian-key',
+  );
+  assert.deepEqual(
+    body.providers.qwen.models.map((model) => model.id),
+    ['qwen3.8-max'],
+  );
+  assert.equal(JSON.stringify(body).includes('sk-personal-bailian-key'), false);
+});
+
+test('lists OpenAI models with the entered personal key', async () => {
+  const called = [];
+  globalThis.fetch = async (url, init) => {
+    called.push({ url: String(url), headers: init.headers });
+    return Response.json({
+      object: 'list',
+      data: [
+        { id: 'gpt-5.1', object: 'model', owned_by: 'openai' },
+        { id: 'text-embedding-3-large', object: 'model', owned_by: 'openai' },
+      ],
+    });
+  };
+
+  const response = await onRequestPost(postContext({
+    provider: 'openai',
+    apiKey: 'sk-personal-openai-key',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(called[0].url, 'https://api.openai.com/v1/models');
+  assert.equal(
+    called[0].headers.Authorization,
+    'Bearer sk-personal-openai-key',
+  );
+  assert.deepEqual(
+    body.providers.openai.models.map((model) => model.id),
+    ['gpt-5.1'],
+  );
+  assert.equal(JSON.stringify(body).includes('sk-personal-openai-key'), false);
+});
+
+test('still lists models when permission lookup is unavailable', async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/permissions')) {
+      return new Response('permission endpoint unavailable', { status: 503 });
+    }
+    return bailianModelResponse();
+  };
+
+  const response = await onRequestPost(postContext({
+    provider: 'qwen',
+    apiKey: 'sk-personal-bailian-key',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.providers.qwen.available, true);
+  assert.equal(body.providers.qwen.models[0].id, 'qwen3.8-max');
+  assert.match(body.providers.qwen.message, /503/);
 });

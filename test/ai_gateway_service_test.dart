@@ -180,6 +180,82 @@ void main() {
     expect(catalog.providerForModel('deepseek-flash'), 'deepseek');
   });
 
+  test('loads Qwen models with a caller-supplied Bailian key', () async {
+    late http.Request captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'providers': {
+              'qwen': {
+                'provider': 'qwen',
+                'available': true,
+                'source': '阿里云百炼 · 千问',
+                'models': [
+                  {
+                    'id': 'qwen3.8-max',
+                    'displayName': 'Qwen3.8-Max',
+                    'ownedBy': 'qwen',
+                    'inputModalities': ['text', 'image', 'video'],
+                    'outputModalities': ['text'],
+                  },
+                ],
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final catalog = await service.fetchQwenModelCatalogWithApiKey(
+      session: authenticatedTestStore,
+      apiKey: 'sk-bailian-personal',
+    );
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/ai/models');
+    expect(captured.headers['Authorization'], 'Bearer test-access');
+    expect(jsonDecode(captured.body), {
+      'provider': 'qwen',
+      'apiKey': 'sk-bailian-personal',
+    });
+    expect(catalog.modelsFor('qwen').single.id, 'qwen3.8-max');
+  });
+
+  test('explains when the deployed model API predates POST support', () async {
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient(
+        (_) async => http.Response(
+          'Method Not Allowed',
+          405,
+          headers: {'content-type': 'text/plain'},
+        ),
+      ),
+    );
+    addTearDown(service.close);
+
+    await expectLater(
+      service.fetchModelCatalogWithApiKey(
+        session: authenticatedTestStore,
+        provider: 'qwen',
+        apiKey: 'sk-bailian-personal',
+      ),
+      throwsA(
+        isA<AiGatewayException>().having(
+          (error) => error.message,
+          'message',
+          contains('部署最新 Cloudflare Functions'),
+        ),
+      ),
+    );
+  });
+
   test(
     'explains a Pages HTML fallback instead of a JSON API response',
     () async {
@@ -274,5 +350,139 @@ void main() {
     expect(image.bytes, [0x89, 0x50, 0x4e, 0x47]);
     expect(image.mimeType, 'image/png');
     expect(image.revisedPrompt, 'Clean black variant thumbnail');
+  });
+
+  test('uses the Responses shape when testing Qwen', () async {
+    late Map<String, dynamic> captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'provider': 'qwen',
+            'model': 'qwen3.8-max',
+            'result': {
+              'status': 'completed',
+              'output': [
+                {
+                  'type': 'message',
+                  'content': [
+                    {'type': 'output_text', 'text': 'OK'},
+                  ],
+                },
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    await service.testConnection(
+      session: authenticatedTestStore,
+      provider: 'qwen',
+      model: 'qwen3.8-max',
+    );
+
+    expect(captured['provider'], 'qwen');
+    expect(captured['payload'], contains('instructions'));
+    expect(captured['payload'], contains('input'));
+    expect(captured['payload'], isNot(contains('messages')));
+  });
+
+  test('queries Qwen response input items through pagination', () async {
+    late http.Request captured;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'provider': 'qwen',
+            'result': {
+              'data': [
+                {
+                  'id': 'msg_1',
+                  'role': 'user',
+                  'content': [
+                    {'type': 'input_text', 'text': 'Hello'},
+                  ],
+                },
+              ],
+              'last_id': 'msg_1',
+              'has_more': false,
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final page = await service.listQwenInputItems(
+      session: authenticatedTestStore,
+      responseId: 'resp_1',
+      after: 'msg_0',
+      limit: 10,
+      order: 'asc',
+    );
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/ai/input-items');
+    expect(captured.url.queryParameters, {
+      'responseId': 'resp_1',
+      'limit': '10',
+      'order': 'asc',
+      'after': 'msg_0',
+    });
+    expect(page['last_id'], 'msg_1');
+  });
+
+  test('submits and reads a Qwen image task', () async {
+    final requests = <http.Request>[];
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((request) async {
+        requests.add(request);
+        final body = request.method == 'POST'
+            ? {'provider': 'qwen', 'taskId': 'task-1', 'status': 'PENDING'}
+            : {
+                'provider': 'qwen',
+                'taskId': 'task-1',
+                'status': 'SUCCEEDED',
+                'urls': ['https://result.example.com/image.png'],
+                'image': {
+                  'base64': base64Encode([1, 2, 3]),
+                  'mimeType': 'image/png',
+                },
+              };
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final submitted = await service.submitQwenImageTask(
+      session: authenticatedTestStore,
+      prompt: 'A product poster',
+      model: 'qwen-image-3.0-pro',
+    );
+    final completed = await service.fetchQwenImageTask(
+      session: authenticatedTestStore,
+      taskId: submitted.taskId,
+    );
+
+    expect(requests.first.url.path, '/api/ai/image-task');
+    expect(jsonDecode(requests.first.body)['prompt'], 'A product poster');
+    expect(requests.last.url.queryParameters['taskId'], 'task-1');
+    expect(completed.isSucceeded, isTrue);
+    expect(completed.image?.bytes, [1, 2, 3]);
   });
 }

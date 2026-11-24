@@ -144,7 +144,7 @@ AiGatewayService testAiGatewayService() {
           'provider': body['provider'],
           'model': body['model'],
           'requestId': 'test-request',
-          'result': body['provider'] == 'openai'
+          'result': const {'openai', 'qwen'}.contains(body['provider'])
               ? {
                   'status': 'completed',
                   'output': [
@@ -363,7 +363,7 @@ http.Response? testAiAuditReply(http.Request request) {
     jsonEncode({
       'provider': body['provider'],
       'model': body['model'],
-      'result': body['provider'] == 'openai'
+      'result': const {'openai', 'qwen'}.contains(body['provider'])
           ? {
               'status': 'completed',
               'output': [

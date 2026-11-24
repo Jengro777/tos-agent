@@ -44,6 +44,71 @@ class AiGeneratedImage {
   final Uint8List bytes;
   final String mimeType;
   final String? revisedPrompt;
+
+  factory AiGeneratedImage.fromJson(Map<String, dynamic> json) {
+    final mimeType = json['mimeType'] is String
+        ? json['mimeType'] as String
+        : 'image/png';
+    final encoded = json['base64'] is String ? json['base64'] as String : '';
+    Uint8List bytes;
+    try {
+      bytes = base64Decode(encoded);
+    } on FormatException {
+      throw const AiGatewayException('AI 图片服务返回了无效的图片数据');
+    }
+    if (bytes.isEmpty) {
+      throw const AiGatewayException('AI 图片服务返回了空图片');
+    }
+    return AiGeneratedImage(
+      bytes: bytes,
+      mimeType: mimeType,
+      revisedPrompt: json['revisedPrompt'] is String
+          ? json['revisedPrompt'] as String
+          : null,
+    );
+  }
+}
+
+class AiImageTask {
+  const AiImageTask({
+    required this.provider,
+    required this.taskId,
+    required this.status,
+    this.requestId,
+    this.message,
+    this.urls = const [],
+    this.image,
+  });
+
+  final String provider;
+  final String taskId;
+  final String status;
+  final String? requestId;
+  final String? message;
+  final List<String> urls;
+  final AiGeneratedImage? image;
+
+  bool get isPending => status == 'PENDING' || status == 'RUNNING';
+  bool get isSucceeded => status == 'SUCCEEDED';
+  bool get isFailed => const {'FAILED', 'CANCELED', 'UNKNOWN'}.contains(status);
+
+  factory AiImageTask.fromJson(Map<String, dynamic> json) {
+    final rawImage = json['image'];
+    final rawUrls = json['urls'];
+    return AiImageTask(
+      provider: json['provider']?.toString() ?? 'qwen',
+      taskId: json['taskId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'UNKNOWN',
+      requestId: json['requestId']?.toString(),
+      message: json['message']?.toString(),
+      urls: rawUrls is List
+          ? rawUrls.whereType<String>().toList(growable: false)
+          : const [],
+      image: rawImage is Map
+          ? AiGeneratedImage.fromJson(Map<String, dynamic>.from(rawImage))
+          : null,
+    );
+  }
 }
 
 class AiProviderBalanceAmount {
@@ -216,6 +281,7 @@ class AiModelCatalog {
 
   List<AiModelInfo> get models => [
     ...?providers['openai']?.models,
+    ...?providers['qwen']?.models,
     ...?providers['deepseek']?.models,
   ];
 
@@ -310,7 +376,7 @@ class AiGatewayService {
               'maxOutputTokens': maxOutputTokens,
             }),
           )
-          .timeout(const Duration(seconds: 65));
+          .timeout(const Duration(seconds: 115));
     } on Object catch (error) {
       throw AiGatewayException('AI 服务连接失败：$error');
     }
@@ -347,7 +413,7 @@ class AiGatewayService {
     required String provider,
     required String model,
   }) {
-    if (provider == 'openai') {
+    if (provider == 'openai' || provider == 'qwen') {
       return chat(
         session: session,
         provider: provider,
@@ -377,6 +443,7 @@ class AiGatewayService {
     required SellerSession session,
     required String prompt,
     String? referenceImageUrl,
+    String? provider,
   }) async {
     final endpoint = _imageEndpoint();
     if (endpoint == null) {
@@ -396,9 +463,11 @@ class AiGatewayService {
               'prompt': prompt,
               if (referenceImageUrl?.trim().isNotEmpty == true)
                 'referenceImageUrl': referenceImageUrl!.trim(),
+              if (provider?.trim().isNotEmpty == true)
+                'provider': provider!.trim(),
             }),
           )
-          .timeout(const Duration(seconds: 120));
+          .timeout(const Duration(seconds: 610));
     } on Object catch (error) {
       throw AiGatewayException('AI 图片服务连接失败：$error');
     }
@@ -420,26 +489,145 @@ class AiGatewayService {
     if (image is! Map) {
       throw const AiGatewayException('AI 图片服务未返回图片');
     }
-    final mimeType = image['mimeType'] is String
-        ? image['mimeType'] as String
-        : 'image/png';
-    final encoded = image['base64'] is String ? image['base64'] as String : '';
-    Uint8List bytes;
+    return AiGeneratedImage.fromJson(Map<String, dynamic>.from(image));
+  }
+
+  Future<Map<String, dynamic>> listQwenInputItems({
+    required SellerSession session,
+    required String responseId,
+    String? after,
+    int limit = 20,
+    String order = 'desc',
+  }) async {
+    final endpoint = _operationEndpoint('input-items');
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法查询输入项。');
+    }
+    if (!const {'asc', 'desc'}.contains(order)) {
+      throw const AiGatewayException('输入项排序必须为 asc 或 desc');
+    }
+    final query = <String, String>{
+      'responseId': responseId.trim(),
+      'limit': limit.clamp(1, 100).toString(),
+      'order': order,
+      if (after?.trim().isNotEmpty == true) 'after': after!.trim(),
+    };
+    final http.Response response;
     try {
-      bytes = base64Decode(encoded);
-    } on FormatException {
-      throw const AiGatewayException('AI 图片服务返回了无效的图片数据');
+      response = await _client
+          .get(
+            endpoint.replace(queryParameters: query),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+            },
+          )
+          .timeout(const Duration(seconds: 35));
+    } on Object catch (error) {
+      throw AiGatewayException('百炼输入项查询失败：$error');
     }
-    if (bytes.isEmpty) {
-      throw const AiGatewayException('AI 图片服务返回了空图片');
+    final body = _decodeObject(response, '百炼输入项查询');
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '百炼输入项查询失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+        upstream: body['upstream'] as String?,
+      );
     }
-    return AiGeneratedImage(
-      bytes: bytes,
-      mimeType: mimeType,
-      revisedPrompt: image['revisedPrompt'] is String
-          ? image['revisedPrompt'] as String
-          : null,
-    );
+    final result = body['result'];
+    if (result is! Map) {
+      throw const AiGatewayException('百炼输入项响应格式不正确');
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<AiImageTask> submitQwenImageTask({
+    required SellerSession session,
+    required String prompt,
+    String? model,
+    String size = '1024*1024',
+    int n = 1,
+  }) async {
+    final endpoint = _operationEndpoint('image-task');
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法提交图片任务。');
+    }
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            endpoint,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'prompt': prompt,
+              if (model?.trim().isNotEmpty == true) 'model': model!.trim(),
+              'size': size,
+              'n': n,
+            }),
+          )
+          .timeout(const Duration(seconds: 35));
+    } on Object catch (error) {
+      throw AiGatewayException('百炼图片任务提交失败：$error');
+    }
+    final body = _decodeObject(response, '百炼图片任务提交');
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '百炼图片任务提交失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+        upstream: body['upstream'] as String?,
+      );
+    }
+    return AiImageTask.fromJson(body);
+  }
+
+  Future<AiImageTask> fetchQwenImageTask({
+    required SellerSession session,
+    required String taskId,
+  }) async {
+    final endpoint = _operationEndpoint('image-task');
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法查询图片任务。');
+    }
+    if (taskId.trim().isEmpty) {
+      throw const AiGatewayException('图片任务 ID 不能为空');
+    }
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            endpoint.replace(queryParameters: {'taskId': taskId.trim()}),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+            },
+          )
+          .timeout(const Duration(seconds: 60));
+    } on Object catch (error) {
+      throw AiGatewayException('百炼图片任务查询失败：$error');
+    }
+    final body = _decodeObject(response, '百炼图片任务查询');
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '百炼图片任务查询失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+        upstream: body['upstream'] as String?,
+      );
+    }
+    return AiImageTask.fromJson(body);
+  }
+
+  Map<String, dynamic> _decodeObject(http.Response response, String operation) {
+    try {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on Object {
+      throw AiGatewayException(
+        '$operation服务返回了无法识别的数据（HTTP ${response.statusCode}）',
+      );
+    }
   }
 
   Future<Map<String, AiProviderBalance>> fetchBalances({
@@ -532,6 +720,72 @@ class AiGatewayService {
     return AiModelCatalog.fromJson(body);
   }
 
+  Future<AiModelCatalog> fetchModelCatalogWithApiKey({
+    required SellerSession session,
+    required String provider,
+    required String apiKey,
+  }) async {
+    if (!const {'openai', 'qwen', 'deepseek'}.contains(provider)) {
+      throw const AiGatewayException('不支持使用个人凭据获取该服务商模型');
+    }
+    final endpoint = _modelsEndpoint();
+    if (endpoint == null) {
+      throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法获取模型列表。');
+    }
+    final normalizedApiKey = apiKey.trim();
+    if (normalizedApiKey.isEmpty) {
+      throw const AiGatewayException('请输入 API Key');
+    }
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            endpoint,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': session.token.authorization,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'provider': provider,
+              'apiKey': normalizedApiKey,
+            }),
+          )
+          .timeout(const Duration(seconds: 35));
+    } on Object catch (error) {
+      throw AiGatewayException('模型列表查询失败：$error');
+    }
+    if (response.statusCode == 405) {
+      throw const AiGatewayException(
+        '模型列表接口仍是不支持测试连接的旧版本，请部署最新 Cloudflare Functions 后重试',
+      );
+    }
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(response.body) as Map<String, dynamic>;
+    } on Object {
+      throw AiGatewayException('模型服务返回了无法识别的数据（HTTP ${response.statusCode}）');
+    }
+    if (response.statusCode != 200) {
+      throw AiGatewayException(
+        body['error'] as String? ?? '模型列表查询失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
+      );
+    }
+    return AiModelCatalog.fromJson(body);
+  }
+
+  Future<AiModelCatalog> fetchQwenModelCatalogWithApiKey({
+    required SellerSession session,
+    required String apiKey,
+  }) {
+    return fetchModelCatalogWithApiKey(
+      session: session,
+      provider: 'qwen',
+      apiKey: apiKey,
+    );
+  }
+
   void close() {
     if (_closed) return;
     _closed = true;
@@ -559,27 +813,23 @@ class AiGatewayService {
   }
 
   Uri? _imageEndpoint() {
-    final endpoint = _endpoint;
-    if (endpoint == null) return null;
-    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/image');
-    if (path != endpoint.path) return endpoint.replace(path: path);
-    return endpoint.replace(path: '/api/ai/image');
+    return _operationEndpoint('image');
   }
 
   Uri? _balanceEndpoint() {
-    final endpoint = _endpoint;
-    if (endpoint == null) return null;
-    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/balance');
-    if (path != endpoint.path) return endpoint.replace(path: path);
-    return endpoint.replace(path: '/api/ai/balance');
+    return _operationEndpoint('balance');
   }
 
   Uri? _modelsEndpoint() {
+    return _operationEndpoint('models');
+  }
+
+  Uri? _operationEndpoint(String operation) {
     final endpoint = _endpoint;
     if (endpoint == null) return null;
-    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/models');
-    if (path != endpoint.path) return endpoint.replace(path: path);
-    return endpoint.replace(path: '/api/ai/models');
+    final path = endpoint.path.replaceFirst(RegExp(r'/chat/?$'), '/$operation');
+    if (path != endpoint.path) return endpoint.replace(path: path, query: null);
+    return endpoint.replace(path: '/api/ai/$operation', query: null);
   }
 
   bool _isHtmlResponse(http.Response response) {

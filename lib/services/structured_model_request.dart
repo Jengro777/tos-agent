@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../models/ai_response_schemas.dart';
 
-enum StructuredModelProvider { openAi, deepSeek }
+enum StructuredModelProvider { openAi, qwen, deepSeek }
 
 enum StructuredModelPurpose { publishProduct, optimizationAssistant }
 

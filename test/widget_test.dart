@@ -660,6 +660,167 @@ void main() {
     );
   });
 
+  testWidgets('loads Qwen model names with the entered Bailian key', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/api/ai/models')) {
+          return testModelCatalogResponse();
+        }
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/api/ai/balance')) {
+          return http.Response(
+            jsonEncode({'balances': <String, Object>{}}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/api/ai/models')) {
+          return http.Response(
+            jsonEncode({
+              'providers': {
+                'qwen': {
+                  'provider': 'qwen',
+                  'available': true,
+                  'source': '阿里云百炼 · 千问',
+                  'models': [
+                    {
+                      'id': 'qwen3.8-max',
+                      'displayName': 'Qwen3.8-Max',
+                      'ownedBy': 'qwen',
+                      'inputModalities': ['text', 'image', 'video'],
+                      'outputModalities': ['text'],
+                    },
+                  ],
+                },
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    addTearDown(gateway.close);
+
+    await tester.pumpWidget(testPublisherApp(aiGatewayService: gateway));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('store-switcher-card')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workspace-menu-model')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('add-model-button')));
+    await tester.tap(find.byKey(const Key('add-model-button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('model-supplier-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('千问').last);
+    await tester.pumpAndSettle();
+    expect(find.text('输入 API Key 后点击“测试连接”获取模型列表。'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('model-api-key-input')),
+      'sk-personal-bailian',
+    );
+    await tester.tap(find.byKey(const Key('test-model-connection')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('连接成功，已获取 1 个可用模型'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('model-name-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('qwen3.8-max'), findsWidgets);
+  });
+
+  testWidgets('loads OpenAI model names with the entered personal key', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/api/ai/models')) {
+          return testModelCatalogResponse();
+        }
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/api/ai/balance')) {
+          return http.Response(
+            jsonEncode({'balances': <String, Object>{}}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/api/ai/models')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['provider'], 'openai');
+          return http.Response(
+            jsonEncode({
+              'providers': {
+                'openai': {
+                  'provider': 'openai',
+                  'available': true,
+                  'source': 'OpenAI',
+                  'models': [
+                    {
+                      'id': 'gpt-5.1',
+                      'displayName': 'GPT-5.1',
+                      'ownedBy': 'openai',
+                      'inputModalities': ['text'],
+                      'outputModalities': ['text'],
+                    },
+                  ],
+                },
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    addTearDown(gateway.close);
+
+    await tester.pumpWidget(testPublisherApp(aiGatewayService: gateway));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('store-switcher-card')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workspace-menu-model')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('add-model-button')));
+    await tester.tap(find.byKey(const Key('add-model-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('model-supplier-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OpenAI').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('model-api-key-input')),
+      'sk-personal-openai',
+    );
+    await tester.tap(find.byKey(const Key('test-model-connection')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('连接成功，已获取 1 个可用模型'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('model-name-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('gpt-5.1'), findsWidgets);
+  });
+
   testWidgets('selects specific detail image previews for AI editing', (
     tester,
   ) async {

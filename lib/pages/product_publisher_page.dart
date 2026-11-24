@@ -157,11 +157,13 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             model: model.id,
             provider: switch (model.provider) {
               'openai' => 'OpenAI',
+              'qwen' => '千问',
               'deepseek' => '深度求索',
               _ => model.ownedBy,
             },
             credential: switch (model.provider) {
               'openai' => 'OPENAI_API_KEY · 系统默认',
+              'qwen' => 'DASHSCOPE_API_KEY · 系统默认',
               'deepseek' => 'DEEPSEEK_API_KEY · 系统默认',
               _ => '系统默认',
             },
@@ -199,11 +201,19 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   _PublisherModelOption _fallbackModelOption(String model) {
     final normalized = model.toLowerCase();
     final isDeepSeek = normalized.startsWith('deepseek');
+    final isQwen =
+        normalized.startsWith('qwen') || normalized.startsWith('qvq');
     return _PublisherModelOption(
       model: model,
-      provider: isDeepSeek ? '深度求索' : 'OpenAI',
+      provider: isDeepSeek
+          ? '深度求索'
+          : isQwen
+          ? '千问'
+          : 'OpenAI',
       credential: isDeepSeek
           ? 'DEEPSEEK_API_KEY · 系统默认'
+          : isQwen
+          ? 'DASHSCOPE_API_KEY · 系统默认'
           : 'OPENAI_API_KEY · 系统默认',
     );
   }

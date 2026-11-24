@@ -9,7 +9,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function context(body) {
+function context(body, env = {}) {
   return {
     request: new Request('https://agent.example.com/api/ai/image', {
       method: 'POST',
@@ -22,6 +22,8 @@ function context(body) {
     env: {
       OPENAI_API_KEY: 'test-key',
       OPENAI_IMAGE_MODEL: 'gpt-image-2',
+      AI_IMAGE_PROVIDER: 'openai',
+      ...env,
     },
   };
 }
@@ -98,4 +100,109 @@ test('rejects insecure reference URLs without calling OpenAI', async () => {
 
   assert.equal(response.status, 400);
   assert.equal(calls, 0);
+});
+
+test('generates with Bailian OpenAI-compatible images and returns base64', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return Response.json({
+      created: 1,
+      data: [{ b64_json: 'cXdlbg==' }],
+      usage: { output_image_count: 1 },
+    });
+  };
+
+  const response = await onRequestPost(
+    context(
+      {
+        provider: 'qwen',
+        prompt: 'Generate a clean product thumbnail.',
+      },
+      {
+        DASHSCOPE_API_KEY: 'bailian-key',
+        QWEN_IMAGE_MODEL: 'qwen-image-3.0-pro',
+      },
+    ),
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    calls[0].url,
+    'https://dashscope.aliyuncs.com/compatible-mode/v1/images/generations',
+  );
+  assert.equal(calls[0].body.model, 'qwen-image-3.0-pro');
+  assert.equal(calls[0].body.size, '1024x1024');
+  assert.equal(calls[0].body.response_format, 'b64_json');
+  assert.equal(body.image.base64, 'cXdlbg==');
+  assert.equal(body.provider, 'qwen');
+});
+
+test('uses Bailian native multimodal editing for a product reference', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return Response.json({
+      output: {
+        choices: [{
+          message: {
+            content: [{
+              image: 'data:image/png;base64,ZWRpdGVk',
+            }],
+          },
+        }],
+      },
+      request_id: 'bailian-request',
+    });
+  };
+
+  const response = await onRequestPost(
+    context(
+      {
+        provider: 'qwen',
+        prompt: 'Change the background to white.',
+        referenceImageUrl: 'https://cdn.example.com/product.jpg',
+      },
+      { DASHSCOPE_API_KEY: 'bailian-key' },
+    ),
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(
+    calls[0].url,
+    'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
+  );
+  assert.deepEqual(calls[0].body.input.messages[0].content, [
+    { image: 'https://cdn.example.com/product.jpg' },
+    { text: 'Change the background to white.' },
+  ]);
+  assert.equal(calls[0].body.parameters.response_format, 'b64_json');
+  assert.equal(calls[0].body.parameters.size, '1024*1024');
+  assert.equal(body.image.base64, 'ZWRpdGVk');
+  assert.equal(body.image.mimeType, 'image/png');
+});
+
+test('does not send b64_json to Bailian models that only support URLs', async () => {
+  let requestBody;
+  globalThis.fetch = async (_url, init) => {
+    requestBody = JSON.parse(init.body);
+    return Response.json({ data: [{ b64_json: 'dXJs' }] });
+  };
+
+  const response = await onRequestPost(
+    context(
+      {
+        provider: 'qwen',
+        model: 'qwen-image-2.1-pro',
+        prompt: 'Generate a product image.',
+      },
+      { DASHSCOPE_API_KEY: 'bailian-key' },
+    ),
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(requestBody.model, 'qwen-image-2.1-pro');
+  assert.equal(requestBody.response_format, undefined);
 });

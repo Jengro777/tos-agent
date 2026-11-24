@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/model_capabilities.dart';
 import '../models/seller_account.dart';
@@ -89,6 +90,7 @@ class _ModelPageState extends State<ModelPage> {
   void _applyModelCatalog(AiModelCatalog catalog) {
     final providers = [
       ('openai', _ModelSupplier.openAi),
+      ('qwen', _ModelSupplier.qwen),
       ('deepseek', _ModelSupplier.deepSeek),
     ];
     final userModels = _models
@@ -177,6 +179,7 @@ class _ModelPageState extends State<ModelPage> {
     if (!model.managed) return null;
     final provider = switch (model.supplier) {
       _ModelSupplier.openAi => 'openai',
+      _ModelSupplier.qwen => 'qwen',
       _ModelSupplier.deepSeek => 'deepseek',
       _ModelSupplier.compatible => null,
     };
@@ -195,7 +198,7 @@ class _ModelPageState extends State<ModelPage> {
     final catalog = _modelCatalog;
     if (catalog == null) return const [];
     final widgets = <Widget>[];
-    for (final provider in ['openai', 'deepseek']) {
+    for (final provider in ['openai', 'qwen', 'deepseek']) {
       final state = catalog.providers[provider];
       if (state == null || (state.available && state.models.isNotEmpty)) {
         continue;
@@ -225,6 +228,12 @@ class _ModelPageState extends State<ModelPage> {
               .map((model) => model.id)
               .toList(growable: false) ??
           const <String>[],
+      _ModelSupplier.qwen:
+          catalog
+              ?.modelsFor('qwen')
+              .map((model) => model.id)
+              .toList(growable: false) ??
+          const <String>[],
       _ModelSupplier.deepSeek:
           catalog
               ?.modelsFor('deepseek')
@@ -236,7 +245,10 @@ class _ModelPageState extends State<ModelPage> {
     final draft = await showDialog<_ModelDraft>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.46),
-      builder: (context) => _AddModelDialog(availableModels: availableModels),
+      builder: (context) => _AddModelDialog(
+        availableModels: availableModels,
+        loadModels: _loadModelsWithApiKey,
+      ),
     );
     if (draft == null || !mounted) return;
     setState(() {
@@ -245,7 +257,9 @@ class _ModelPageState extends State<ModelPage> {
           id: 'model-${_nextModelId++}',
           supplier: draft.supplier,
           modelName: draft.modelName,
-          availableModels: availableModels[draft.supplier] ?? [draft.modelName],
+          availableModels: draft.availableModels.isEmpty
+              ? [draft.modelName]
+              : draft.availableModels,
           apiKey: draft.apiKey,
           managed: false,
           credentialLabel: draft.credentialLabel,
@@ -254,6 +268,31 @@ class _ModelPageState extends State<ModelPage> {
       );
     });
     _showMessage('模型已添加');
+  }
+
+  Future<List<String>> _loadModelsWithApiKey(
+    _ModelSupplier supplier,
+    String apiKey,
+  ) async {
+    final provider = supplier.providerKey;
+    if (provider == null) {
+      throw const AiGatewayException('兼容服务不能自动获取模型列表');
+    }
+    final catalog = await widget.aiGatewayService.fetchModelCatalogWithApiKey(
+      session: widget.activeStore,
+      provider: provider,
+      apiKey: apiKey,
+    );
+    final state = catalog.providers[provider];
+    final models = state?.models.map((model) => model.id).toList() ?? const [];
+    if (!(state?.available ?? false) || models.isEmpty) {
+      throw AiGatewayException(
+        state?.message?.trim().isNotEmpty == true
+            ? state!.message!
+            : '未返回当前 Key 可用的模型',
+      );
+    }
+    return models;
   }
 
   void _showMessage(String message) {
@@ -325,6 +364,7 @@ class _ModelPageState extends State<ModelPage> {
       if (model.managed) {
         final provider = switch (model.supplier) {
           _ModelSupplier.openAi => 'openai',
+          _ModelSupplier.qwen => 'qwen',
           _ModelSupplier.deepSeek => 'deepseek',
           _ModelSupplier.compatible => null,
         };
@@ -541,8 +581,34 @@ class _ModelPageState extends State<ModelPage> {
     );
   }
 
-  void _openDocs() {
-    _showMessage('模型接入文档入口已打开');
+  Future<void> _openDocs() async {
+    final supplier = await showDialog<_ModelSupplier>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('模型服务文档'),
+        children: [
+          for (final item in _ModelSupplier.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(item),
+              child: Row(
+                children: [
+                  Icon(item.icon, size: 17, color: AppColors.textSecondary),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('${item.label} 模型列表')),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (supplier == null || !mounted) return;
+    final launched = await launchUrl(
+      Uri.parse(supplier.documentationUrl),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && mounted) {
+      _showMessage('无法打开 ${supplier.label} 文档');
+    }
   }
 }
 
@@ -636,7 +702,7 @@ class _CompatibilityNotice extends StatelessWidget {
           const SizedBox(width: 11),
           const Expanded(
             child: Text(
-              'OpenAI 和 DeepSeek 使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
+              'OpenAI、千问和 DeepSeek 使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
@@ -1282,7 +1348,11 @@ class _UnavailableProviderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final providerLabel = provider == 'openai' ? 'OpenAI' : 'DeepSeek';
+    final providerLabel = switch (provider) {
+      'openai' => 'OpenAI',
+      'qwen' => '千问',
+      _ => 'DeepSeek',
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
@@ -1301,9 +1371,11 @@ class _UnavailableProviderCard extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              provider == 'openai'
-                  ? Icons.blur_circular_rounded
-                  : Icons.psychology_alt_outlined,
+              switch (provider) {
+                'openai' => Icons.blur_circular_rounded,
+                'qwen' => Icons.auto_awesome_rounded,
+                _ => Icons.psychology_alt_outlined,
+              },
               size: 18,
               color: AppColors.textFaint,
             ),
@@ -1435,9 +1507,14 @@ class _EmptyModelState extends StatelessWidget {
 }
 
 class _AddModelDialog extends StatefulWidget {
-  const _AddModelDialog({required this.availableModels});
+  const _AddModelDialog({
+    required this.availableModels,
+    required this.loadModels,
+  });
 
   final Map<_ModelSupplier, List<String>> availableModels;
+  final Future<List<String>> Function(_ModelSupplier supplier, String apiKey)
+  loadModels;
 
   @override
   State<_AddModelDialog> createState() => _AddModelDialogState();
@@ -1454,9 +1531,11 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   bool _isTesting = false;
   String? _testMessage;
   bool _testSucceeded = false;
+  int _testRun = 0;
+  late final Map<_ModelSupplier, List<String>> _availableModels;
 
   List<String> _modelsFor(_ModelSupplier supplier) =>
-      widget.availableModels[supplier] ?? const [];
+      _availableModels[supplier] ?? const [];
 
   String _firstModelFor(_ModelSupplier supplier) {
     final models = _modelsFor(supplier);
@@ -1466,6 +1545,10 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   @override
   void initState() {
     super.initState();
+    _availableModels = {
+      for (final entry in widget.availableModels.entries)
+        entry.key: List<String>.from(entry.value),
+    };
     _supplier = _ModelSupplier.openAi;
     for (final supplier in _ModelSupplier.values) {
       if (_modelsFor(supplier).isNotEmpty) {
@@ -1486,6 +1569,8 @@ class _AddModelDialogState extends State<_AddModelDialog> {
   void _changeSupplier(_ModelSupplier? supplier) {
     if (supplier == null) return;
     setState(() {
+      _testRun++;
+      _isTesting = false;
       _supplier = supplier;
       _modelName = _firstModelFor(supplier);
       _testMessage = null;
@@ -1502,21 +1587,46 @@ class _AddModelDialogState extends State<_AddModelDialog> {
       });
       return;
     }
+    final run = ++_testRun;
+    final supplier = _supplier;
+    final apiKey = _apiKeyController.text.trim();
     setState(() {
       _isTesting = true;
       _testMessage = null;
       _testSucceeded = false;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 750));
-    if (!mounted) return;
-    setState(() {
-      _isTesting = false;
-      _testSucceeded = true;
-      _testMessage = '连接成功，模型可用';
-    });
+    try {
+      if (supplier != _ModelSupplier.compatible) {
+        final models = await widget.loadModels(supplier, apiKey);
+        if (!mounted || run != _testRun || supplier != _supplier) return;
+        setState(() {
+          _availableModels[supplier] = models;
+          _modelName = models.first;
+          _isTesting = false;
+          _testSucceeded = true;
+          _testMessage = '连接成功，已获取 ${models.length} 个可用模型';
+        });
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+        if (!mounted || run != _testRun || supplier != _supplier) return;
+        setState(() {
+          _isTesting = false;
+          _testSucceeded = true;
+          _testMessage = '连接成功，模型可用';
+        });
+      }
+    } on Object catch (error) {
+      if (!mounted || run != _testRun || supplier != _supplier) return;
+      setState(() {
+        _isTesting = false;
+        _testSucceeded = false;
+        _testMessage = '$error';
+      });
+    }
   }
 
   void _save() {
+    if (_isTesting) return;
     final apiKey = _apiKeyController.text.trim();
     final credentialLabel = _credentialLabelController.text.trim();
     if (apiKey.isEmpty ||
@@ -1534,6 +1644,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
         apiKey: apiKey,
         modelName: _modelName,
         credentialLabel: credentialLabel,
+        availableModels: _modelsFor(_supplier),
       ),
     );
   }
@@ -1606,7 +1717,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => _showDialogMessage('模型接入文档入口已打开'),
+                          onPressed: _openDocumentation,
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.textSecondary,
                             visualDensity: VisualDensity.compact,
@@ -1630,6 +1741,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                     AppSelect<_ModelSupplier>(
                       key: const Key('model-supplier-select'),
                       value: _supplier,
+                      enabled: !_isTesting,
                       items: [
                         for (final supplier in _ModelSupplier.values)
                           DropdownMenuItem(
@@ -1662,6 +1774,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                     TextField(
                       key: const Key('model-credential-label-input'),
                       controller: _credentialLabelController,
+                      enabled: !_isTesting,
                       cursorColor: AppColors.textStrong,
                       style: const TextStyle(
                         color: AppColors.textStrong,
@@ -1693,12 +1806,18 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                           child: TextField(
                             key: const Key('model-api-key-input'),
                             controller: _apiKeyController,
+                            enabled: !_isTesting,
                             obscureText: _obscureApiKey,
                             onChanged: (_) {
-                              if (!_hasTriedSave) return;
+                              _testRun++;
                               setState(() {
                                 _hasTriedSave = false;
                                 _testMessage = null;
+                                _testSucceeded = false;
+                                if (_supplier != _ModelSupplier.compatible) {
+                                  _availableModels[_supplier] = [];
+                                  _modelName = '';
+                                }
                               });
                             },
                             cursorColor: AppColors.textStrong,
@@ -1755,13 +1874,16 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                                 : AppColors.red,
                           ),
                           const SizedBox(width: 5),
-                          Text(
-                            _testMessage!,
-                            style: TextStyle(
-                              color: _testSucceeded
-                                  ? AppColors.green600
-                                  : AppColors.red,
-                              fontSize: 11,
+                          Expanded(
+                            child: Text(
+                              _testMessage!,
+                              style: TextStyle(
+                                color: _testSucceeded
+                                    ? AppColors.green600
+                                    : AppColors.red,
+                                fontSize: 11,
+                                height: 1.4,
+                              ),
                             ),
                           ),
                         ],
@@ -1780,6 +1902,8 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                     AppSelect<String>(
                       key: const Key('model-name-select'),
                       value: _modelName,
+                      enabled: !_isTesting && _modelsFor(_supplier).isNotEmpty,
+                      hint: '请先获取模型列表',
                       items: [
                         for (
                           var index = 0;
@@ -1797,6 +1921,19 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                         setState(() => _modelName = value);
                       },
                     ),
+                    if (_supplier != _ModelSupplier.compatible &&
+                        _modelsFor(_supplier).isEmpty) ...[
+                      const SizedBox(height: 7),
+                      Text(
+                        _isTesting
+                            ? '正在从 ${_supplier.modelSourceLabel} 获取模型列表...'
+                            : '输入 API Key 后点击“测试连接”获取模型列表。',
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     const Row(
                       children: [
@@ -1863,7 +2000,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                   AppButton(
                     key: const Key('save-model-button'),
                     label: '保存',
-                    onPressed: _save,
+                    onPressed: _isTesting ? null : _save,
                     variant: AppButtonVariant.primary,
                   ),
                 ],
@@ -1875,48 +2012,62 @@ class _AddModelDialogState extends State<_AddModelDialog> {
     );
   }
 
-  void _showDialogMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          width: 280,
-          duration: const Duration(seconds: 2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      );
+  Future<void> _openDocumentation() async {
+    final launched = await launchUrl(
+      Uri.parse(_supplier.documentationUrl),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched || !mounted) return;
   }
 }
 
 enum _ModelSupplier {
   deepSeek(
     label: '深度求索',
+    modelSourceLabel: 'DeepSeek',
+    documentationUrl: 'https://api-docs.deepseek.com/api/list-models',
     icon: Icons.psychology_alt_outlined,
     iconBackground: Color(0xFFF3F4F6),
     providerKey: 'deepseek',
   ),
   openAi(
     label: 'OpenAI',
+    modelSourceLabel: 'OpenAI',
+    documentationUrl:
+        'https://platform.openai.com/docs/api-reference/models/list',
     icon: Icons.blur_circular_rounded,
     iconBackground: Color(0xFFF0FDF4),
     providerKey: 'openai',
   ),
+  qwen(
+    label: '千问',
+    modelSourceLabel: '阿里云百炼',
+    documentationUrl: 'https://help.aliyun.com/zh/model-studio/list-models',
+    icon: Icons.auto_awesome_rounded,
+    iconBackground: Color(0xFFF5F3FF),
+    providerKey: 'qwen',
+  ),
   compatible(
     label: '兼容服务',
+    modelSourceLabel: '兼容服务',
+    documentationUrl:
+        'https://platform.openai.com/docs/api-reference/introduction',
     icon: Icons.hub_outlined,
     iconBackground: Color(0xFFEFF6FF),
   );
 
   const _ModelSupplier({
     required this.label,
+    required this.modelSourceLabel,
+    required this.documentationUrl,
     required this.icon,
     required this.iconBackground,
     this.providerKey,
   });
 
   final String label;
+  final String modelSourceLabel;
+  final String documentationUrl;
   final IconData icon;
   final Color iconBackground;
   final String? providerKey;
@@ -2023,12 +2174,14 @@ class _ModelDraft {
     required this.apiKey,
     required this.modelName,
     required this.credentialLabel,
+    required this.availableModels,
   });
 
   final _ModelSupplier supplier;
   final String apiKey;
   final String modelName;
   final String credentialLabel;
+  final List<String> availableModels;
 }
 
 String _maskedApiKey(String apiKey) {

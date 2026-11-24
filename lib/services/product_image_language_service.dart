@@ -16,6 +16,7 @@ class ProductImageLanguageService {
     required String model,
     required bool supportsVision,
     required List<String> imageUrls,
+    String provider = 'openai',
   }) async {
     if (!supportsVision) return const {};
 
@@ -27,7 +28,7 @@ class ProductImageLanguageService {
       final bytes = utf8.encode(image).length;
       if (bytes > _maxBatchImageBytes) continue;
       if (batch.length == 20 || batchBytes + bytes > _maxBatchImageBytes) {
-        approved.addAll(await _verifyBatch(session, model, batch));
+        approved.addAll(await _verifyBatch(session, model, provider, batch));
         batch.clear();
         batchBytes = 0;
       }
@@ -35,7 +36,7 @@ class ProductImageLanguageService {
       batchBytes += bytes;
     }
     if (batch.isNotEmpty) {
-      approved.addAll(await _verifyBatch(session, model, batch));
+      approved.addAll(await _verifyBatch(session, model, provider, batch));
     }
     return Set.unmodifiable(approved);
   }
@@ -43,12 +44,13 @@ class ProductImageLanguageService {
   Future<Set<String>> _verifyBatch(
     SellerSession session,
     String model,
+    String provider,
     List<String> images,
   ) async {
     try {
       final reply = await gateway.chat(
         session: session,
-        provider: 'openai',
+        provider: provider,
         model: model,
         maxOutputTokens: 2000,
         payload: {

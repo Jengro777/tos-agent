@@ -220,6 +220,62 @@ void main() {
     expect(generated.product.skus, hasLength(5));
   });
 
+  test(
+    'Qwen receives image bytes through Responses and parses output text',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'status': 'completed',
+            'output': [
+              {
+                'type': 'message',
+                'content': [
+                  {'type': 'output_text', 'text': jsonEncode(_nailListing())},
+                ],
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+      final imageBytes = Uint8List.fromList([137, 80, 78, 71]);
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'qwen3.8-max',
+            userPrompt: 'Use the reference image',
+            sourceDescription: _source,
+            uploads: [
+              PickedUpload(
+                name: 'nail.png',
+                size: imageBytes.length,
+                kind: UploadKind.image,
+                bytes: imageBytes,
+                previewUrl: 'blob:browser-local',
+              ),
+            ],
+            categories: _categories,
+            brands: _brands,
+          );
+
+      expect(captured['provider'], 'qwen');
+      final payload = captured['payload'] as Map;
+      final input = payload['input'] as List;
+      final parts = input.single['content'] as List;
+      expect(parts.first['type'], 'input_text');
+      expect(parts.last['image_url'], 'data:image/png;base64,iVBORw==');
+      expect(payload.containsKey('messages'), isFalse);
+      expect(generated.product.skus, hasLength(5));
+    },
+  );
+
   test('includes UTF-8 CSV rows rather than just the file name', () async {
     late String source;
     final gateway = AiGatewayService(

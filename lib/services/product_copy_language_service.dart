@@ -16,12 +16,13 @@ class ProductCopyLanguageService {
     required Map<String, dynamic> listing,
   }) async {
     final input = jsonEncode(listing);
+    final usesResponses = provider != 'deepseek';
     final reply = await gateway.chat(
       session: session,
       provider: provider,
       model: model,
       maxOutputTokens: 1200,
-      payload: provider == 'openai'
+      payload: usesResponses
           ? {
               'instructions': _instructions,
               'input': input,
@@ -48,11 +49,11 @@ class ProductCopyLanguageService {
     try {
       final result = reply.result;
       if (result['error'] != null ||
-          (provider == 'openai' && result['status'] != 'completed')) {
+          (usesResponses && result['status'] != 'completed')) {
         throw const FormatException();
       }
       String? text;
-      if (provider == 'openai') {
+      if (usesResponses) {
         final output = result['output'];
         if (output is! List) throw const FormatException();
         final buffer = StringBuffer();
