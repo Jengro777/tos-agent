@@ -160,10 +160,13 @@ class _ModelPageState extends State<ModelPage> {
       }
     } on Object catch (error) {
       if (!mounted) return;
+      final message = error is AiGatewayException && error.isAuthenticationError
+          ? '店铺登录状态异常：${error.message}'
+          : '连接失败：$error';
       setState(() {
         _testingModelIds.remove(model.id);
         _modelTestMessages[model.id] = _ModelTestResult(
-          message: '连接失败：$error',
+          message: message,
           succeeded: false,
         );
       });

@@ -20,7 +20,7 @@ void main() {
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/store/findCurrent')) {
           expect(request.method, 'GET');
-          expect(request.headers['Authorization'], 'bearer access');
+          expect(request.headers['Authorization'], 'Bearer access');
           return http.Response(
             jsonEncode({
               'code': 0,
@@ -76,7 +76,7 @@ void main() {
       expect(session.key, 'tos123@ghana');
       expect(session.token.accessToken, 'access');
       expect(session.token.refreshToken, 'refresh');
-      expect(session.token.authorization, 'bearer access');
+      expect(session.token.authorization, 'Bearer access');
       expect(session.token.scope, 'seller_server');
       expect(session.token.expiresAt, isNotNull);
       expect(session.tradeForm, 2);

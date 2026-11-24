@@ -79,6 +79,37 @@ void main() {
     );
   });
 
+  test('marks an unauthorized gateway response as a session error', () async {
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({'error': '店铺登录状态无效，请重新登录后再试'}),
+          401,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
+    );
+    addTearDown(service.close);
+
+    await expectLater(
+      service.testConnection(
+        session: authenticatedTestStore,
+        provider: 'deepseek',
+        model: 'DeepSeek Flash',
+      ),
+      throwsA(
+        isA<AiGatewayException>()
+            .having((error) => error.message, 'message', '店铺登录状态无效，请重新登录后再试')
+            .having(
+              (error) => error.isAuthenticationError,
+              'isAuthenticationError',
+              isTrue,
+            ),
+      ),
+    );
+  });
+
   test('generates and decodes a SKU specification image', () async {
     late http.Request captured;
     final service = AiGatewayService(

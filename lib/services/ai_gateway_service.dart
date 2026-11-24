@@ -6,9 +6,10 @@ import 'package:http/http.dart' as http;
 import '../models/seller_account.dart';
 
 class AiGatewayException implements Exception {
-  const AiGatewayException(this.message);
+  const AiGatewayException(this.message, {this.isAuthenticationError = false});
 
   final String message;
+  final bool isAuthenticationError;
 
   @override
   String toString() => message;
@@ -93,6 +94,7 @@ class AiGatewayService {
     if (response.statusCode != 200) {
       throw AiGatewayException(
         body['error'] as String? ?? 'AI 服务请求失败（HTTP ${response.statusCode}）',
+        isAuthenticationError: response.statusCode == 401,
       );
     }
 

@@ -72,7 +72,11 @@ class SellerToken {
   final DateTime? expiresAt;
 
   String get authorization {
-    final type = tokenType.trim().isEmpty ? 'Bearer' : tokenType;
+    final configuredType = tokenType.trim();
+    final type =
+        configuredType.isEmpty || configuredType.toLowerCase() == 'bearer'
+        ? 'Bearer'
+        : configuredType;
     return '$type $accessToken';
   }
 

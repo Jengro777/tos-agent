@@ -25,6 +25,11 @@ function allowedOrigin(request, env) {
     .includes(origin);
 }
 
+function hasBearerAuthorization(request) {
+  const authorization = request.headers.get('Authorization')?.trim() ?? '';
+  return /^Bearer\s+\S+$/i.test(authorization);
+}
+
 function gatewayHeaders(env) {
   const authorization = env.CF_AIG_AUTHORIZATION?.trim();
   if (!authorization) {
@@ -169,9 +174,8 @@ async function generateImage({ request, env }) {
   if (!allowedOrigin(request, env)) {
     return jsonResponse({ error: '不允许的请求来源' }, 403);
   }
-  const authorization = request.headers.get('Authorization')?.trim() ?? '';
-  if (!authorization.startsWith('Bearer ')) {
-    return jsonResponse({ error: '请先登录店铺账号' }, 401);
+  if (!hasBearerAuthorization(request)) {
+    return jsonResponse({ error: '店铺登录状态无效，请重新登录后再试' }, 401);
   }
 
   let body;
