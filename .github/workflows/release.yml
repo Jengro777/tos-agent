@@ -147,73 +147,6 @@ jobs:
             git push origin "refs/tags/$RELEASE_TAG"
           fi
 
-  macos:
-    name: macOS ${{ matrix.arch }}
-    needs:
-      - prepare
-      - tag
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: macos-15-intel
-            expected_arch: x86_64
-          - arch: arm64
-            runner: macos-15
-            expected_arch: arm64
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.prepare.outputs.source_sha }}
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Build macOS ${{ matrix.arch }}
-        env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-          RUN_NUMBER: ${{ github.run_number }}
-          EXPECTED_ARCH: ${{ matrix.expected_arch }}
-          ARCH_LABEL: ${{ matrix.arch }}
-          CLIENT_DOWNLOAD_ENDPOINT: ${{ vars.CLIENT_DOWNLOAD_ENDPOINT }}
-          AI_CHAT_ENDPOINT: ${{ vars.AI_CHAT_ENDPOINT }}
-        run: |
-          set -euo pipefail
-          version="${RELEASE_TAG#v}"
-          flutter config --enable-macos-desktop
-          flutter pub get
-          flutter build macos \
-            --release \
-            --build-name="$version" \
-            --build-number="$RUN_NUMBER" \
-            --dart-define=APP_VERSION="$version" \
-            --dart-define=CLIENT_DOWNLOAD_ENDPOINT="$CLIENT_DOWNLOAD_ENDPOINT" \
-            --dart-define=AI_CHAT_ENDPOINT="$AI_CHAT_ENDPOINT"
-
-          app="build/macos/Build/Products/Release/ai_product_publisher.app"
-          binary="$app/Contents/MacOS/ai_product_publisher"
-          actual_arch="$(lipo -archs "$binary")"
-          if [[ " $actual_arch " != *" $EXPECTED_ARCH "* ]]; then
-            echo "Expected $EXPECTED_ARCH, got: $actual_arch" >&2
-            exit 1
-          fi
-
-          codesign --force --deep --sign - "$app"
-          mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent \
-            "$app" \
-            "dist/tospino-agent-v${version}-macos-${ARCH_LABEL}.zip"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: packages-macos-${{ matrix.arch }}
-          path: dist/*.zip
-          if-no-files-found: error
-
   windows:
     name: Windows amd64
     needs:
@@ -402,7 +335,6 @@ jobs:
     name: Deploy Cloudflare Pages
     needs:
       - prepare
-      - macos
       - windows
       - linux
       - web

@@ -107,14 +107,14 @@ just test-web
 所有推送到 `main` 的提交和 Pull Request 都会由
 `.github/workflows/ci.yml` 执行格式化、严格静态分析、完整测试、浏览器素材导入测试
 和 WASM 生产构建。Release 工作流监听 `main` 的推送：只要推送修改了
-`pubspec.yaml`，且版本号相对推送前的 `main` 发生变化，就会打包桌面客户端并部署。
-PR 合并和直接提交到 `main` 都会触发同一条发布流程。
+`pubspec.yaml`，且版本号相对推送前的 `main` 发生变化，就会打包 Windows、Linux 和
+Web 并部署。macOS 构建成本较高，默认不进入主发布流程，也不会阻塞其他产物。
 
 ## GitHub Release 自动打包
 
 在任意分支修改 `pubspec.yaml` 的 `version`，提交 PR 并合并到 `main`，或者直接将
-版本提交推送到 `main`，都会触发桌面端测试、创建对应标签、三平台并行打包，并创建
-GitHub Release。PR 分支上的示例：
+版本提交推送到 `main`，都会触发桌面端测试、创建对应标签、Windows/Linux/Web
+并行打包，并创建 GitHub Release。PR 分支上的示例：
 
 ```bash
 git add pubspec.yaml
@@ -136,10 +136,8 @@ git push origin main
 `v<version>` 标签并打包；仅修改其他代码、只调整 `pubspec.yaml` 的依赖但不改变
 版本号，或手动推送标签都不会触发部署。
 
-Release 包含以下产物：
+主发布默认包含以下产物：
 
-- macOS Intel：`tospino-agent-v<version>-macos-amd64.zip`
-- macOS Apple Silicon：`tospino-agent-v<version>-macos-arm64.zip`
 - Windows x64 安装器：`tospino-agent-v<version>-windows-amd64-setup.exe`
 - Debian/Deepin x64 安装包：`tospino-agent_<version>_amd64.deb`
 - Web / Cloudflare Pages：`tospino-agent-web-v<version>.zip`
@@ -150,8 +148,31 @@ Release 包含以下产物：
 Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给 Cloudflare Pages
 或 Wrangler 上传。Web Release 构建固定使用正式商家环境，并将应用版本写入页面版本号。
 Cloudflare 不自行监听分支构建；GitHub Actions 在版本变化且全部构建成功后，使用固定
-Flutter `3.50.0` 生成的 `build/web` 先部署 Pages，Cloudflare 部署成功后再创建
-GitHub Release。
+Flutter `3.50.0` 生成 `build/web`。Windows、Linux、Web 构建成功后先部署 Pages，
+Cloudflare 部署成功后再创建 GitHub Release。
+
+### 手动构建并发布 macOS
+
+需要 macOS 安装包时，在 GitHub Actions 中手动运行 `Build macOS release`
+工作流。留空 `tag` 时使用当前分支 `pubspec.yaml` 的版本生成 `v<version>` 标签；
+也可以填入已经存在的 Release 标签，例如 `v0.1.20`。工作流会从该标签对应的提交
+并行构建 Intel 和 Apple Silicon 包，成功后自动上传并覆盖同名附件到对应
+GitHub Release；Release 尚不存在时会自动创建。
+
+手动 macOS 工作流与主发布流程彼此独立，macOS 构建失败不会阻塞 Windows、Linux、
+Web、Cloudflare Pages 或主 GitHub Release。由于客户端下载接口只提供四个桌面包
+全部就绪的版本，新版本需要等两个 macOS 包也上传后才会成为最新的客户端下载版本。
+已安装该工作流的仓库也可以使用 GitHub CLI 触发：
+
+```bash
+gh workflow run macos-release.yml
+gh workflow run macos-release.yml -f tag=v0.1.20
+```
+
+手动工作流会在 Release 中补充以下产物：
+
+- macOS Intel：`tospino-agent-v<version>-macos-amd64.zip`
+- macOS Apple Silicon：`tospino-agent-v<version>-macos-arm64.zip`
 
 macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书进行签名和公证；公开发布时
 如需避免 Gatekeeper 提示，应后续配置正式签名与 notarization secrets。

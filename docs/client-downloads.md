@@ -29,40 +29,47 @@ GET /api/client-download/v<version>/linux
 
 ## 严格发布规则
 
-Cloudflare 不监听 `main` 自动构建。唯一发布入口是 GitHub Actions：
+Cloudflare 不监听 `main` 自动构建。发布入口是以下 GitHub Actions 工作流：
 
-1. 仅当 `pubspec.yaml` 被修改时启动工作流。
+1. 主发布工作流仅在 `pubspec.yaml` 被修改时启动。
 2. 监听 `main` 的 `push`，PR 合并和直接提交到 `main` 使用同一套发布流程。
 3. 比较当前版本和本次推送前 `main` 的版本。
 4. 版本没有变化时，测试、打包、GitHub Release 和 Cloudflare 部署全部跳过。
 5. 版本发生变化时，使用固定 Flutter SDK `3.50.0` 打包。
 6. 应用版本和所有安装包版本都从 `pubspec.yaml` 读取，不接受 Cloudflare 或
    GitHub 自动生成的其他版本号。
-7. macOS、Windows、Linux、Web 全部构建成功后，先上传已经由 GitHub Actions
-   构建好的 `build/web` 到 Cloudflare Pages。
+7. Windows、Linux、Web 构建成功后，先上传已经由 GitHub Actions 构建好的
+   `build/web` 到 Cloudflare Pages。macOS 不参与主发布，也不阻塞此步骤。
 8. Cloudflare Pages 部署成功后，才创建 GitHub Release。
+9. 需要 macOS 时，手动运行 `Build macOS release` 工作流。它从指定 Release
+   标签构建 Intel 和 Apple Silicon 包，成功后直接上传到对应的 GitHub Release。
 
 Web 使用 Flutter 3.50 的 WASM 生产构建，同时生成 JavaScript fallback。
 `web/flutter_bootstrap.js` 为 Chromium、Safari 和 Firefox 启用 WASM；
 `web/_headers` 为 Cloudflare Pages 配置 COOP/COEP、WASM MIME 类型和内容哈希缓存策略。
 
-Flutter SDK 版本在 `.github/workflows/ci.yml` 和
-`.github/workflows/release.yml` 中保持相同：
+Flutter SDK 版本在 `.github/workflows/ci.yml`、
+`.github/workflows/release.yml` 和 `.github/workflows/macos-release.yml` 中保持相同：
 
 ```yaml
 env:
   FLUTTER_VERSION: "3.50.0"
 ```
 
-应用版本只由 `pubspec.yaml` 的 `version` 决定。例如 `version: 1.2.3` 会生成：
+应用版本只由 `pubspec.yaml` 的 `version` 决定。例如 `version: 1.2.3` 的主发布会生成：
 
 ```text
 v1.2.3
+tospino-agent-v1.2.3-windows-amd64-setup.exe
+tospino-agent-web-v1.2.3.zip
+tospino-agent_1.2.3_amd64.deb
+```
+
+手动运行 macOS 工作流后，同一 Release 会补充：
+
+```text
 tospino-agent-v1.2.3-macos-amd64.zip
 tospino-agent-v1.2.3-macos-arm64.zip
-tospino-agent-v1.2.3-windows-amd64-setup.exe
-tospino-agent_1.2.3_amd64.deb
-tospino-agent-web-v1.2.3.zip
 ```
 
 ## Cloudflare Pages
