@@ -191,6 +191,29 @@ class _ModelPageState extends State<ModelPage> {
     return _balanceError == null ? '暂不可用' : '余额查询失败';
   }
 
+  List<Widget> _buildUnavailableProviders() {
+    final catalog = _modelCatalog;
+    if (catalog == null) return const [];
+    final widgets = <Widget>[];
+    for (final provider in ['openai', 'deepseek']) {
+      final state = catalog.providers[provider];
+      if (state == null || (state.available && state.models.isNotEmpty)) {
+        continue;
+      }
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: _UnavailableProviderCard(
+            key: Key('unavailable-model-provider-$provider'),
+            provider: provider,
+            state: state,
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
   Future<void> _addModel() async {
     final catalog = _modelCatalog;
     final availableModels = {
@@ -511,6 +534,7 @@ class _ModelPageState extends State<ModelPage> {
               onRemove: () => _removeModel(index),
             ),
           ],
+        ..._buildUnavailableProviders(),
       ],
     );
   }
@@ -1234,6 +1258,87 @@ class _ModelCatalogState extends StatelessWidget {
               small: true,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UnavailableProviderCard extends StatelessWidget {
+  const _UnavailableProviderCard({
+    super.key,
+    required this.provider,
+    required this.state,
+  });
+
+  final String provider;
+  final AiModelCatalogProvider state;
+
+  @override
+  Widget build(BuildContext context) {
+    final providerLabel = provider == 'openai' ? 'OpenAI' : 'DeepSeek';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.gray200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(
+              color: AppColors.gray100,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              provider == 'openai'
+                  ? Icons.blur_circular_rounded
+                  : Icons.psychology_alt_outlined,
+              size: 18,
+              color: AppColors.textFaint,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$providerLabel 模型目录不可用',
+                  style: const TextStyle(
+                    color: AppColors.textStrong,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  state.message?.trim().isNotEmpty == true
+                      ? state.message!.trim()
+                      : '供应商没有返回可用于文本生成的模型',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 11,
+                    height: 1.45,
+                  ),
+                ),
+                if (state.source.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '查询路径：${state.source}',
+                    style: const TextStyle(
+                      color: AppColors.textFaint,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
