@@ -108,7 +108,7 @@ void main() {
       final generated = await ProductGenerationService(gateway: gateway)
           .generate(
             session: authenticatedTestStore,
-            model: 'deepseek-flash',
+            model: 'glm-5.3-flash',
             systemPrompt: 'My saved product system prompt',
             userPrompt: 'Keep the five supplied styles',
             sourceDescription: _source,
@@ -117,15 +117,17 @@ void main() {
             brands: _brands,
           );
 
-      expect(captured['provider'], 'deepseek');
-      expect(captured['model'], 'deepseek-flash');
+      expect(captured['provider'], 'zhipu');
+      expect(captured['model'], 'glm-5.3-flash');
       final payload = captured['payload'] as Map;
       final messages = payload['messages'] as List;
       expect(
         messages.first['content'],
         contains('My saved product system prompt'),
       );
-      final input = jsonDecode(messages.last['content'] as String) as Map;
+      final content = messages.last['content'] as List;
+      expect(content.first['type'], 'text');
+      final input = jsonDecode(content.first['text'] as String) as Map;
       expect(input['user_instructions'], 'Keep the five supplied styles');
       expect(input['source_material'], _source);
       expect(input['category_matching']['purpose'], 'classification_only');
@@ -136,8 +138,14 @@ void main() {
       );
       expect(input['available_categories'], contains(_categories.last.path));
       expect(input['available_brands'], contains('正祥'));
-      expect(input['source_image_urls'], isEmpty);
-      expect(input['verified_image_urls'], isEmpty);
+      expect(input['source_image_urls'], [_imageUrl]);
+      expect(input['verified_image_urls'], [_imageUrl]);
+      expect(
+        content
+            .where((part) => part['type'] == 'image_url')
+            .single['image_url']['url'],
+        _imageUrl,
+      );
       expect(payload['response_format'], {'type': 'json_object'});
       expect(
         messages.first['content'],
@@ -153,8 +161,8 @@ void main() {
       );
       expect(generated.product.skus.first.stock, 29871);
       expect(generated.product.skus.last.stock.isNaN, isTrue);
-      expect(generated.product.mediaImageUrls, isEmpty);
-      expect(generated.json['carousel_images'], isEmpty);
+      expect(generated.product.mediaImageUrls, [_imageUrl]);
+      expect(generated.json['carousel_images'], hasLength(1));
       expect(generated.product.attributes['material'], 'Ink and adhesive');
       expect(generated.product.keywords, contains('Christmas'));
       expect(generated.product.bullets, contains('Silver foil finish'));
@@ -214,9 +222,12 @@ void main() {
     final payload = captured['payload'] as Map;
     final input = payload['input'] as List;
     final parts = input.single['content'] as List;
+    final imageUrls = parts
+        .where((part) => part['type'] == 'input_image')
+        .map((part) => part['image_url']);
     expect(parts.first['type'], 'input_text');
-    expect(parts.last['type'], 'input_image');
-    expect(parts.last['image_url'], 'data:image/png;base64,iVBORw==');
+    expect(imageUrls, contains('data:image/png;base64,iVBORw=='));
+    expect(imageUrls, contains(_imageUrl));
     expect(generated.product.skus, hasLength(5));
   });
 
@@ -269,8 +280,12 @@ void main() {
       final payload = captured['payload'] as Map;
       final input = payload['input'] as List;
       final parts = input.single['content'] as List;
+      final imageUrls = parts
+          .where((part) => part['type'] == 'input_image')
+          .map((part) => part['image_url']);
       expect(parts.first['type'], 'input_text');
-      expect(parts.last['image_url'], 'data:image/png;base64,iVBORw==');
+      expect(imageUrls, contains('data:image/png;base64,iVBORw=='));
+      expect(imageUrls, contains(_imageUrl));
       expect(payload.containsKey('messages'), isFalse);
       expect(generated.product.skus, hasLength(5));
     },
@@ -324,13 +339,98 @@ void main() {
       expect(payload['response_format'], {'type': 'json_object'});
       final messages = payload['messages'] as List;
       final parts = (messages.last as Map)['content'] as List;
+      final imageUrls = parts
+          .where((part) => part['type'] == 'image_url')
+          .map((part) => (part['image_url'] as Map)['url']);
       expect(parts.first['type'], 'text');
-      expect(parts.last['type'], 'image_url');
-      expect(
-        (parts.last['image_url'] as Map)['url'],
-        'data:image/png;base64,iVBORw==',
-      );
+      expect(imageUrls, contains('data:image/png;base64,iVBORw=='));
+      expect(imageUrls, contains(_imageUrl));
       expect(generated.product.skus, hasLength(5));
+    },
+  );
+
+  test(
+    'retries a wrong product and category after source-grounding audit',
+    () async {
+      var listingCalls = 0;
+      var groundingCalls = 0;
+      late Map retryInput;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final instructions = _instructions(body);
+          if (instructions.contains('PRODUCT_SOURCE_GROUNDING_AUDIT')) {
+            groundingCalls++;
+            final passed = groundingCalls > 1;
+            return _reply({
+              'choices': [
+                {
+                  'finish_reason': 'stop',
+                  'message': {
+                    'content': jsonEncode({
+                      'matches_source': passed,
+                      'category_matches_source': passed,
+                      'confidence': passed ? 'high' : 'low',
+                      'issues': passed
+                          ? <String>[]
+                          : ['Generated product is not nail stickers'],
+                    }),
+                  },
+                },
+              ],
+            });
+          }
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          listingCalls++;
+          final input = _chatInput(body);
+          if (listingCalls > 1) {
+            retryInput = input;
+            return _reply({
+              'choices': [
+                {
+                  'finish_reason': 'stop',
+                  'message': {'content': jsonEncode(_nailListing())},
+                },
+              ],
+            });
+          }
+          final wrong = _nailListing()
+            ..['product_name'] = 'Wireless Bluetooth Earbuds'
+            ..['category'] = 'Electronics > Headphones'
+            ..['category_id'] = 'headphones';
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {'content': jsonEncode(wrong)},
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'glm-5.3-flash',
+            userPrompt: '',
+            sourceDescription: _source,
+            uploads: const [],
+            categories: _categories,
+            brands: _brands,
+          );
+
+      expect(listingCalls, 2);
+      expect(groundingCalls, 2);
+      expect(
+        retryInput['required_source_correction']['issues'],
+        contains('Generated product is not nail stickers'),
+      );
+      expect(generated.product.productName, contains('Nail Stickers'));
+      expect(generated.product.categoryPath, _categories.last.path);
     },
   );
 
@@ -343,8 +443,9 @@ void main() {
         if (auditReply != null) return auditReply;
         final body = jsonDecode(request.body) as Map;
         final messages = body['payload']['messages'] as List;
+        final content = messages.last['content'] as List;
         source =
-            (jsonDecode(messages.last['content'] as String)
+            (jsonDecode(content.first['text'] as String)
                     as Map)['source_material']
                 as String;
         return _reply({
@@ -359,7 +460,7 @@ void main() {
     addTearDown(gateway.close);
     await ProductGenerationService(gateway: gateway).generate(
       session: authenticatedTestStore,
-      model: 'deepseek-flash',
+      model: 'glm-5.3-flash',
       userPrompt: '',
       sourceDescription: '',
       uploads: [
@@ -452,6 +553,38 @@ void main() {
     expect(generated.product.skus.last.combination, contains('TH-1626'));
   });
 
+  test('rejects DeepSeek before any AI request', () async {
+    var calls = 0;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((_) async {
+        calls++;
+        return _reply({});
+      }),
+    );
+    addTearDown(gateway.close);
+
+    await expectLater(
+      ProductGenerationService(gateway: gateway).generate(
+        session: authenticatedTestStore,
+        model: 'deepseek-flash',
+        userPrompt: '',
+        sourceDescription: _source,
+        uploads: const [],
+        categories: _categories,
+        brands: _brands,
+      ),
+      throwsA(
+        isA<AiGatewayException>().having(
+          (error) => error.message,
+          'message',
+          contains('DeepSeek 仅支持文本 AI 编辑'),
+        ),
+      ),
+    );
+    expect(calls, 0);
+  });
+
   for (final testCase in [
     (
       'invalid JSON',
@@ -505,7 +638,7 @@ void main() {
       await expectLater(
         ProductGenerationService(gateway: gateway).generate(
           session: authenticatedTestStore,
-          model: 'deepseek-flash',
+          model: 'glm-5.3-flash',
           userPrompt: '',
           sourceDescription: _source,
           uploads: const [],
@@ -535,7 +668,7 @@ void main() {
       await expectLater(
         ProductGenerationService(gateway: gateway).generate(
           session: authenticatedTestStore,
-          model: 'deepseek-flash',
+          model: 'glm-5.3-flash',
           userPrompt: '',
           sourceDescription: source,
           uploads: const [],
@@ -569,7 +702,7 @@ void main() {
       await expectLater(
         ProductGenerationService(gateway: gateway).generate(
           session: authenticatedTestStore,
-          model: 'deepseek-flash',
+          model: 'glm-5.3-flash',
           userPrompt: '',
           sourceDescription: '',
           uploads: const [
@@ -593,6 +726,32 @@ void main() {
       expect(calls, 0);
     },
   );
+}
+
+String _instructions(Map<String, dynamic> body) {
+  final payload = body['payload'] as Map;
+  final messages = payload['messages'];
+  return payload['instructions'] is String
+      ? payload['instructions'] as String
+      : messages is List
+      ? messages
+            .whereType<Map>()
+            .where((message) => message['role'] == 'system')
+            .map((message) => message['content'])
+            .join('\n')
+      : '';
+}
+
+Map<String, dynamic> _chatInput(Map<String, dynamic> body) {
+  final messages = (body['payload'] as Map)['messages'] as List;
+  final content = (messages.last as Map)['content'];
+  final text = content is String
+      ? content
+      : (content as List).whereType<Map>().firstWhere(
+              (part) => part['type'] == 'text',
+            )['text']
+            as String;
+  return jsonDecode(text) as Map<String, dynamic>;
 }
 
 http.Response _reply(Map<String, dynamic> result) => http.Response(

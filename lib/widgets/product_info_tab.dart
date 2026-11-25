@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
+import '../models/product_media_image.dart';
 import '../models/sku_spec_image.dart';
 import '../services/file_upload.dart';
 import '../services/upload_types.dart';
@@ -60,6 +61,7 @@ class ProductInfoTab extends StatefulWidget {
     this.brands = const [],
     this.categoryRateLoader,
     this.categorySpecificationLoader,
+    this.productMediaImageGenerator,
     this.skuSpecImageGenerator,
     this.productVideoGenerator,
     this.productVideoAnalyzer,
@@ -84,6 +86,8 @@ class ProductInfoTab extends StatefulWidget {
   categoryRateLoader;
   final Future<MerchantCategorySpecification?> Function(String categoryId)?
   categorySpecificationLoader;
+  final Future<PickedUpload> Function(ProductMediaImageRequest request)?
+  productMediaImageGenerator;
   final Future<PickedUpload> Function(SkuSpecImageRequest request)?
   skuSpecImageGenerator;
   final Future<String> Function(String prompt, String? referenceImageUrl)?
@@ -137,6 +141,8 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   final List<PickedUpload> _mediaImages = [];
   final List<PickedUpload> _detailImages = [];
   final Set<_SkuRow> _generatingSkuImages = {};
+  bool _isGeneratingCarouselImage = false;
+  bool _isGeneratingDetailImage = false;
   bool _isGeneratingVideo = false;
   bool _isAnalyzingVideo = false;
 
@@ -683,6 +689,74 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     if (!mounted || files.isEmpty) return;
     setState(() => _detailImages.addAll(files));
     widget.onMessage('已添加 ${files.length} 张详情图');
+  }
+
+  Future<void> _generateProductMediaImage(ProductMediaImageKind kind) async {
+    final generator = widget.productMediaImageGenerator;
+    if (generator == null) {
+      widget.onMessage('AI 商品图片生成尚未配置，请先上传图片');
+      return;
+    }
+    final productName = _nameController.text.trim();
+    if (productName.isEmpty) {
+      widget.onMessage('请先完成商品名称，再生成${kind.label}');
+      return;
+    }
+    final category = _category;
+    if (category == null) {
+      widget.onMessage('请先匹配平台分类，再生成${kind.label}');
+      return;
+    }
+    final target = kind == ProductMediaImageKind.carousel
+        ? _mediaImages
+        : _detailImages;
+    if ((kind == ProductMediaImageKind.carousel && target.length >= 20) ||
+        (kind == ProductMediaImageKind.detail && target.length >= 7)) {
+      widget.onMessage('${kind.label}数量已达平台上限');
+      return;
+    }
+    if (_isGeneratingCarouselImage || _isGeneratingDetailImage) return;
+    setState(() {
+      if (kind == ProductMediaImageKind.carousel) {
+        _isGeneratingCarouselImage = true;
+      } else {
+        _isGeneratingDetailImage = true;
+      }
+    });
+    try {
+      final references = kind == ProductMediaImageKind.carousel
+          ? _mediaImages
+          : [..._mediaImages, ..._detailImages];
+      final image = await generator(
+        ProductMediaImageRequest(
+          productName: productName,
+          categoryPath: category,
+          kind: kind,
+          referenceImageUrls: [
+            for (final item in references)
+              if (item.previewUrl?.startsWith('https://') == true)
+                item.previewUrl!,
+          ],
+          referenceUpload: references.firstOrNull,
+        ),
+      );
+      if (!mounted) return;
+      setState(() => target.add(image));
+      widget.onMessage('AI 已生成一张${kind.label}');
+      _notifyRequiredFields();
+    } on Object catch (error) {
+      if (mounted) widget.onMessage('${kind.label}生成失败：$error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (kind == ProductMediaImageKind.carousel) {
+            _isGeneratingCarouselImage = false;
+          } else {
+            _isGeneratingDetailImage = false;
+          }
+        });
+      }
+    }
   }
 
   Future<void> _pickSkuImage(_SkuRow row) async {
@@ -1943,6 +2017,28 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                     _AddImageTile(size: 96, onTap: _pickMediaImages),
                   ],
                 ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppButton(
+                    key: const Key('product-media-ai-generate'),
+                    label: _isGeneratingCarouselImage ? '正在生成轮播图' : 'AI 生成轮播图',
+                    icon: Icons.auto_awesome_rounded,
+                    onPressed: _isGeneratingCarouselImage
+                        ? null
+                        : () => _generateProductMediaImage(
+                            ProductMediaImageKind.carousel,
+                          ),
+                    variant: AppButtonVariant.outline,
+                    trailing: _isGeneratingCarouselImage
+                        ? const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(strokeWidth: 1.5),
+                          )
+                        : null,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -2041,11 +2137,35 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerLeft,
-            child: AppButton(
-              label: '添加详情图',
-              icon: Icons.add_rounded,
-              onPressed: _pickDetailImages,
-              variant: AppButtonVariant.outline,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                AppButton(
+                  label: '添加详情图',
+                  icon: Icons.add_rounded,
+                  onPressed: _pickDetailImages,
+                  variant: AppButtonVariant.outline,
+                ),
+                AppButton(
+                  key: const Key('product-detail-ai-generate'),
+                  label: _isGeneratingDetailImage ? '正在生成详情图' : 'AI 生成详情图',
+                  icon: Icons.auto_awesome_rounded,
+                  onPressed: _isGeneratingDetailImage
+                      ? null
+                      : () => _generateProductMediaImage(
+                          ProductMediaImageKind.detail,
+                        ),
+                  variant: AppButtonVariant.outline,
+                  trailing: _isGeneratingDetailImage
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        )
+                      : null,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 10),

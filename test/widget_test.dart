@@ -554,6 +554,7 @@ void main() {
     expect(find.text('视频理解'), findsNWidgets(2));
     expect(find.text('图片生成'), findsNWidgets(2));
     expect(find.text('视频生成'), findsNWidgets(2));
+    expect(find.text('该模型不支持'), findsNWidgets(2));
     expect(find.text('DeepSeek 不支持'), findsNWidgets(2));
     expect(find.text('测试系统模型'), findsNWidgets(2));
 
@@ -612,7 +613,8 @@ void main() {
     expect(find.text('deepseek-v4-pro'), findsWidgets);
     await tester.tap(find.text('deepseek-v4-pro'));
     await tester.pumpAndSettle();
-    expect(find.text('该模型不支持'), findsOneWidget);
+    expect(find.text('该模型不支持'), findsNWidgets(4));
+    expect(find.text('DeepSeek 不支持'), findsNWidgets(4));
 
     await tester.enterText(
       find.byKey(const Key('model-api-key-input')),

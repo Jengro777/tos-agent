@@ -149,7 +149,11 @@ class _ModelPageState extends State<ModelPage> {
       _isLoadingModels = false;
     });
     if (selectedDefault.isNotEmpty && selectedDefault != widget.defaultModel) {
-      widget.onDefaultModelChanged?.call(selectedDefault);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && selectedDefault != widget.defaultModel) {
+          widget.onDefaultModelChanged?.call(selectedDefault);
+        }
+      });
     }
   }
 
@@ -605,7 +609,7 @@ class _ModelPageState extends State<ModelPage> {
       builder: (context) => SimpleDialog(
         title: const Text('模型服务文档'),
         children: [
-          for (final item in _ModelSupplier.values)
+          for (final item in _selectableSuppliers)
             SimpleDialogOption(
               onPressed: () => Navigator.of(context).pop(item),
               child: Row(
@@ -1574,7 +1578,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
         entry.key: List<String>.from(entry.value),
     };
     _supplier = _ModelSupplier.openAi;
-    for (final supplier in _ModelSupplier.values) {
+    for (final supplier in _selectableSuppliers) {
       if (_modelsFor(supplier).isNotEmpty) {
         _supplier = supplier;
         break;
@@ -1767,7 +1771,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                       value: _supplier,
                       enabled: !_isTesting,
                       items: [
-                        for (final supplier in _ModelSupplier.values)
+                        for (final supplier in _selectableSuppliers)
                           DropdownMenuItem(
                             value: supplier,
                             child: Row(
@@ -2109,6 +2113,8 @@ enum _ModelSupplier {
   final String? providerKey;
 }
 
+List<_ModelSupplier> get _selectableSuppliers => _ModelSupplier.values;
+
 List<_ModelCapability> _modelCapabilities(
   _ModelSupplier supplier,
   String modelName,
@@ -2120,8 +2126,8 @@ List<_ModelCapability> _modelCapabilities(
   String status(bool supported, String label) {
     if (supported) return '支持';
     if (supplier == _ModelSupplier.deepSeek) {
-      if (label == '图片理解') return '该模型不支持';
       if (label.contains('生成')) return 'DeepSeek 不支持';
+      return '该模型不支持';
     }
     return '待确认';
   }

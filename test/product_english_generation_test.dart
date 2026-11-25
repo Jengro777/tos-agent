@@ -35,6 +35,7 @@ void main() {
           return testAiAuditReply(request)!;
         }
         if (_isVision(body)) return testAiAuditReply(request)!;
+        if (_isGrounding(body)) return testAiAuditReply(request)!;
         listingCalls++;
         if (listingCalls == 1) {
           final listing = _listing()..['product_name'] = '圣诞雪花美甲贴纸';
@@ -79,6 +80,7 @@ void main() {
           return testAiAuditReply(request)!;
         }
         if (_isVision(body)) return testAiAuditReply(request)!;
+        if (_isGrounding(body)) return testAiAuditReply(request)!;
         listingCalls++;
         return _reply(body, _listing()..['product_name'] = '美甲贴纸');
       });
@@ -118,6 +120,7 @@ void main() {
           return testAiAuditReply(request)!;
         }
         if (_isVision(body)) return testAiAuditReply(request)!;
+        if (_isGrounding(body)) return testAiAuditReply(request)!;
         listingCalls++;
         if (listingCalls == 1) {
           return _reply(
@@ -266,34 +269,26 @@ void main() {
     },
   );
 
-  test(
-    'text-only model cannot return original image URLs without a vision audit',
-    () async {
-      var visionCalls = 0;
-      var copyCalls = 0;
-      final gateway = _gateway((request) async {
-        final body = _body(request);
-        if (_isVision(body)) visionCalls++;
-        if (_isCopyAudit(body)) copyCalls++;
-        return testAiAuditReply(request) ??
-            _reply(body, _listing(images: [_plain]));
-      });
-      addTearDown(gateway.close);
+  test('DeepSeek is blocked before it can guess from an image URL', () async {
+    var calls = 0;
+    final gateway = _gateway((request) async {
+      calls++;
+      return _reply(_body(request), _listing(images: [_plain]));
+    });
+    addTearDown(gateway.close);
 
-      final generated = await _generate(
-        gateway,
-        source: 'Nail art. $_plain',
-        model: 'deepseek-flash',
-      );
-
-      expect(visionCalls, 0);
-      expect(copyCalls, 1);
-      expect(generated.json['carousel_images'], isEmpty);
-      expect(generated.json['detail_images'], isEmpty);
-      expect(generated.product.mediaImageUrls, isEmpty);
-      expect(generated.verifiedSourceUploads, isEmpty);
-    },
-  );
+    await expectLater(
+      _generate(gateway, source: 'Nail art. $_plain', model: 'deepseek-v4-pro'),
+      throwsA(
+        isA<AiGatewayException>().having(
+          (error) => error.message,
+          'message',
+          contains('DeepSeek 仅支持文本 AI 编辑'),
+        ),
+      ),
+    );
+    expect(calls, 0);
+  });
 
   test(
     'only inspected local originals enter the automatic publishing allowlist',
@@ -432,6 +427,15 @@ Map<String, dynamic> _body(http.Request request) =>
 bool _isVision(Map body) =>
     (body['payload']['text'] as Map?)?['format']?['name'] ==
     'product_image_language_inspection';
+
+bool _isGrounding(Map body) {
+  final payload = body['payload'] as Map;
+  final instructions =
+      payload['instructions'] ??
+      (payload['messages'] as List?)?.first['content'] ??
+      '';
+  return (instructions as String).contains('PRODUCT_SOURCE_GROUNDING_AUDIT');
+}
 
 bool _isCopyAudit(Map body) {
   final payload = body['payload'] as Map;

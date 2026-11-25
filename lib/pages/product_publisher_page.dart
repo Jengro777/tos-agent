@@ -8,11 +8,14 @@ import '../models/ai_optimization.dart';
 import '../models/merchant_catalog.dart';
 import '../models/merchant_product.dart';
 import '../models/model_capabilities.dart';
+import '../models/model_availability.dart';
+import '../models/product_media_image.dart';
 import '../models/seller_account.dart';
 import '../models/sku_spec_image.dart';
 import '../services/ai_gateway_service.dart';
 import '../services/gemini_response.dart';
 import '../services/product_generation_service.dart';
+import '../services/product_image_language_service.dart';
 import '../services/product_material_validation.dart';
 import '../services/upload_types.dart';
 import '../services/merchant_api_service.dart';
@@ -236,6 +239,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
 
   Future<void> _startAnalysis() async {
     if (_isAnalyzing) return;
+    if (isDeepSeekModel(_defaultModel)) {
+      _showMessage('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型');
+      return;
+    }
     final materials = _materialPanelKey.currentState;
     if (!hasProductImageMaterial(
       sourceDescription: materials?.sourceDescription ?? '',
@@ -521,6 +528,92 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     }
     final session = await widget.onEnsureActiveStore?.call() ?? store;
     return _merchantService(session).loadCategorySpecification(categoryId);
+  }
+
+  Future<PickedUpload> _generateProductMediaImage(
+    ProductMediaImageRequest request,
+  ) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const MerchantApiException('请先登录并选择店铺');
+    }
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    final service = _merchantService(session);
+    final option = _modelOptions.firstWhere(
+      (item) => item.model == _defaultModel,
+      orElse: () => _fallbackModelOption(_defaultModel),
+    );
+    final provider = switch (option.provider) {
+      'OpenAI' => 'openai',
+      '千问' => 'qwen',
+      '智谱' => 'zhipu',
+      'Gemini' => 'gemini',
+      _ => throw AiGatewayException(
+        '${option.provider} 暂不支持图片生成，请切换为 OpenAI、千问、智谱或 Gemini 模型',
+      ),
+    };
+    var referenceImageUrl = request.referenceImageUrls.firstOrNull;
+    final referenceUpload =
+        request.referenceUpload ??
+        _verifiedSourceUploads
+            .where((file) => file.isImage && file.bytes != null)
+            .firstOrNull;
+    if (referenceImageUrl == null &&
+        referenceUpload?.bytes != null &&
+        referenceUpload!.bytes!.isNotEmpty) {
+      referenceImageUrl = await service.uploadProductImage(referenceUpload);
+    }
+    if (referenceImageUrl == null || referenceImageUrl.trim().isEmpty) {
+      throw const AiGatewayException('请先上传一张真实商品参考图，再生成商品图片');
+    }
+    final generated = await _aiGateway.generateImage(
+      session: session,
+      prompt: request.prompt,
+      referenceImageUrl: referenceImageUrl,
+      provider: provider,
+    );
+    final mimeType =
+        const {
+          'image/png',
+          'image/jpeg',
+          'image/webp',
+        }.contains(generated.mimeType)
+        ? generated.mimeType
+        : 'image/png';
+    final generatedDataUrl =
+        'data:$mimeType;base64,${base64Encode(generated.bytes)}';
+    final approved = await ProductImageLanguageService(gateway: _aiGateway)
+        .verify(
+          session: session,
+          model: _defaultModel,
+          provider: provider,
+          supportsVision: true,
+          imageUrls: [generatedDataUrl],
+          allowEnglishText: false,
+        );
+    if (!approved.contains(generatedDataUrl)) {
+      throw const AiGatewayException('AI 生成的图片未通过无文字检查，未填入表单。请调整参考图后重试。');
+    }
+    final extension = switch (generated.mimeType) {
+      'image/jpeg' => 'jpg',
+      'image/webp' => 'webp',
+      _ => 'png',
+    };
+    final upload = PickedUpload(
+      name:
+          '${request.kind.name}-${DateTime.now().millisecondsSinceEpoch}.$extension',
+      size: generated.bytes.length,
+      kind: UploadKind.image,
+      bytes: generated.bytes,
+    );
+    final url = await service.uploadProductImage(upload);
+    return PickedUpload(
+      name: upload.name,
+      size: upload.size,
+      kind: upload.kind,
+      bytes: generated.bytes,
+      previewUrl: url,
+    );
   }
 
   Future<PickedUpload> _generateSkuSpecImage(
@@ -969,6 +1062,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               categoryRateLoader: _loadCategoryRate,
                               categorySpecificationLoader:
                                   _loadCategorySpecification,
+                              productMediaImageGenerator:
+                                  _generateProductMediaImage,
                               skuSpecImageGenerator: _generateSkuSpecImage,
                               productVideoGenerator: _generateProductVideo,
                               productVideoAnalyzer: _analyzeProductVideo,
@@ -1030,6 +1125,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   brands: _brands,
                   categoryRateLoader: _loadCategoryRate,
                   categorySpecificationLoader: _loadCategorySpecification,
+                  productMediaImageGenerator: _generateProductMediaImage,
                   skuSpecImageGenerator: _generateSkuSpecImage,
                   productVideoGenerator: _generateProductVideo,
                   productVideoAnalyzer: _analyzeProductVideo,

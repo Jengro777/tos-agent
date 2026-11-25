@@ -215,7 +215,7 @@ test('bounds actual request bytes even without Content-Length', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('DeepSeek continues to reject image content rather than dropping it', async () => {
+test('DeepSeek rejects image content instead of dropping it', async () => {
   const calls = mockUpstream();
   const response = await onRequestPost(context({
     provider: 'deepseek', model: 'deepseek-flash',

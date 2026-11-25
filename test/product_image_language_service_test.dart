@@ -230,6 +230,26 @@ void main() {
       );
     },
   );
+
+  test('generated image audit can require no visible text at all', () async {
+    final gateway = _gateway(
+      (_) async => _reply([
+        _inspection(0, 'english_only', text: 'English label'),
+        _inspection(1, 'no_text'),
+      ]),
+    );
+    addTearDown(gateway.close);
+
+    final approved = await ProductImageLanguageService(gateway: gateway).verify(
+      session: authenticatedTestStore,
+      model: 'gpt-5.1',
+      supportsVision: true,
+      imageUrls: [_first, _second],
+      allowEnglishText: false,
+    );
+
+    expect(approved, {_second});
+  });
 }
 
 Future<Set<String>> _verify(AiGatewayService gateway, List<String> images) =>

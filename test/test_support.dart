@@ -334,7 +334,14 @@ http.Response? testAiAuditReply(http.Request request) {
       ? ((payload['text'] as Map)['format'] as Map)['name']
       : null;
   final Map<String, dynamic> result;
-  if (instructions.contains('PRODUCT_COPY_LANGUAGE_AUDIT')) {
+  if (instructions.contains('PRODUCT_SOURCE_GROUNDING_AUDIT')) {
+    result = {
+      'matches_source': true,
+      'category_matches_source': true,
+      'confidence': 'high',
+      'issues': <String>[],
+    };
+  } else if (instructions.contains('PRODUCT_COPY_LANGUAGE_AUDIT')) {
     result = {'english_only': true, 'invalid_paths': <String>[]};
   } else if (formatName == 'product_image_language_inspection' ||
       instructions.contains('PRODUCT_IMAGE_LANGUAGE_AUDIT') ||

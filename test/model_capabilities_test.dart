@@ -1,23 +1,25 @@
 import 'package:ai_product_publisher/models/model_capabilities.dart';
+import 'package:ai_product_publisher/models/model_availability.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'DeepSeek models require confirmation for image and video generation',
-    () {
-      final capabilities = ModelCapabilities.resolve(
-        provider: '深度求索',
-        model: 'deepseek-flash',
-      );
+  test('DeepSeek remains text-only with no media capabilities', () {
+    final capabilities = ModelCapabilities.resolve(
+      provider: '深度求索',
+      model: 'deepseek-flash',
+    );
 
-      expect(capabilities.imageUnderstanding, isTrue);
-      expect(capabilities.videoUnderstanding, isTrue);
-      expect(capabilities.imageGeneration, isFalse);
-      expect(capabilities.videoGeneration, isFalse);
-      expect(capabilities.supportsGeneration, isFalse);
-      expect(capabilities.unsupportedGenerationCapabilities, ['图片生成', '视频生成']);
-    },
-  );
+    expect(capabilities.imageUnderstanding, isFalse);
+    expect(capabilities.videoUnderstanding, isFalse);
+    expect(capabilities.imageGeneration, isFalse);
+    expect(capabilities.videoGeneration, isFalse);
+    expect(capabilities.supportsGeneration, isFalse);
+    expect(capabilities.unsupportedGenerationCapabilities, ['图片生成', '视频生成']);
+    expect(
+      isDeepSeekSelection(provider: 'deepseek', model: 'deepseek-flash'),
+      isTrue,
+    );
+  });
 
   test('OpenAI models support image and video generation', () {
     final capabilities = ModelCapabilities.resolve(

@@ -29,6 +29,51 @@ const _source = '''<h1>正祥圣诞节雪花白色烫银美甲贴纸</h1>
 <img src="$_imageUrl">''';
 
 void main() {
+  testWidgets('new publisher form starts without a demo product', (
+    tester,
+  ) async {
+    _setView(tester);
+    final gateway = _gateway((_) async => _modelReply(_nailListing()));
+    addTearDown(gateway.close);
+    await tester.pumpWidget(_host(gateway));
+    await tester.pumpAndSettle();
+
+    final product = _snapshot(tester);
+    expect(product.productName, isEmpty);
+    expect(product.title, isEmpty);
+    expect(product.skus, isEmpty);
+    expect(product.mediaImageUrls, isEmpty);
+    expect(product.detailImageUrls, isEmpty);
+    expect(find.textContaining('SoundMax'), findsNothing);
+    expect(find.textContaining('Bluetooth Earbuds'), findsNothing);
+  });
+
+  testWidgets('keeps DeepSeek for text editing but blocks product generation', (
+    tester,
+  ) async {
+    _setView(tester);
+    Map<String, dynamic>? generationRequest;
+    final gateway = _gateway((request) async {
+      generationRequest = jsonDecode(request.body) as Map<String, dynamic>;
+      return _modelReply(_nailListing());
+    });
+    addTearDown(gateway.close);
+    await tester.pumpWidget(_host(gateway, model: 'deepseek-v4-pro'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('deepseek-v4-pro'), findsOneWidget);
+
+    await _startGeneration(tester);
+    await tester.pumpAndSettle();
+
+    expect(generationRequest, isNull);
+    expect(
+      find.text('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型'),
+      findsOneWidget,
+    );
+    expect(find.text('AI 分析已完成'), findsNothing);
+  });
+
   for (final source in [
     '',
     '商品说明：圣诞雪花美甲贴纸，0.95元，五款规格。',
@@ -51,7 +96,7 @@ void main() {
         }),
       );
       addTearDown(gateway.close);
-      await tester.pumpWidget(_host(gateway, model: 'deepseek-flash'));
+      await tester.pumpWidget(_host(gateway, model: 'glm-5.3-flash'));
       await tester.pumpAndSettle();
       await tester.enterText(
         _field('product-name-input'),
@@ -137,11 +182,19 @@ void main() {
       payload['instructions'],
       contains('Custom saved product system prompt'),
     );
-    final input = jsonDecode(payload['input'] as String) as Map;
+    final requestInput = payload['input'] as List;
+    final content = requestInput.single['content'] as List;
+    final input = jsonDecode(content.first['text'] as String) as Map;
     expect(input['user_instructions'], userPrompt);
     expect(input['source_material'], _source);
     expect(input['available_categories'], contains(_nailCategory));
     expect(input['available_brands'], contains('正祥'));
+    expect(
+      content
+          .where((part) => part['type'] == 'input_image')
+          .single['image_url'],
+      _imageUrl,
+    );
 
     final product = _snapshot(tester);
     expect(product.productName, 'Christmas Snowflake Nail Stickers');

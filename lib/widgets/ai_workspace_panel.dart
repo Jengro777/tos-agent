@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
+import '../models/product_media_image.dart';
 import '../models/sku_spec_image.dart';
 import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
@@ -43,6 +44,7 @@ class AiWorkspacePanel extends StatefulWidget {
     this.brands = const [],
     this.categoryRateLoader,
     this.categorySpecificationLoader,
+    this.productMediaImageGenerator,
     this.skuSpecImageGenerator,
     this.productVideoGenerator,
     this.productVideoAnalyzer,
@@ -82,6 +84,8 @@ class AiWorkspacePanel extends StatefulWidget {
   categoryRateLoader;
   final Future<MerchantCategorySpecification?> Function(String categoryId)?
   categorySpecificationLoader;
+  final Future<PickedUpload> Function(ProductMediaImageRequest request)?
+  productMediaImageGenerator;
   final Future<PickedUpload> Function(SkuSpecImageRequest request)?
   skuSpecImageGenerator;
   final Future<String> Function(String prompt, String? referenceImageUrl)?
@@ -140,6 +144,7 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 brands: widget.brands,
                 categoryRateLoader: widget.categoryRateLoader,
                 categorySpecificationLoader: widget.categorySpecificationLoader,
+                productMediaImageGenerator: widget.productMediaImageGenerator,
                 skuSpecImageGenerator: widget.skuSpecImageGenerator,
                 productVideoGenerator: widget.productVideoGenerator,
                 productVideoAnalyzer: widget.productVideoAnalyzer,

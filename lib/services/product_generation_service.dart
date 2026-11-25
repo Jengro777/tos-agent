@@ -2,14 +2,18 @@ import 'dart:convert';
 
 import '../models/generated_product.dart';
 import '../models/merchant_product.dart';
+import '../models/model_availability.dart';
+import '../models/model_capabilities.dart';
 import '../models/product_output_policy.dart';
 import '../models/seller_account.dart';
 import '../widgets/prompt_editor_dialog.dart';
 import 'ai_gateway_service.dart';
 import 'gemini_response.dart';
 import 'product_copy_language_service.dart';
+import 'product_grounding_service.dart';
 import 'product_image_language_service.dart';
 import 'product_material_validation.dart';
+import 'structured_image_inputs.dart';
 import 'structured_model_request.dart';
 import 'upload_types.dart';
 
@@ -29,17 +33,18 @@ class ProductGenerationService {
     required List<MerchantBrand> brands,
     String systemPrompt = defaultPublishProductSystemPrompt,
   }) async {
+    if (isDeepSeekModel(model) ||
+        (provider != null && isDeepSeekProvider(provider))) {
+      throw const AiGatewayException(
+        'DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型',
+      );
+    }
     final resolvedProvider = _provider(model, provider: provider);
     final textMaterials = <String>[sourceDescription];
     final images = <String>[];
     final imageUploads = <PickedUpload, String>{};
     for (final upload in uploads) {
       if (upload.isImage) {
-        if (resolvedProvider == StructuredModelProvider.deepSeek) {
-          throw const AiGatewayException(
-            '当前生成接口不支持此模型的图片输入，请切换支持视觉的 OpenAI、千问、智谱或 Gemini 模型，或使用包含图片链接的文字素材',
-          );
-        }
         final input = _imageInput(upload);
         images.add(input);
         imageUploads[upload] = input;
@@ -56,14 +61,27 @@ class ProductGenerationService {
     )) {
       throw const AiGatewayException(productImageRequiredMessage);
     }
-    if (images.length > 20) {
-      throw const AiGatewayException('单次最多分析 20 张图片，请减少素材后重试');
-    }
-    if (utf8.encode(jsonEncode(images)).length > 10 * 1024 * 1024) {
-      throw const AiGatewayException('图片素材过大，请压缩图片后重试');
+    final supportsVision = _supportsImageUnderstanding(resolvedProvider, model);
+    if (!supportsVision) {
+      throw const AiGatewayException(
+        '当前模型不能读取商品图片。请切换到支持图片输入的 OpenAI、千问、智谱或 Gemini 模型后重试。',
+      );
     }
     final candidateUrls = productMaterialImageUrls(material).toSet()
       ..addAll(images.where((url) => url.startsWith('https://')));
+    final visualInputs = <String>{
+      ...images,
+      ...candidateUrls,
+    }.toList(growable: false);
+    if (images.length > 20) {
+      throw const AiGatewayException('单次最多分析 20 张图片，请减少素材后重试');
+    }
+    if (visualInputs.length > 20) {
+      throw const AiGatewayException('商品图片超过 20 张，无法可靠识别。请删除多余素材后重试。');
+    }
+    if (utf8.encode(jsonEncode(visualInputs)).length > 10 * 1024 * 1024) {
+      throw const AiGatewayException('图片素材过大，请压缩图片后重试');
+    }
     final verifiedInputs = await ProductImageLanguageService(gateway: gateway)
         .verify(
           session: session,
@@ -75,8 +93,8 @@ class ProductGenerationService {
             StructuredModelProvider.zhipu => 'zhipu',
             StructuredModelProvider.gemini => 'gemini',
           },
-          supportsVision: resolvedProvider != StructuredModelProvider.deepSeek,
-          imageUrls: {...candidateUrls, ...images}.toList(),
+          supportsVision: supportsVision,
+          imageUrls: visualInputs,
         );
     final verifiedUrls = candidateUrls.intersection(verifiedInputs);
     final verifiedUploads = [
@@ -121,6 +139,7 @@ class ProductGenerationService {
     };
     List<String> invalidPaths = const [];
     Map<String, dynamic>? previous;
+    List<String> groundingIssues = const [];
     for (var attempt = 0; attempt < 2; attempt++) {
       final request = StructuredModelRequestBuilder.build(
         provider: resolvedProvider,
@@ -138,82 +157,24 @@ class ProductGenerationService {
                   'source facts, platform IDs, source SKU codes and verified URLs. '
                   'Do not add images or claim to translate image pixels.',
             },
+          if (groundingIssues.isNotEmpty)
+            'required_source_correction': {
+              'issues': groundingIssues,
+              'instruction':
+                  'Regenerate the listing from the actual source material and '
+                  'attached images. Correct the product identity and category. '
+                  'Do not use the previous response or category candidates as '
+                  'product facts.',
+            },
         }),
         purpose: StructuredModelPurpose.publishProduct,
       );
       final payload = Map<String, dynamic>.from(request.payload);
-      if (images.isNotEmpty) {
-        if (resolvedProvider == StructuredModelProvider.zhipu) {
-          final messages = (payload['messages'] as List)
-              .map((message) => Map<String, dynamic>.from(message as Map))
-              .toList(growable: false);
-          final userIndex = messages.lastIndexWhere(
-            (message) => message['role'] == 'user',
-          );
-          if (userIndex < 0) {
-            throw const AiGatewayException('AI 请求缺少用户消息');
-          }
-          messages[userIndex] = {
-            'role': 'user',
-            'content': [
-              {'type': 'text', 'text': messages[userIndex]['content']},
-              for (final url in images)
-                {
-                  'type': 'image_url',
-                  'image_url': {'url': url},
-                },
-            ],
-          };
-          payload['messages'] = messages;
-        } else if (resolvedProvider == StructuredModelProvider.gemini) {
-          final contents = (payload['contents'] as List)
-              .map((content) => Map<String, dynamic>.from(content as Map))
-              .toList(growable: false);
-          final userIndex = contents.lastIndexWhere(
-            (content) => content['role'] == 'user',
-          );
-          if (userIndex < 0) {
-            throw const AiGatewayException('AI 请求缺少用户消息');
-          }
-          final parts = (contents[userIndex]['parts'] as List)
-              .map((part) => Map<String, dynamic>.from(part as Map))
-              .toList(growable: true);
-          for (final url in images) {
-            if (url.startsWith('data:')) {
-              final comma = url.indexOf(',');
-              final header = comma < 0 ? '' : url.substring(5, comma);
-              final data = comma < 0 ? '' : url.substring(comma + 1);
-              final mimeType = header.split(';').first;
-              if (!mimeType.startsWith('image/') || data.isEmpty) {
-                throw const AiGatewayException('Gemini 图片素材格式无效');
-              }
-              parts.add({
-                'inline_data': {'mime_type': mimeType, 'data': data},
-              });
-            } else {
-              parts.add({
-                'file_data': {
-                  'mime_type': _imageMimeType(url),
-                  'file_uri': url,
-                },
-              });
-            }
-          }
-          contents[userIndex] = {...contents[userIndex], 'parts': parts};
-          payload['contents'] = contents;
-        } else {
-          payload['input'] = [
-            {
-              'role': 'user',
-              'content': [
-                {'type': 'input_text', 'text': payload['input']},
-                for (final url in images)
-                  {'type': 'input_image', 'image_url': url, 'detail': 'auto'},
-              ],
-            },
-          ];
-        }
-      }
+      attachStructuredImageInputs(
+        payload: payload,
+        provider: providerName,
+        images: visualInputs,
+      );
       if (utf8.encode(jsonEncode(payload)).length > 12 * 1024 * 1024) {
         throw const AiGatewayException('AI 素材内容过大，请减少图片或压缩图片后重试');
       }
@@ -249,6 +210,24 @@ class ProductGenerationService {
         previous = sanitized;
         continue;
       }
+      final grounding = await ProductGroundingService(gateway: gateway).audit(
+        session: session,
+        model: model,
+        provider: providerName,
+        sourceMaterial: material,
+        images: visualInputs,
+        listing: sanitized,
+      );
+      if (!grounding.isSafeToUse) {
+        groundingIssues = <String>{
+          ...grounding.issues,
+          if (!grounding.matchesSource) '生成内容与源商品不一致',
+          if (!grounding.categoryMatchesSource) '所选类目与源商品不匹配',
+          if (grounding.confidence == 'low') '无法高置信度确认商品身份',
+        }.toList(growable: false);
+        previous = sanitized;
+        continue;
+      }
       try {
         final parsed = GeneratedProduct.fromJson(
           sanitized,
@@ -265,6 +244,12 @@ class ProductGenerationService {
       } on FormatException catch (error) {
         throw AiGatewayException(error.message);
       }
+    }
+    if (groundingIssues.isNotEmpty) {
+      throw AiGatewayException(
+        '商品身份或类目审核未通过，已阻止回填。请检查素材后重试'
+        '（${groundingIssues.join('；')}）',
+      );
     }
     throw AiGatewayException(
       '商品文案英文校验未通过，已阻止回填。请重试（${invalidPaths.join(', ')}）',
@@ -303,14 +288,20 @@ StructuredModelProvider _provider(String model, {String? provider}) {
   throw AiGatewayException('模型「$model」尚未配置真实 AI 服务');
 }
 
-String _imageMimeType(String url) {
-  final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
-  if (path.endsWith('.png')) return 'image/png';
-  if (path.endsWith('.webp')) return 'image/webp';
-  if (path.endsWith('.heic')) return 'image/heic';
-  if (path.endsWith('.heif')) return 'image/heif';
-  if (path.endsWith('.gif')) return 'image/gif';
-  return 'image/jpeg';
+bool _supportsImageUnderstanding(
+  StructuredModelProvider provider,
+  String model,
+) {
+  return ModelCapabilities.resolve(
+    provider: switch (provider) {
+      StructuredModelProvider.openAi => 'OpenAI',
+      StructuredModelProvider.qwen => '千问',
+      StructuredModelProvider.deepSeek => '深度求索',
+      StructuredModelProvider.zhipu => '智谱',
+      StructuredModelProvider.gemini => 'Gemini',
+    },
+    model: model,
+  ).imageUnderstanding;
 }
 
 String _textUpload(PickedUpload upload) {

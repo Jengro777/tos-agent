@@ -18,6 +18,7 @@ class ProductImageLanguageService {
     required bool supportsVision,
     required List<String> imageUrls,
     String provider = 'openai',
+    bool allowEnglishText = true,
   }) async {
     if (!supportsVision) return const {};
 
@@ -29,7 +30,15 @@ class ProductImageLanguageService {
       final bytes = utf8.encode(image).length;
       if (bytes > _maxBatchImageBytes) continue;
       if (batch.length == 20 || batchBytes + bytes > _maxBatchImageBytes) {
-        approved.addAll(await _verifyBatch(session, model, provider, batch));
+        approved.addAll(
+          await _verifyBatch(
+            session,
+            model,
+            provider,
+            batch,
+            allowEnglishText: allowEnglishText,
+          ),
+        );
         batch.clear();
         batchBytes = 0;
       }
@@ -37,7 +46,15 @@ class ProductImageLanguageService {
       batchBytes += bytes;
     }
     if (batch.isNotEmpty) {
-      approved.addAll(await _verifyBatch(session, model, provider, batch));
+      approved.addAll(
+        await _verifyBatch(
+          session,
+          model,
+          provider,
+          batch,
+          allowEnglishText: allowEnglishText,
+        ),
+      );
     }
     return Set.unmodifiable(approved);
   }
@@ -46,10 +63,11 @@ class ProductImageLanguageService {
     SellerSession session,
     String model,
     String provider,
-    List<String> images,
-  ) async {
+    List<String> images, {
+    required bool allowEnglishText,
+  }) async {
     try {
-      final usesChatCompletions = provider == 'zhipu';
+      final usesChatCompletions = provider == 'deepseek' || provider == 'zhipu';
       final usesGemini = provider == 'gemini';
       final reply = await gateway.chat(
         session: session,
@@ -198,7 +216,8 @@ class ProductImageLanguageService {
         final detectedText = result['detected_text'] as String;
         if (classification == 'no_text' && detectedText.trim().isEmpty) {
           approved.add(images[index]);
-        } else if (classification == 'english_only' &&
+        } else if (allowEnglishText &&
+            classification == 'english_only' &&
             detectedText.trim().isNotEmpty &&
             !_containsNonLatinLetters(detectedText)) {
           approved.add(images[index]);

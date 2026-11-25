@@ -385,6 +385,36 @@ test('lists OpenAI models with the entered personal key', async () => {
   assert.equal(JSON.stringify(body).includes('sk-personal-openai-key'), false);
 });
 
+test('lists DeepSeek models with the entered personal key', async () => {
+  const called = [];
+  globalThis.fetch = async (url, init) => {
+    called.push({ url: String(url), headers: init.headers });
+    return Response.json({
+      object: 'list',
+      data: [
+        { id: 'deepseek-flash', object: 'model', owned_by: 'deepseek' },
+      ],
+    });
+  };
+  const response = await onRequestPost(postContext({
+    provider: 'deepseek',
+    apiKey: 'sk-personal-deepseek-key',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(called[0].url, 'https://api.deepseek.com/models');
+  assert.equal(
+    called[0].headers.Authorization,
+    'Bearer sk-personal-deepseek-key',
+  );
+  assert.deepEqual(
+    body.providers.deepseek.models.map((model) => model.id),
+    ['deepseek-flash'],
+  );
+  assert.equal(JSON.stringify(body).includes('sk-personal-deepseek-key'), false);
+});
+
 test('still lists models when permission lookup is unavailable', async () => {
   globalThis.fetch = async (url) => {
     if (String(url).includes('/permissions')) {
