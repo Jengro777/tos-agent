@@ -393,6 +393,56 @@ void main() {
     },
   );
 
+  test('compacts oversized page HTML before generating', () async {
+    late Map<String, dynamic> captured;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return _reply({
+          'status': 'completed',
+          'output': [
+            {
+              'type': 'message',
+              'content': [
+                {'type': 'output_text', 'text': jsonEncode(_nailListing())},
+              ],
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+    final oversized =
+        '<html><head><style>${'body{color:red}' * 20000}</style></head>'
+        '<body>$_source<div class="${'menu-item' * 20000}">Product details</div>'
+        '</body></html>';
+
+    final generated = await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'gpt-5.2-astra',
+      userPrompt: 'Generate a listing',
+      sourceDescription: oversized,
+      uploads: const [],
+      categories: _categories,
+      brands: _brands,
+    );
+
+    final payload = captured['payload'] as Map;
+    final input = jsonDecode(
+      ((payload['input'] as List).single['content'] as List).first['text']
+          as String,
+    ) as Map;
+    final sourceMaterial = input['source_material'] as String;
+    expect(sourceMaterial.length, lessThan(100000));
+    expect(sourceMaterial, contains('正祥跨境圣诞节雪花白色烫银美甲贴纸'));
+    expect(sourceMaterial, isNot(contains('body{color:red}')));
+    expect(generated.warnings.join('\n'), contains('已清理 HTML、脚本和重复页面结构'));
+    expect(generated.product.productName, contains('Nail Stickers'));
+  });
+
   test(
     'Qwen receives image bytes through Responses and parses output text',
     () async {

@@ -178,7 +178,10 @@ test('rejects malformed image payloads without calling the provider', async () =
 test('applies text and message-count limits to multimodal input', async () => {
   const calls = mockUpstream();
   const cases = [
-    [{ role: 'user', content: [{ type: 'input_text', text: 'a'.repeat(200001) }] }],
+    [{
+      role: 'user',
+      content: [{ type: 'input_text', text: 'a'.repeat(1_000_001) }],
+    }],
     Array.from({ length: 31 }, () => ({
       role: 'user', content: [{ type: 'input_text', text: 'image' }],
     })),
@@ -188,6 +191,24 @@ test('applies text and message-count limits to multimodal input', async () => {
     assert.equal(response.status, 400);
   }
   assert.equal(calls.length, 0);
+});
+
+test('accepts long visual prompts and keeps DeepSeek at its own text budget', async () => {
+  const calls = mockUpstream();
+  const openAi = await onRequestPost(
+    context(openAiRequest('a'.repeat(300_000))),
+  );
+  assert.equal(openAi.status, 200);
+
+  const deepSeek = await onRequestPost(context({
+    provider: 'deepseek',
+    model: 'deepseek-flash',
+    payload: {
+      messages: [{ role: 'user', content: 'a'.repeat(200_001) }],
+    },
+  }));
+  assert.equal(deepSeek.status, 400);
+  assert.equal(calls.length, 1);
 });
 
 test('uses model-specific image limits and trims excess media defensively', async () => {

@@ -14,6 +14,7 @@ import 'product_copy_language_service.dart';
 import 'product_grounding_service.dart';
 import 'product_image_language_service.dart';
 import 'product_material_validation.dart';
+import 'product_source_material.dart';
 import 'structured_image_inputs.dart';
 import 'structured_model_request.dart';
 import 'upload_types.dart';
@@ -57,22 +58,24 @@ class ProductGenerationService {
         textMaterials.add(_textUpload(upload));
       }
     }
-    final material = textMaterials
+    final rawMaterial = textMaterials
         .where((part) => part.trim().isNotEmpty)
         .join('\n\n');
     if (!hasProductImageMaterial(
-      sourceDescription: material,
+      sourceDescription: rawMaterial,
       uploads: uploads,
     )) {
       throw const AiGatewayException(productImageRequiredMessage);
     }
+    final preparedMaterial = prepareProductSourceMaterial(rawMaterial);
+    final material = preparedMaterial.text;
     final supportsVision = _supportsImageUnderstanding(resolvedProvider, model);
     if (!supportsVision) {
       throw const AiGatewayException(
         '当前模型不能读取商品图片。请切换到支持图片输入的 OpenAI、千问、智谱或 Gemini 模型后重试。',
       );
     }
-    final candidateUrls = productMaterialImageUrls(material).toSet()
+    final candidateUrls = productMaterialImageUrls(rawMaterial).toSet()
       ..addAll(images.where((url) => url.startsWith('https://')));
     final allVisualInputs = <String>{
       ...images,
@@ -130,6 +133,9 @@ class ProductGenerationService {
         '部分素材图片含非英文文字或无法确认文字语言，已排除；未通过检查的原图不会自动发布。',
       if (videoUploads.isNotEmpty)
         '已保留 ${videoUploads.length} 个视频素材，商品文案生成不会读取视频；可在后续视频生成或视频理解时继续使用。',
+      if (preparedMaterial.compacted)
+        '原始素材较长，已清理 HTML、脚本和重复页面结构后继续生成'
+            '（${preparedMaterial.originalCharacters} → ${material.length} 字符）。',
     ];
     final providerName = switch (resolvedProvider) {
       StructuredModelProvider.openAi => 'openai',

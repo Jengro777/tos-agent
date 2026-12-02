@@ -1,23 +1,27 @@
 const maxRequestBytes = 12 * 1024 * 1024;
-const maxPromptCharacters = 200_000;
+const defaultMaxPromptCharacters = 200_000;
 const maxContentParts = 10_000;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
 const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
 
-function mediaInputLimits(provider) {
+function inputLimits(provider) {
   switch (provider) {
     case 'openai':
-      return { images: 1500, videos: 0 };
+      return { images: 1500, videos: 0, promptCharacters: 1_000_000 };
     case 'qwen':
       // Qwen allows more URL images, but Base64 uploads are capped separately.
-      return { images: 250, videos: 0 };
+      return { images: 250, videos: 0, promptCharacters: 1_000_000 };
     case 'zhipu':
-      return { images: 20, videos: 4 };
+      return { images: 20, videos: 4, promptCharacters: 1_000_000 };
     case 'gemini':
-      return { images: 3600, videos: 4 };
+      return { images: 3600, videos: 4, promptCharacters: 1_000_000 };
     default:
-      return { images: 0, videos: 0 };
+      return {
+        images: 0,
+        videos: 0,
+        promptCharacters: defaultMaxPromptCharacters,
+      };
   }
 }
 
@@ -214,8 +218,8 @@ function openAiInput(input, instructions, limits) {
   let totalCharacters = instructions.length;
   if (typeof input === 'string') {
     totalCharacters += input.length;
-    if (totalCharacters > maxPromptCharacters) {
-      throw new Error('AI request is too large');
+    if (totalCharacters > limits.promptCharacters) {
+      throw new Error('AI 文本素材超过模型输入上限，请精简后重试');
     }
     return input;
   }
@@ -272,8 +276,8 @@ function openAiInput(input, instructions, limits) {
     });
     return { role: message.role, content };
   });
-  if (totalCharacters > maxPromptCharacters) {
-    throw new Error('AI request is too large');
+  if (totalCharacters > limits.promptCharacters) {
+    throw new Error('AI 文本素材超过模型输入上限，请精简后重试');
   }
   return messages;
 }
@@ -463,8 +467,8 @@ function geminiPayload(payload, maxOutputTokens, limits) {
       }),
     };
   }
-  if (counters.characters > maxPromptCharacters) {
-    throw new Error('AI request is too large');
+  if (counters.characters > limits.promptCharacters) {
+    throw new Error('AI 文本素材超过模型输入上限，请精简后重试');
   }
 
   const generationConfig = { maxOutputTokens };
@@ -509,7 +513,7 @@ function geminiPayload(payload, maxOutputTokens, limits) {
   };
 }
 
-function deepSeekPayload(payload, model, maxOutputTokens) {
+function deepSeekPayload(payload, model, maxOutputTokens, limits) {
   if (!Array.isArray(payload.messages) || payload.messages.length === 0) {
     throw new Error('DeepSeek payload requires messages');
   }
@@ -527,8 +531,8 @@ function deepSeekPayload(payload, model, maxOutputTokens) {
     totalCharacters += content.length;
     return { role, content };
   });
-  if (totalCharacters > maxPromptCharacters) {
-    throw new Error('AI request is too large');
+  if (totalCharacters > limits.promptCharacters) {
+    throw new Error('AI 文本素材超过模型输入上限，请精简后重试');
   }
 
   const result = { model, messages, max_tokens: maxOutputTokens };
@@ -640,8 +644,8 @@ function zhipuPayload(payload, model, maxOutputTokens, limits) {
     });
     return { role: message.role, content };
   });
-  if (totalCharacters > maxPromptCharacters) {
-    throw new Error('AI request is too large');
+  if (totalCharacters > limits.promptCharacters) {
+    throw new Error('AI 文本素材超过模型输入上限，请精简后重试');
   }
 
   const result = { model, messages, max_tokens: maxOutputTokens };
@@ -744,17 +748,17 @@ async function chat({ request, env }) {
     16000,
     1200,
   );
-  const mediaLimits = mediaInputLimits(provider);
+  const limits = inputLimits(provider);
   let upstreamPayload;
   try {
     upstreamPayload =
       provider === 'openai' || provider === 'qwen'
-        ? openAiPayload(body.payload, model, maxOutputTokens, mediaLimits)
+        ? openAiPayload(body.payload, model, maxOutputTokens, limits)
         : provider === 'gemini'
-          ? geminiPayload(body.payload, maxOutputTokens, mediaLimits)
+          ? geminiPayload(body.payload, maxOutputTokens, limits)
         : provider === 'zhipu'
-          ? zhipuPayload(body.payload, model, maxOutputTokens, mediaLimits)
-          : deepSeekPayload(body.payload, model, maxOutputTokens);
+          ? zhipuPayload(body.payload, model, maxOutputTokens, limits)
+          : deepSeekPayload(body.payload, model, maxOutputTokens, limits);
   } catch (error) {
     return jsonResponse({ error: error.message }, 400);
   }
