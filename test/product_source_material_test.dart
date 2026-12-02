@@ -2,6 +2,36 @@ import 'package:ai_product_publisher/services/product_source_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('reserves prompt and catalog space before allowing source material', () {
+    final budget = productSourceCharacterBudget(
+      systemPromptCharacters: 17000,
+      userPromptCharacters: 2000,
+      catalogCharacters: 250000,
+      combinedPromptBudget: 900000,
+    );
+
+    expect(budget, 581000);
+  });
+
+  test('always leaves a bounded source allocation', () {
+    expect(
+      productSourceCharacterBudget(
+        systemPromptCharacters: 1000000,
+        userPromptCharacters: 0,
+        catalogCharacters: 0,
+      ),
+      40000,
+    );
+    expect(
+      productSourceCharacterBudget(
+        systemPromptCharacters: 0,
+        userPromptCharacters: 0,
+        catalogCharacters: 0,
+      ),
+      800000,
+    );
+  });
+
   test('leaves ordinary source material unchanged', () {
     const source = '商品：圣诞美甲贴纸\n价格：0.95\n图片：https://x.test/a.jpg';
 

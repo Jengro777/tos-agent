@@ -10,6 +10,21 @@ class PreparedProductSourceMaterial {
   bool get compacted => text.length != originalCharacters;
 }
 
+int productSourceCharacterBudget({
+  required int systemPromptCharacters,
+  required int userPromptCharacters,
+  required int catalogCharacters,
+  int combinedPromptBudget = 900000,
+  int minimumSourceCharacters = 40000,
+  int maximumSourceCharacters = 800000,
+}) {
+  final reserved =
+      systemPromptCharacters + userPromptCharacters + catalogCharacters + 50000;
+  return (combinedPromptBudget - reserved)
+      .clamp(minimumSourceCharacters, maximumSourceCharacters)
+      .toInt();
+}
+
 /// Removes page structure that carries no product facts before model input.
 ///
 /// Small source material is returned unchanged so uploaded text, CSV and JSON

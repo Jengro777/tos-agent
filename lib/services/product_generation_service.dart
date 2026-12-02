@@ -43,6 +43,27 @@ class ProductGenerationService {
       );
     }
     final resolvedProvider = _provider(model, provider: provider);
+    final fullSystemPrompt =
+        '$systemPrompt\n\n$_sourceGroundingRules\n$_englishOutputRules';
+    final availableCategories = [for (final item in categories) item.path];
+    final availableBrands = [for (final item in brands) item.name];
+    final categoryCatalog = [
+      for (final item in categories) {'id': item.id, 'path': item.path},
+    ];
+    final brandCatalog = [
+      for (final item in brands) {'id': item.id, 'name': item.name},
+    ];
+    final catalogCharacters = jsonEncode({
+      'available_categories': availableCategories,
+      'available_brands': availableBrands,
+      'category_catalog': categoryCatalog,
+      'brand_catalog': brandCatalog,
+    }).length;
+    final sourceCharacterBudget = productSourceCharacterBudget(
+      systemPromptCharacters: fullSystemPrompt.length + 7000,
+      userPromptCharacters: userPrompt.length,
+      catalogCharacters: catalogCharacters,
+    );
     final textMaterials = <String>[sourceDescription];
     final images = <String>[];
     final imageUploads = <PickedUpload, String>{};
@@ -67,7 +88,13 @@ class ProductGenerationService {
     )) {
       throw const AiGatewayException(productImageRequiredMessage);
     }
-    final preparedMaterial = prepareProductSourceMaterial(rawMaterial);
+    final preparedMaterial = prepareProductSourceMaterial(
+      rawMaterial,
+      compactThreshold: sourceCharacterBudget < 120000
+          ? sourceCharacterBudget
+          : 120000,
+      maxCharacters: sourceCharacterBudget,
+    );
     final material = preparedMaterial.text;
     final supportsVision = _supportsImageUnderstanding(resolvedProvider, model);
     if (!supportsVision) {
@@ -163,14 +190,10 @@ class ProductGenerationService {
             'product material, product facts, user instructions, SKU data or '
             'copywriting content.',
       },
-      'available_categories': [for (final item in categories) item.path],
-      'available_brands': [for (final item in brands) item.name],
-      'category_catalog': [
-        for (final item in categories) {'id': item.id, 'path': item.path},
-      ],
-      'brand_catalog': [
-        for (final item in brands) {'id': item.id, 'name': item.name},
-      ],
+      'available_categories': availableCategories,
+      'available_brands': availableBrands,
+      'category_catalog': categoryCatalog,
+      'brand_catalog': brandCatalog,
       'source_image_urls': verifiedUrls.toList(),
       'verified_image_urls': verifiedUrls.toList(),
     };
@@ -181,8 +204,7 @@ class ProductGenerationService {
       final request = StructuredModelRequestBuilder.build(
         provider: resolvedProvider,
         model: model,
-        systemPrompt:
-            '$systemPrompt\n\n$_sourceGroundingRules\n$_englishOutputRules',
+        systemPrompt: fullSystemPrompt,
         userPrompt: jsonEncode({
           ...baseInput,
           'previous_response': ?previous,
