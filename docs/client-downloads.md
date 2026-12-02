@@ -38,9 +38,9 @@ Cloudflare 不监听 `main` 自动构建。发布入口是以下 GitHub Actions 
 5. 版本发生变化时，使用固定 Flutter SDK `3.50.0` 打包。
 6. 应用版本和所有安装包版本都从 `pubspec.yaml` 读取，不接受 Cloudflare 或
    GitHub 自动生成的其他版本号。
-7. Windows、Linux、Web 构建成功后，先上传已经由 GitHub Actions 构建好的
-   `build/web` 到 Cloudflare Pages。macOS 不参与主发布，也不阻塞此步骤。
-8. Cloudflare Pages 部署成功后，才创建 GitHub Release。
+7. Web 构建成功后，先上传已经由 GitHub Actions 构建好的 `build/web` 到
+   Cloudflare Pages；Pages 部署与 Windows、Linux 打包并行执行。
+8. GitHub Release 等待 Cloudflare Pages 部署和全部主发布包都成功后创建。
 9. 需要 macOS 时，手动运行 `Build macOS release` 工作流。它从指定 Release
    标签构建 Intel 和 Apple Silicon 包，成功后直接上传到对应的 GitHub Release。
 
@@ -93,7 +93,7 @@ CLOUDFLARE_PAGES_PROJECT=tos-agent
 
 `CLOUDFLARE_API_TOKEN` 需要 Cloudflare Pages `Edit` 权限。
 
-工作流在直接推送到 `main` 或 PR 合并产生 `main` 推送、版本号发生变化，并且所有
+工作流在直接推送到 `main` 或 PR 合并产生 `main` 推送、版本号发生变化，并且 Web
 构建成功后执行：
 
 ```bash

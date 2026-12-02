@@ -148,9 +148,9 @@ git push origin main
 
 Web 压缩包解压后的文件就是 `build/web` 的内容，可以直接交给 Cloudflare Pages
 或 Wrangler 上传。Web Release 构建固定使用正式商家环境，并将应用版本写入页面版本号。
-Cloudflare 不自行监听分支构建；GitHub Actions 在版本变化且全部构建成功后，使用固定
-Flutter `3.50.0` 生成 `build/web`。Windows、Linux、Web 构建成功后先部署 Pages，
-Cloudflare 部署成功后再创建 GitHub Release。
+Cloudflare 不自行监听分支构建；GitHub Actions 在版本变化后使用固定 Flutter
+`3.50.0` 生成 `build/web`。Web 构建成功后会立即部署 Pages，并与 Windows、Linux
+打包并行执行；Pages 和全部主发布包都成功后创建 GitHub Release。
 
 ### 手动构建并发布 macOS
 

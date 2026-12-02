@@ -269,8 +269,8 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
 
-  web:
-    name: Web static package
+  web-build:
+    name: Web build
     needs:
       - prepare
       - tag
@@ -285,7 +285,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Build Web package
+      - name: Build Web
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
@@ -311,6 +311,32 @@ jobs:
 
           bash tool/verify_web_build.sh build/web
 
+      - name: Upload Web for packaging and Cloudflare
+        uses: actions/upload-artifact@v7
+        with:
+          name: cloudflare-web
+          path: build/web
+          if-no-files-found: error
+
+  web:
+    name: Web static package
+    needs:
+      - prepare
+      - tag
+      - web-build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cloudflare-web
+          path: build/web
+
+      - name: Package Web
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
           mkdir -p dist
           (
             cd build/web
@@ -324,20 +350,11 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-      - name: Upload Web for Cloudflare
-        uses: actions/upload-artifact@v7
-        with:
-          name: cloudflare-web
-          path: build/web
-          if-no-files-found: error
-
   cloudflare:
     name: Deploy Cloudflare Pages
     needs:
       - prepare
-      - windows
-      - linux
-      - web
+      - web-build
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -372,6 +389,9 @@ jobs:
     name: Publish GitHub release
     needs:
       - prepare
+      - windows
+      - linux
+      - web
       - cloudflare
     runs-on: ubuntu-22.04
     permissions:
