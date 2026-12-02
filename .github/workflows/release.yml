@@ -340,6 +340,10 @@ jobs:
       - web
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
       - uses: actions/download-artifact@v8
         with:
           name: cloudflare-web
@@ -356,6 +360,9 @@ jobs:
             echo "Cloudflare account ID, API token, or Pages project is not configured." >&2
             exit 1
           fi
+
+          test -f functions/api/ai/models.js
+          test -f functions/api/ai/chat.js
 
           npx --yes wrangler pages deploy build/cloudflare-web \
             --project-name="$CLOUDFLARE_PAGES_PROJECT" \
