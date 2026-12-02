@@ -232,6 +232,168 @@ void main() {
   });
 
   test(
+    'uses the OpenAI image capacity instead of a global 20-image cap',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'status': 'completed',
+            'output': [
+              {
+                'type': 'message',
+                'content': [
+                  {'type': 'output_text', 'text': jsonEncode(_nailListing())},
+                ],
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+      final uploads = [
+        for (var index = 0; index < 25; index++)
+          PickedUpload(
+            name: 'nail-$index.png',
+            size: 5,
+            kind: UploadKind.image,
+            bytes: Uint8List.fromList([137, 80, 78, 71, index]),
+          ),
+      ];
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'gpt-5.1',
+            userPrompt: 'Use all available views',
+            sourceDescription: _source,
+            uploads: uploads,
+            categories: _categories,
+            brands: _brands,
+          );
+
+      final content =
+          ((captured['payload'] as Map)['input'] as List).single['content']
+              as List;
+      expect(
+        content.where((part) => part['type'] == 'input_image'),
+        hasLength(26),
+      );
+      expect(generated.warnings, isEmpty);
+    },
+  );
+
+  test(
+    'selects representative images for a model with a smaller image cap',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {'content': jsonEncode(_nailListing())},
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+      final uploads = [
+        for (var index = 0; index < 25; index++)
+          PickedUpload(
+            name: 'nail-$index.png',
+            size: 5,
+            kind: UploadKind.image,
+            bytes: Uint8List.fromList([137, 80, 78, 71, index]),
+          ),
+      ];
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'glm-5.3-flash',
+            userPrompt: 'Use the clearest product views',
+            sourceDescription: _source,
+            uploads: uploads,
+            categories: _categories,
+            brands: _brands,
+          );
+
+      final messages = (captured['payload'] as Map)['messages'] as List;
+      final content = (messages.last as Map)['content'] as List;
+      expect(
+        content.where((part) => part['type'] == 'image_url'),
+        hasLength(20),
+      );
+      expect(generated.warnings.join('\n'), contains('共 26 张图片'));
+      expect(generated.product.productName, contains('Nail Stickers'));
+    },
+  );
+
+  test(
+    'keeps source video out of text parsing and returns it for later use',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'status': 'completed',
+            'output': [
+              {
+                'type': 'message',
+                'content': [
+                  {'type': 'output_text', 'text': jsonEncode(_nailListing())},
+                ],
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+      const video = PickedUpload(
+        name: 'product-demo.mp4',
+        size: 3,
+        kind: UploadKind.video,
+        previewUrl: 'https://cdn.example.com/product-demo.mp4',
+      );
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'gpt-5.1',
+            userPrompt: 'Generate from the product material',
+            sourceDescription: _source,
+            uploads: const [video],
+            categories: _categories,
+            brands: _brands,
+          );
+
+      final payload = captured['payload'] as Map;
+      final input = jsonDecode(
+        ((payload['input'] as List).single['content'] as List).first['text']
+            as String,
+      ) as Map;
+      expect(input['source_material'], isNot(contains(video.name)));
+      expect(generated.sourceVideoUploads, [same(video)]);
+      expect(generated.warnings.join('\n'), contains('已保留 1 个视频素材'));
+    },
+  );
+
+  test(
     'Qwen receives image bytes through Responses and parses output text',
     () async {
       late Map<String, dynamic> captured;

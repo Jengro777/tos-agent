@@ -120,7 +120,7 @@ class MaterialPanelState extends State<MaterialPanel> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      '支持图片、CSV 和文字素材',
+                      '支持图片、视频、CSV 和文字素材',
                       style: TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 10,
@@ -228,7 +228,7 @@ class MaterialPanelState extends State<MaterialPanel> {
                       ),
                       const SizedBox(height: 2),
                       const Text(
-                        '支持图片和 Excel 表格，AI 自动识别处理',
+                        '支持图片、视频和表格素材，AI 自动识别处理',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.textFaint,

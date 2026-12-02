@@ -2,6 +2,7 @@ class ModelCapabilities {
   const ModelCapabilities({
     required this.provider,
     required this.model,
+    required this.maxInputImages,
     required this.imageUnderstanding,
     required this.videoUnderstanding,
     required this.imageGeneration,
@@ -10,6 +11,7 @@ class ModelCapabilities {
 
   final String provider;
   final String model;
+  final int maxInputImages;
   final bool imageUnderstanding;
   final bool videoUnderstanding;
   final bool imageGeneration;
@@ -29,6 +31,7 @@ class ModelCapabilities {
       return ModelCapabilities(
         provider: provider,
         model: model,
+        maxInputImages: 1500,
         imageUnderstanding: true,
         videoUnderstanding: true,
         imageGeneration: true,
@@ -40,6 +43,7 @@ class ModelCapabilities {
       return ModelCapabilities(
         provider: provider,
         model: model,
+        maxInputImages: 0,
         imageUnderstanding: false,
         videoUnderstanding: false,
         imageGeneration: false,
@@ -51,6 +55,9 @@ class ModelCapabilities {
       return ModelCapabilities(
         provider: provider,
         model: model,
+        // Qwen accepts a much larger URL list, but uploaded files are sent as
+        // Base64 and therefore use its stricter request limit.
+        maxInputImages: 250,
         imageUnderstanding: true,
         videoUnderstanding: true,
         imageGeneration: true,
@@ -62,6 +69,7 @@ class ModelCapabilities {
       return ModelCapabilities(
         provider: provider,
         model: model,
+        maxInputImages: 20,
         imageUnderstanding: true,
         videoUnderstanding: true,
         imageGeneration: true,
@@ -73,6 +81,7 @@ class ModelCapabilities {
       return ModelCapabilities(
         provider: provider,
         model: model,
+        maxInputImages: 3600,
         imageUnderstanding: true,
         videoUnderstanding: true,
         imageGeneration: true,
@@ -83,6 +92,7 @@ class ModelCapabilities {
     return ModelCapabilities(
       provider: provider,
       model: model,
+      maxInputImages: 0,
       imageUnderstanding: false,
       videoUnderstanding: false,
       imageGeneration: false,

@@ -11,6 +11,7 @@ void main() {
 
     expect(capabilities.imageUnderstanding, isFalse);
     expect(capabilities.videoUnderstanding, isFalse);
+    expect(capabilities.maxInputImages, 0);
     expect(capabilities.imageGeneration, isFalse);
     expect(capabilities.videoGeneration, isFalse);
     expect(capabilities.supportsGeneration, isFalse);
@@ -28,6 +29,7 @@ void main() {
     );
 
     expect(capabilities.supportsGeneration, isTrue);
+    expect(capabilities.maxInputImages, 1500);
     expect(capabilities.unsupportedGenerationCapabilities, isEmpty);
   });
 
@@ -41,6 +43,7 @@ void main() {
     expect(capabilities.imageGeneration, isTrue);
     expect(capabilities.videoUnderstanding, isTrue);
     expect(capabilities.videoGeneration, isTrue);
+    expect(capabilities.maxInputImages, 250);
     expect(capabilities.unsupportedGenerationCapabilities, isEmpty);
   });
 
@@ -65,6 +68,7 @@ void main() {
       expect(capabilities.videoUnderstanding, isTrue);
       expect(capabilities.imageGeneration, isTrue);
       expect(capabilities.videoGeneration, isTrue);
+      expect(capabilities.maxInputImages, 20);
       expect(capabilities.supportsGeneration, isTrue);
     },
   );
@@ -79,6 +83,7 @@ void main() {
     expect(capabilities.videoUnderstanding, isTrue);
     expect(capabilities.imageGeneration, isTrue);
     expect(capabilities.videoGeneration, isTrue);
+    expect(capabilities.maxInputImages, 3600);
     expect(capabilities.supportsGeneration, isTrue);
   });
 }

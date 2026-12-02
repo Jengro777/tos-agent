@@ -347,6 +347,32 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       final form = _productFormKey.currentState;
       if (form == null) throw const FormatException('商品表单尚未就绪，请重试');
       form.applyGeneratedProduct(generated.product);
+      final warnings = List<String>.of(generated.warnings);
+      final sourceVideo = generated.sourceVideoUploads.firstOrNull;
+      if (sourceVideo != null) {
+        var retainedVideo = sourceVideo;
+        String? publicUrl =
+            sourceVideo.previewUrl?.startsWith('https://') == true
+            ? sourceVideo.previewUrl
+            : null;
+        if (publicUrl == null && sourceVideo.bytes?.isNotEmpty == true) {
+          try {
+            publicUrl = await _merchantService(session)
+                .uploadProductVideo(sourceVideo);
+            retainedVideo = PickedUpload(
+              name: sourceVideo.name,
+              size: sourceVideo.size,
+              kind: sourceVideo.kind,
+              bytes: sourceVideo.bytes,
+              previewUrl: publicUrl,
+            );
+          } on Object catch (error) {
+            warnings.add('源视频已保留在本次编辑中，但上传失败：$error');
+          }
+        }
+        if (!isCurrent()) return;
+        form.retainSourceVideo(retainedVideo, publicUrl: publicUrl);
+      }
       setState(() {
         _isAnalyzing = false;
         _isAnalysisComplete = true;
@@ -354,8 +380,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         _analysisResultJson = const JsonEncoder.withIndent('  ')
             .convert(generated.json);
       });
-      if (generated.warnings.isNotEmpty) {
-        _showMessage(generated.warnings.join('\n'));
+      if (warnings.isNotEmpty) {
+        _showMessage(warnings.join('\n'));
       }
     } on Object catch (error) {
       if (!isCurrent()) return;

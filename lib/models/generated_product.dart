@@ -9,6 +9,7 @@ class GeneratedProduct {
     required this.product,
     required this.json,
     this.verifiedSourceUploads = const [],
+    this.sourceVideoUploads = const [],
     this.warnings = const [],
   });
 
@@ -158,6 +159,7 @@ class GeneratedProduct {
   final ProductFormSnapshot product;
   final Map<String, dynamic> json;
   final List<PickedUpload> verifiedSourceUploads;
+  final List<PickedUpload> sourceVideoUploads;
   final List<String> warnings;
 }
 

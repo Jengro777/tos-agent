@@ -175,16 +175,10 @@ test('rejects malformed image payloads without calling the provider', async () =
   assert.equal(calls.length, 0);
 });
 
-test('applies text, image-count and message-count limits to multimodal input', async () => {
+test('applies text and message-count limits to multimodal input', async () => {
   const calls = mockUpstream();
   const cases = [
     [{ role: 'user', content: [{ type: 'input_text', text: 'a'.repeat(200001) }] }],
-    [{
-      role: 'user',
-      content: Array.from({ length: 21 }, () => ({
-        type: 'input_image', image_url: 'https://example.com/image.jpg',
-      })),
-    }],
     Array.from({ length: 31 }, () => ({
       role: 'user', content: [{ type: 'input_text', text: 'image' }],
     })),
@@ -194,6 +188,52 @@ test('applies text, image-count and message-count limits to multimodal input', a
     assert.equal(response.status, 400);
   }
   assert.equal(calls.length, 0);
+});
+
+test('uses model-specific image limits and trims excess media defensively', async () => {
+  const calls = mockUpstream();
+  const requestWithImages = (provider, count) => {
+    if (provider === 'zhipu') {
+      return {
+        provider,
+        model: 'glm-5.3-flash',
+        payload: {
+          messages: [{
+            role: 'user',
+            content: Array.from({ length: count }, (_, index) => ({
+              type: 'image_url',
+              image_url: { url: `https://example.com/${index}.jpg` },
+            })),
+          }],
+        },
+      };
+    }
+    return openAiRequest([{
+      role: 'user',
+      content: Array.from({ length: count }, (_, index) => ({
+        type: 'input_image',
+        image_url: `https://example.com/${index}.jpg`,
+      })),
+    }]);
+  };
+
+  const openAi = await onRequestPost(context(requestWithImages('openai', 25)));
+  assert.equal(openAi.status, 200);
+  assert.equal(
+    calls.at(-1).body.input[0].content.filter(
+      (part) => part.type === 'input_image',
+    ).length,
+    25,
+  );
+
+  const zhipu = await onRequestPost(context(requestWithImages('zhipu', 25)));
+  assert.equal(zhipu.status, 200);
+  assert.equal(
+    calls.at(-1).body.messages[0].content.filter(
+      (part) => part.type === 'image_url',
+    ).length,
+    20,
+  );
 });
 
 test('accepts image bytes above the former text-only request limit', async () => {

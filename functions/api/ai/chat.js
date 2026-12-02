@@ -1,10 +1,25 @@
 const maxRequestBytes = 12 * 1024 * 1024;
 const maxPromptCharacters = 200_000;
-const maxInputImages = 20;
-const maxInputVideos = 4;
+const maxContentParts = 10_000;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 const zhipuBaseUrl = 'https://open.bigmodel.cn/api/paas/v4';
 const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
+
+function mediaInputLimits(provider) {
+  switch (provider) {
+    case 'openai':
+      return { images: 1500, videos: 0 };
+    case 'qwen':
+      // Qwen allows more URL images, but Base64 uploads are capped separately.
+      return { images: 250, videos: 0 };
+    case 'zhipu':
+      return { images: 20, videos: 4 };
+    case 'gemini':
+      return { images: 3600, videos: 4 };
+    default:
+      return { images: 0, videos: 0 };
+  }
+}
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -195,7 +210,7 @@ function upstreamErrorMessage(result, fallback) {
   return message;
 }
 
-function openAiInput(input, instructions) {
+function openAiInput(input, instructions, limits) {
   let totalCharacters = instructions.length;
   if (typeof input === 'string') {
     totalCharacters += input.length;
@@ -214,21 +229,21 @@ function openAiInput(input, instructions) {
       !['user', 'assistant'].includes(message.role) ||
       !Array.isArray(message.content) ||
       message.content.length === 0 ||
-      message.content.length > 100
+      message.content.length > maxContentParts
     ) {
       throw new Error('Invalid OpenAI input message');
     }
-    const content = message.content.map((part) => {
+    const content = message.content.flatMap((part) => {
       if (!isPlainObject(part)) throw new Error('Invalid OpenAI input content');
       if (part.type === 'input_text' && typeof part.text === 'string') {
         totalCharacters += part.text.length;
-        return { type: 'input_text', text: part.text };
+        return [{ type: 'input_text', text: part.text }];
       }
       if (part.type !== 'input_image' || typeof part.image_url !== 'string') {
         throw new Error('Invalid OpenAI input content');
       }
+      if (imageCount >= limits.images) return [];
       imageCount += 1;
-      if (imageCount > maxInputImages) throw new Error('Too many input images');
       const url = part.image_url;
       if (url.startsWith('data:')) {
         const match = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
@@ -253,7 +268,7 @@ function openAiInput(input, instructions) {
         }
         image.detail = part.detail;
       }
-      return image;
+      return [image];
     });
     return { role: message.role, content };
   });
@@ -263,13 +278,13 @@ function openAiInput(input, instructions) {
   return messages;
 }
 
-function openAiPayload(payload, model, maxOutputTokens) {
+function openAiPayload(payload, model, maxOutputTokens, limits) {
   const instructions = payload.instructions;
   if (instructions !== undefined && typeof instructions !== 'string') {
     throw new Error('OpenAI payload requires string instructions');
   }
   const normalizedInstructions = instructions ?? '';
-  const input = openAiInput(payload.input, normalizedInstructions);
+  const input = openAiInput(payload.input, normalizedInstructions, limits);
 
   const result = {
     model,
@@ -314,7 +329,7 @@ function openAiPayload(payload, model, maxOutputTokens) {
   return result;
 }
 
-function geminiContentPart(part, counters) {
+function geminiContentPart(part, counters, limits) {
   if (!isPlainObject(part)) throw new Error('Invalid Gemini content part');
   if (typeof part.text === 'string') {
     counters.characters += part.text.length;
@@ -338,10 +353,8 @@ function geminiContentPart(part, counters) {
     ) {
       throw new Error('Invalid Gemini inline image');
     }
+    if (counters.images >= limits.images) return null;
     counters.images += 1;
-    if (counters.images > maxInputImages) {
-      throw new Error('Too many input images');
-    }
     return {
       inline_data: {
         mime_type: mimeType,
@@ -387,15 +400,11 @@ function geminiContentPart(part, counters) {
       throw new Error('Invalid Gemini file URL');
     }
     if (isImage) {
+      if (counters.images >= limits.images) return null;
       counters.images += 1;
-      if (counters.images > maxInputImages) {
-        throw new Error('Too many input images');
-      }
     } else {
+      if (counters.videos >= limits.videos) return null;
       counters.videos += 1;
-      if (counters.videos > maxInputVideos) {
-        throw new Error('Too many input videos');
-      }
     }
     return {
       file_data: {
@@ -407,7 +416,7 @@ function geminiContentPart(part, counters) {
   throw new Error('Invalid Gemini content part');
 }
 
-function geminiPayload(payload, maxOutputTokens) {
+function geminiPayload(payload, maxOutputTokens, limits) {
   if (
     !Array.isArray(payload.contents) ||
     payload.contents.length === 0 ||
@@ -422,13 +431,15 @@ function geminiPayload(payload, maxOutputTokens) {
       !['user', 'model'].includes(content.role) ||
       !Array.isArray(content.parts) ||
       content.parts.length === 0 ||
-      content.parts.length > 100
+      content.parts.length > maxContentParts
     ) {
       throw new Error('Invalid Gemini content');
     }
     return {
       role: content.role,
-      parts: content.parts.map((part) => geminiContentPart(part, counters)),
+      parts: content.parts
+        .map((part) => geminiContentPart(part, counters, limits))
+        .filter((part) => part !== null),
     };
   });
 
@@ -560,7 +571,7 @@ function zhipuMediaUrl(value, kind) {
   return value;
 }
 
-function zhipuPayload(payload, model, maxOutputTokens) {
+function zhipuPayload(payload, model, maxOutputTokens, limits) {
   if (!Array.isArray(payload.messages) || payload.messages.length === 0) {
     throw new Error('Zhipu payload requires messages');
   }
@@ -583,43 +594,47 @@ function zhipuPayload(payload, model, maxOutputTokens) {
       message.role === 'system' ||
       !Array.isArray(message.content) ||
       message.content.length === 0 ||
-      message.content.length > 100
+      message.content.length > maxContentParts
     ) {
       throw new Error('Invalid Zhipu message content');
     }
-    const content = message.content.map((part) => {
+    const content = message.content.flatMap((part) => {
       if (!isPlainObject(part)) throw new Error('Invalid Zhipu content');
       if (part.type === 'text' && typeof part.text === 'string') {
         totalCharacters += part.text.length;
-        return { type: 'text', text: part.text };
+        return [{ type: 'text', text: part.text }];
       }
       if (
         part.type === 'image_url' &&
         isPlainObject(part.image_url) &&
         typeof part.image_url.url === 'string'
       ) {
+        if (imageCount >= limits.images) return [];
         imageCount += 1;
-        if (imageCount > maxInputImages) throw new Error('Too many input images');
-        return {
-          type: 'image_url',
-          image_url: {
-            url: zhipuMediaUrl(part.image_url.url, 'image'),
+        return [
+          {
+            type: 'image_url',
+            image_url: {
+              url: zhipuMediaUrl(part.image_url.url, 'image'),
+            },
           },
-        };
+        ];
       }
       if (
         part.type === 'video_url' &&
         isPlainObject(part.video_url) &&
         typeof part.video_url.url === 'string'
       ) {
+        if (videoCount >= limits.videos) return [];
         videoCount += 1;
-        if (videoCount > maxInputVideos) throw new Error('Too many input videos');
-        return {
-          type: 'video_url',
-          video_url: {
-            url: zhipuMediaUrl(part.video_url.url, 'video'),
+        return [
+          {
+            type: 'video_url',
+            video_url: {
+              url: zhipuMediaUrl(part.video_url.url, 'video'),
+            },
           },
-        };
+        ];
       }
       throw new Error('Invalid Zhipu content block');
     });
@@ -729,15 +744,16 @@ async function chat({ request, env }) {
     16000,
     1200,
   );
+  const mediaLimits = mediaInputLimits(provider);
   let upstreamPayload;
   try {
     upstreamPayload =
       provider === 'openai' || provider === 'qwen'
-        ? openAiPayload(body.payload, model, maxOutputTokens)
+        ? openAiPayload(body.payload, model, maxOutputTokens, mediaLimits)
         : provider === 'gemini'
-          ? geminiPayload(body.payload, maxOutputTokens)
+          ? geminiPayload(body.payload, maxOutputTokens, mediaLimits)
         : provider === 'zhipu'
-          ? zhipuPayload(body.payload, model, maxOutputTokens)
+          ? zhipuPayload(body.payload, model, maxOutputTokens, mediaLimits)
           : deepSeekPayload(body.payload, model, maxOutputTokens);
   } catch (error) {
     return jsonResponse({ error: error.message }, 400);

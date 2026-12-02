@@ -277,6 +277,18 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _scheduleRequiredFieldsNotification();
   }
 
+  void retainSourceVideo(PickedUpload upload, {String? publicUrl}) {
+    final url = publicUrl?.trim() ?? '';
+    setState(() {
+      _video = upload;
+      _videoUrlController.text = url.isNotEmpty
+          ? url
+          : upload.previewUrl?.startsWith('https://') == true
+          ? upload.previewUrl!
+          : upload.name;
+    });
+  }
+
   void _applyProductDetail(MerchantProductDetail detail) {
     String categoryPath = '';
     String brandName = '';

@@ -30,7 +30,10 @@ Future<List<PickedUpload>> pickUploadFiles({
         name: file.name,
         size: await file.length(),
         kind: kind,
-        bytes: kind == UploadKind.image || isTextUploadName(file.name)
+        bytes:
+            kind == UploadKind.image ||
+                kind == UploadKind.video ||
+                isTextUploadName(file.name)
             ? await file.readAsBytes()
             : null,
       ),
@@ -104,6 +107,10 @@ const _materialGroup = XTypeGroup(
     'jpeg',
     'png',
     'webp',
+    'mp4',
+    'mov',
+    'avi',
+    'rmvb',
     'xlsx',
     'xls',
     'csv',
@@ -117,6 +124,9 @@ const _materialGroup = XTypeGroup(
     'image/jpeg',
     'image/png',
     'image/webp',
+    'video/mp4',
+    'video/quicktime',
+    'video/x-msvideo',
     'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'text/csv',
@@ -126,10 +136,12 @@ const _materialGroup = XTypeGroup(
   ],
   uniformTypeIdentifiers: [
     'public.image',
+    'public.movie',
     'public.comma-separated-values-text',
   ],
   webWildCards: [
     'image/*',
+    'video/*',
     '.xlsx',
     '.xls',
     '.csv',

@@ -9,6 +9,7 @@ import '../models/seller_account.dart';
 import '../widgets/prompt_editor_dialog.dart';
 import 'ai_gateway_service.dart';
 import 'gemini_response.dart';
+import 'model_image_input_selector.dart';
 import 'product_copy_language_service.dart';
 import 'product_grounding_service.dart';
 import 'product_image_language_service.dart';
@@ -31,6 +32,7 @@ class ProductGenerationService {
     required List<PickedUpload> uploads,
     required List<MerchantCategory> categories,
     required List<MerchantBrand> brands,
+    int? maxInputImages,
     String systemPrompt = defaultPublishProductSystemPrompt,
   }) async {
     if (isDeepSeekModel(model) ||
@@ -43,11 +45,14 @@ class ProductGenerationService {
     final textMaterials = <String>[sourceDescription];
     final images = <String>[];
     final imageUploads = <PickedUpload, String>{};
+    final videoUploads = <PickedUpload>[];
     for (final upload in uploads) {
       if (upload.isImage) {
         final input = _imageInput(upload);
         images.add(input);
         imageUploads[upload] = input;
+      } else if (upload.isVideo) {
+        videoUploads.add(upload);
       } else {
         textMaterials.add(_textUpload(upload));
       }
@@ -69,17 +74,26 @@ class ProductGenerationService {
     }
     final candidateUrls = productMaterialImageUrls(material).toSet()
       ..addAll(images.where((url) => url.startsWith('https://')));
-    final visualInputs = <String>{
+    final allVisualInputs = <String>{
       ...images,
       ...candidateUrls,
     }.toList(growable: false);
-    if (images.length > 20) {
-      throw const AiGatewayException('单次最多分析 20 张图片，请减少素材后重试');
-    }
-    if (visualInputs.length > 20) {
-      throw const AiGatewayException('商品图片超过 20 张，无法可靠识别。请删除多余素材后重试。');
-    }
-    if (utf8.encode(jsonEncode(visualInputs)).length > 10 * 1024 * 1024) {
+    final capabilities = ModelCapabilities.resolve(
+      provider: switch (resolvedProvider) {
+        StructuredModelProvider.openAi => 'OpenAI',
+        StructuredModelProvider.qwen => '千问',
+        StructuredModelProvider.deepSeek => '深度求索',
+        StructuredModelProvider.zhipu => '智谱',
+        StructuredModelProvider.gemini => 'Gemini',
+      },
+      model: model,
+    );
+    final selection = selectModelImageInputs(
+      images: allVisualInputs,
+      maxImages: maxInputImages ?? capabilities.maxInputImages,
+    );
+    final visualInputs = selection.images;
+    if (visualInputs.isEmpty) {
       throw const AiGatewayException('图片素材过大，请压缩图片后重试');
     }
     final verifiedInputs = await ProductImageLanguageService(gateway: gateway)
@@ -101,10 +115,21 @@ class ProductGenerationService {
       for (final entry in imageUploads.entries)
         if (verifiedInputs.contains(entry.value)) entry.key,
     ];
+    final analyzedCandidateUrls = candidateUrls
+        .where(visualInputs.contains)
+        .toSet();
+    final analyzedUploads = imageUploads.keys
+        .where((upload) => visualInputs.contains(imageUploads[upload]))
+        .toList(growable: false);
     final warnings = <String>[
-      if (verifiedUrls.length < candidateUrls.length ||
-          verifiedUploads.length < imageUploads.length)
+      if (selection.omittedCount > 0)
+        '共 ${selection.totalCount} 张图片，当前模型可处理 '
+            '${visualInputs.length} 张。已选取代表图继续生成，其余图片不会阻断流程。',
+      if (verifiedUrls.length < analyzedCandidateUrls.length ||
+          verifiedUploads.length < analyzedUploads.length)
         '部分素材图片含非英文文字或无法确认文字语言，已排除；未通过检查的原图不会自动发布。',
+      if (videoUploads.isNotEmpty)
+        '已保留 ${videoUploads.length} 个视频素材，商品文案生成不会读取视频；可在后续视频生成或视频理解时继续使用。',
     ];
     final providerName = switch (resolvedProvider) {
       StructuredModelProvider.openAi => 'openai',
@@ -117,6 +142,12 @@ class ProductGenerationService {
       'user_instructions': userPrompt,
       'source_material': material,
       'uploaded_image_count': images.length,
+      'source_image_count': selection.totalCount,
+      'analyzed_image_count': visualInputs.length,
+      if (selection.omittedCount > 0)
+        'image_analysis_note':
+            'Only the attached representative images were inspected. The '
+            'remaining source images were retained outside this model request.',
       'category_matching': {
         'purpose': 'classification_only',
         'is_product_material': false,
@@ -239,6 +270,7 @@ class ProductGenerationService {
           product: parsed.product,
           json: parsed.json,
           verifiedSourceUploads: verifiedUploads,
+          sourceVideoUploads: List.unmodifiable(videoUploads),
           warnings: warnings,
         );
       } on FormatException catch (error) {

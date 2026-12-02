@@ -469,6 +469,11 @@ class MerchantApiService {
       _ when lower.endsWith('.mp4') => http.MediaType('video', 'mp4'),
       _ when lower.endsWith('.mov') => http.MediaType('video', 'quicktime'),
       _ when lower.endsWith('.webm') => http.MediaType('video', 'webm'),
+      _ when lower.endsWith('.avi') => http.MediaType('video', 'x-msvideo'),
+      _ when lower.endsWith('.rmvb') => http.MediaType(
+        'application',
+        'vnd.rn-realmedia-vbr',
+      ),
       _ => http.MediaType('image', 'jpeg'),
     };
   }
