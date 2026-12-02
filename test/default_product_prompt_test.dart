@@ -1,0 +1,24 @@
+import 'package:ai_product_publisher/widgets/prompt_editor_dialog.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test(
+    'default publish prompt stays concise and keeps core business rules',
+    () {
+      expect(defaultPublishProductSystemPrompt.length, lessThan(2500));
+      expect(
+        defaultPublishProductSystemPrompt,
+        contains('verified_image_urls'),
+      );
+      expect(defaultPublishProductSystemPrompt, contains('category_catalog'));
+      expect(defaultPublishProductSystemPrompt, contains('key_features'));
+      expect(defaultPublishProductSystemPrompt, contains('JSON Schema'));
+    },
+  );
+
+  test('default user prompt delegates detail policy to base guardrails', () {
+    expect(defaultUserPrompt.length, lessThan(300));
+    expect(defaultUserPrompt, contains('source_material'));
+    expect(defaultUserPrompt, contains('不编造'));
+  });
+}

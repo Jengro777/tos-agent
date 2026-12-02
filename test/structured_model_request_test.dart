@@ -34,6 +34,11 @@ void main() {
     expect(format['type'], 'json_schema');
     expect(format['strict'], isTrue);
     expect(format['schema'], assistantResponseJsonSchema);
+    expect(request.payload['instructions'], isNot(contains('"oneOf"')));
+    expect(
+      request.payload['instructions'],
+      contains('Only update the selected field.'),
+    );
   });
 
   test('Qwen reuses Responses structured output without Chat payloads', () {
@@ -52,6 +57,7 @@ void main() {
         (request.payload['text'] as Map)['format'] as Map<String, dynamic>;
     expect(format['type'], 'json_schema');
     expect(format['schema'], assistantResponseJsonSchema);
+    expect(request.payload['instructions'], isNot(contains('"oneOf"')));
   });
 
   test('Zhipu uses Chat Completions with a locked JSON object response', () {
@@ -90,5 +96,8 @@ void main() {
     final config = request.payload['generation_config'] as Map<String, dynamic>;
     expect(config['response_mime_type'], 'application/json');
     expect(config['response_json_schema'], publishProductResponseJsonSchema);
+    final systemParts =
+        (request.payload['system_instruction'] as Map)['parts'] as List;
+    expect((systemParts.single as Map)['text'], isNot(contains('"oneOf"')));
   });
 }

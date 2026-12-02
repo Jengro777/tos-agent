@@ -73,7 +73,7 @@ void main() {
     expect(find.byKey(const Key('prompt-kind-assistant')), findsOneWidget);
     expect(find.text('发布商品系统 Prompt'), findsOneWidget);
     expect(find.byKey(const Key('prompt-page-preview')), findsOneWidget);
-    expect(find.text('核心任务'), findsOneWidget);
+    expect(find.textContaining('核心原则'), findsOneWidget);
     expect(find.byKey(const Key('prompt-page-editor')), findsNothing);
     expect(
       find.byKey(const Key('prompt-response-json-toggle')),

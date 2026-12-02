@@ -210,14 +210,16 @@ Token 临近过期时会在发布前自动刷新。
 
 店铺卡片会打开工作区菜单，第一项为“店铺切换”。菜单中的“系统 Prompt”页面用于
 维护当前会话的两套独立系统配置：“发布商品”和“AI 优化助手”。发布商品 Prompt
-负责商品视觉分析、SKU 安全、图片 brief 和 JSON Schema；AI 优化助手 Prompt
-负责限定字段修改边界。商品发布页里的 Prompt 弹窗是用户级补充，默认包含标准
-商品上架文案并支持恢复默认，三者互不覆盖。
+负责商品视觉分析、SKU 安全、图片 brief 和核心上架规则；完整 JSON 结构由响应
+Schema 管理，避免在 Prompt 中重复描述字段。AI 优化助手 Prompt 负责限定字段修改
+边界。商品发布页里的 Prompt 弹窗是用户级补充，默认包含标准商品上架文案并支持
+恢复默认，三者互不覆盖。
 
 系统 Prompt 页面的“Response JSON”视图展示两套响应 JSON Schema。模型请求构造器
 会强制锁定 JSON 输出：OpenAI Responses API 使用 `text.format.type=json_schema`，
-DeepSeek Chat Completions 使用 `response_format.type=json_object` 并在系统消息中
-附带 Schema 约束。
+千问 Responses 和 Gemini 使用各自原生结构化解码字段，不再重复发送文本版 Schema。
+智谱和 DeepSeek Chat Completions 使用 `response_format.type=json_object`，因此仅在
+这两条不支持原生 Schema 的链路上附带文本 Schema 约束。
 
 Debug/Profile 构建默认连接测试环境：
 

@@ -54,18 +54,21 @@ class StructuredModelRequestBuilder {
     final jsonInstruction =
         '$systemPrompt\n\n'
         '必须只返回合法 JSON，不得返回 Markdown、代码块或解释文本。'
-        'JSON 必须符合名为 $name 的以下 JSON Schema：\n'
-        '${const JsonEncoder.withIndent('  ').convert(schema)}';
+        'JSON 必须符合名为 $name 的响应 JSON Schema。';
 
     if (provider == StructuredModelProvider.deepSeek ||
         provider == StructuredModelProvider.zhipu) {
+      final chatInstruction =
+          '$jsonInstruction\n'
+          '以下 JSON Schema 仅供遵循：\n'
+          '${const JsonEncoder.withIndent('  ').convert(schema)}';
       return StructuredModelRequest(
         provider: provider,
         model: model,
         payload: {
           'model': model,
           'messages': [
-            {'role': 'system', 'content': jsonInstruction},
+            {'role': 'system', 'content': chatInstruction},
             {'role': 'user', 'content': userPrompt},
           ],
           'response_format': {'type': 'json_object'},
