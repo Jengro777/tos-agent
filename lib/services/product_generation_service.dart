@@ -34,17 +34,23 @@ class ProductGenerationService {
     required List<MerchantCategory> categories,
     required List<MerchantBrand> brands,
     int? maxInputImages,
+    bool textOnly = false,
     String systemPrompt = defaultPublishProductSystemPrompt,
   }) async {
-    if (isDeepSeekModel(model) ||
-        (provider != null && isDeepSeekProvider(provider))) {
+    final isDeepSeekRequest =
+        isDeepSeekModel(model) ||
+        (provider != null && isDeepSeekProvider(provider));
+    if (isDeepSeekRequest && !textOnly) {
       throw const AiGatewayException(
         'DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型',
       );
     }
     final resolvedProvider = _provider(model, provider: provider);
+    final textOnlyGeneration =
+        textOnly && resolvedProvider == StructuredModelProvider.deepSeek;
     final fullSystemPrompt =
-        '$systemPrompt\n\n$_sourceGroundingRules\n$_englishOutputRules';
+        '$systemPrompt\n\n$_sourceGroundingRules\n$_englishOutputRules'
+        '${textOnlyGeneration ? '\n\n$_textOnlyGenerationRules' : ''}';
     final availableCategories = [for (final item in categories) item.path];
     final availableBrands = [for (final item in brands) item.name];
     final categoryCatalog = [
@@ -70,6 +76,7 @@ class ProductGenerationService {
     final videoUploads = <PickedUpload>[];
     for (final upload in uploads) {
       if (upload.isImage) {
+        if (textOnlyGeneration) continue;
         final input = _imageInput(upload);
         images.add(input);
         imageUploads[upload] = input;
@@ -82,7 +89,9 @@ class ProductGenerationService {
     final rawMaterial = textMaterials
         .where((part) => part.trim().isNotEmpty)
         .join('\n\n');
-    final sourceVideoUrls = productMaterialVideoUrls(rawMaterial);
+    final sourceVideoUrls = textOnlyGeneration
+        ? const <String>[]
+        : productMaterialVideoUrls(rawMaterial);
     final knownVideoUrls = {
       for (final video in videoUploads)
         if (video.previewUrl?.trim().isNotEmpty == true)
@@ -100,10 +109,16 @@ class ProductGenerationService {
         ),
       );
     }
-    if (!hasProductImageMaterial(
-      sourceDescription: rawMaterial,
-      uploads: uploads,
-    )) {
+    if (textOnlyGeneration && rawMaterial.trim().isEmpty) {
+      throw const AiGatewayException(
+        'DeepSeek 仅能根据文字素材生成文案，请先提供商品文字、CSV 或 HTML 素材',
+      );
+    }
+    if (!textOnlyGeneration &&
+        !hasProductImageMaterial(
+          sourceDescription: rawMaterial,
+          uploads: uploads,
+        )) {
       throw const AiGatewayException(productImageRequiredMessage);
     }
     final preparedMaterial = prepareProductSourceMaterial(
@@ -114,14 +129,10 @@ class ProductGenerationService {
       maxCharacters: sourceCharacterBudget,
     );
     final material = preparedMaterial.text;
-    final supportsVision = _supportsImageUnderstanding(resolvedProvider, model);
-    if (!supportsVision) {
-      throw const AiGatewayException(
-        '当前模型不能读取商品图片。请切换到支持图片输入的 OpenAI、千问、智谱或 Gemini 模型后重试。',
-      );
-    }
-    final candidateUrls = productMaterialImageUrls(rawMaterial).toSet()
-      ..addAll(images.where((url) => url.startsWith('https://')));
+    final candidateUrls = textOnlyGeneration
+        ? <String>{}
+        : (productMaterialImageUrls(rawMaterial).toSet()
+            ..addAll(images.where((url) => url.startsWith('https://'))));
     final allVisualInputs = <String>{
       ...images,
       ...candidateUrls,
@@ -136,33 +147,52 @@ class ProductGenerationService {
       },
       model: model,
     );
-    final selection = selectModelImageInputs(
-      images: allVisualInputs,
-      maxImages: maxInputImages ?? capabilities.maxInputImages,
-    );
+    final selection = textOnlyGeneration
+        ? const ModelImageInputSelection(
+            images: [],
+            totalCount: 0,
+            modelLimit: 0,
+          )
+        : selectModelImageInputs(
+            images: allVisualInputs,
+            maxImages: maxInputImages ?? capabilities.maxInputImages,
+          );
     final visualInputs = selection.images;
-    if (visualInputs.isEmpty) {
+    if (!textOnlyGeneration && visualInputs.isEmpty) {
       throw const AiGatewayException('图片素材过大，请压缩图片后重试');
     }
-    final verifiedInputs = await ProductImageLanguageService(gateway: gateway)
-        .verify(
-          session: session,
-          model: model,
-          provider: switch (resolvedProvider) {
-            StructuredModelProvider.openAi => 'openai',
-            StructuredModelProvider.qwen => 'qwen',
-            StructuredModelProvider.deepSeek => 'deepseek',
-            StructuredModelProvider.zhipu => 'zhipu',
-            StructuredModelProvider.gemini => 'gemini',
-          },
-          supportsVision: supportsVision,
-          imageUrls: visualInputs,
+    Set<String> verifiedUrls = const {};
+    List<PickedUpload> verifiedUploads = const [];
+    if (!textOnlyGeneration) {
+      final supportsVision = _supportsImageUnderstanding(
+        resolvedProvider,
+        model,
+      );
+      if (!supportsVision) {
+        throw const AiGatewayException(
+          '当前模型不能读取商品图片。请切换到支持图片输入的 OpenAI、千问、智谱或 Gemini 模型后重试。',
         );
-    final verifiedUrls = candidateUrls.intersection(verifiedInputs);
-    final verifiedUploads = [
-      for (final entry in imageUploads.entries)
-        if (verifiedInputs.contains(entry.value)) entry.key,
-    ];
+      }
+      final verifiedInputs = await ProductImageLanguageService(gateway: gateway)
+          .verify(
+            session: session,
+            model: model,
+            provider: switch (resolvedProvider) {
+              StructuredModelProvider.openAi => 'openai',
+              StructuredModelProvider.qwen => 'qwen',
+              StructuredModelProvider.deepSeek => 'deepseek',
+              StructuredModelProvider.zhipu => 'zhipu',
+              StructuredModelProvider.gemini => 'gemini',
+            },
+            supportsVision: supportsVision,
+            imageUrls: visualInputs,
+          );
+      verifiedUrls = candidateUrls.intersection(verifiedInputs);
+      verifiedUploads = [
+        for (final entry in imageUploads.entries)
+          if (verifiedInputs.contains(entry.value)) entry.key,
+      ];
+    }
     final analyzedCandidateUrls = candidateUrls
         .where(visualInputs.contains)
         .toSet();
@@ -170,6 +200,9 @@ class ProductGenerationService {
         .where((upload) => visualInputs.contains(imageUploads[upload]))
         .toList(growable: false);
     final warnings = <String>[
+      if (textOnlyGeneration)
+        '当前使用 DeepSeek 文字模式，仅根据文字素材生成商品文案；'
+            '不会读取、生成或适配图片和视频。',
       if (selection.omittedCount > 0)
         '共 ${selection.totalCount} 张图片，当前模型可处理 '
             '${visualInputs.length} 张。已选取代表图继续生成，其余图片不会阻断流程。',
@@ -572,6 +605,14 @@ String _responseText(
   }
   throw const AiGatewayException('AI 服务未返回可读取的商品信息');
 }
+
+const _textOnlyGenerationRules = '''
+当前请求使用 DeepSeek 纯文本模式：
+1. 只根据 source_material 中的文字、表格和用户说明生成商品文案与结构化信息。
+2. 不得声称读取了图片像素、视频、证书或外部链接，也不得根据图片文件名推断商品事实。
+3. carousel_images、detail_images 必须返回空数组；variants[].image_url 必须为空字符串。
+4. 只生成可独立使用的商品文案和文字字段，不生成图片、详情图、视频或任何图片/视频适配方案。
+''';
 
 const _sourceGroundingRules = '''
 以下规则优先于上文的示例、预设价格区间和图片生成要求：

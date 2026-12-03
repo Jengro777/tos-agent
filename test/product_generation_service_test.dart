@@ -859,6 +859,52 @@ void main() {
     expect(calls, 0);
   });
 
+  test('DeepSeek text-only mode generates copy without image inputs', () async {
+    late Map<String, dynamic> captured;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return _reply({
+          'choices': [
+            {
+              'finish_reason': 'stop',
+              'message': {
+                'content': jsonEncode({'listing': _nailListing()}),
+              },
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+
+    final generated = await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'deepseek-flash',
+      userPrompt: 'Rewrite the copy only.',
+      sourceDescription: _source,
+      uploads: const [],
+      categories: _categories,
+      brands: _brands,
+      textOnly: true,
+    );
+
+    expect(captured['provider'], 'deepseek');
+    final payload = captured['payload'] as Map;
+    expect(payload['messages'], isA<List>());
+    expect(payload.containsKey('input'), isFalse);
+    expect((payload['messages'] as List).last['content'], isA<String>());
+    expect(generated.product.productName, contains('Nail Stickers'));
+    expect(generated.product.mediaImageUrls, isEmpty);
+    expect(generated.product.detailImageUrls, isEmpty);
+    expect(generated.json['carousel_images'], isEmpty);
+    expect(generated.json['detail_images'], isEmpty);
+    expect(generated.warnings.join('\n'), contains('DeepSeek 文字模式'));
+  });
+
   for (final testCase in [
     (
       'invalid JSON',

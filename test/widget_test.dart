@@ -113,7 +113,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('gpt-4o-2024-11-20 · OpenAI'), findsOneWidget);
       await tester.tap(find.text('gpt-5-mini · OpenAI'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(
         find.descendant(
           of: find.byKey(const Key('publisher-default-model-select')),
@@ -121,6 +122,13 @@ void main() {
         ),
         findsWidgets,
       );
+      final modelMessage = find.byKey(const Key('publisher-message'));
+      expect(modelMessage, findsOneWidget);
+      expect(find.textContaining('默认模型已切换为 gpt-5-mini'), findsOneWidget);
+      expect(tester.getRect(modelMessage).top, lessThan(200));
+      await tester.tap(find.byKey(const Key('publisher-message-close')));
+      await tester.pumpAndSettle();
+      expect(modelMessage, findsNothing);
 
       await tester.tap(find.byKey(const Key('editor-tab-other')));
       await tester.pumpAndSettle();
@@ -422,6 +430,10 @@ void main() {
     await tester.tap(find.text('开始生成'));
     await tester.pump();
     expect(find.text('请至少上传一张图片或提供一个图片链接后再开始生成'), findsOneWidget);
+    final warningMessage = find.byKey(const Key('publisher-message'));
+    expect(warningMessage, findsOneWidget);
+    expect(find.text('需要处理'), findsOneWidget);
+    expect(tester.getRect(warningMessage).top, lessThan(200));
     expect(
       find.byKey(const Key('model-capability-confirm-dialog')),
       findsNothing,

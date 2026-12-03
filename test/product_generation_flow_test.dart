@@ -49,14 +49,12 @@ void main() {
     expect(find.textContaining('Bluetooth Earbuds'), findsNothing);
   });
 
-  testWidgets('keeps DeepSeek for text editing but blocks product generation', (
-    tester,
-  ) async {
+  testWidgets('confirms DeepSeek text-only product generation', (tester) async {
     _setView(tester);
     Map<String, dynamic>? generationRequest;
     final gateway = _gateway((request) async {
       generationRequest = jsonDecode(request.body) as Map<String, dynamic>;
-      return _modelReply(_nailListing());
+      return _deepSeekModelReply(_nailListing());
     });
     addTearDown(gateway.close);
     await tester.pumpWidget(_host(gateway, model: 'deepseek-v4-pro'));
@@ -68,23 +66,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(generationRequest, isNull);
-    expect(
-      find.text('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型'),
-      findsOneWidget,
-    );
-    final snackBar = tester.widget<SnackBar>(
-      find.byKey(const Key('publisher-message')),
-    );
-    expect(snackBar.duration, const Duration(seconds: 3));
-    expect((snackBar.action as SnackBarAction).label, '关闭');
-    expect(find.byKey(const Key('publisher-message-close')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('publisher-message-close')));
+    expect(find.byKey(const Key('deepseek-text-only-dialog')), findsOneWidget);
+    expect(find.text('使用 DeepSeek 仅生成文案？'), findsOneWidget);
+    expect(find.textContaining('不能读取或生成图片'), findsOneWidget);
+    expect(find.byKey(const Key('publisher-message')), findsNothing);
+    await tester.tap(find.byKey(const Key('deepseek-text-only-cancel')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('deepseek-text-only-dialog')), findsNothing);
+    expect(generationRequest, isNull);
+
+    await _startGeneration(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('deepseek-text-only-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(generationRequest, isNotNull);
+    final payload = generationRequest!['payload'] as Map;
+    expect(payload['messages'], isA<List>());
+    expect(payload.containsKey('input'), isFalse);
     expect(
-      find.text('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型'),
-      findsNothing,
+      (payload['messages'] as List).first['content'],
+      contains('DeepSeek 纯文本模式'),
     );
-    expect(find.text('AI 分析已完成'), findsNothing);
+    expect(_snapshot(tester).productName, contains('Nail Stickers'));
+    expect(_snapshot(tester).mediaImageUrls, isEmpty);
+    expect(_snapshot(tester).detailImageUrls, isEmpty);
+    expect(find.text('AI 分析已完成'), findsOneWidget);
   });
 
   for (final source in [
@@ -521,6 +528,22 @@ http.Response _modelReply(Map<String, dynamic> listing) => _jsonResponse({
     ],
   },
 });
+
+http.Response _deepSeekModelReply(Map<String, dynamic> listing) =>
+    _jsonResponse({
+      'provider': 'deepseek',
+      'model': 'deepseek-v4-pro',
+      'result': {
+        'choices': [
+          {
+            'finish_reason': 'stop',
+            'message': {
+              'content': jsonEncode({'listing': listing}),
+            },
+          },
+        ],
+      },
+    });
 
 http.Response _jsonResponse(Map<String, dynamic> body, {int status = 200}) =>
     http.Response(

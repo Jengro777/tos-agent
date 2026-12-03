@@ -105,6 +105,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   String? _catalogStoreKey;
   List<MerchantCategory> _categories = const [];
   List<MerchantBrand> _brands = const [];
+  OverlayEntry? _messageEntry;
+  Timer? _messageTimer;
+  int _messageRun = 0;
 
   @override
   void initState() {
@@ -150,6 +153,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
 
   @override
   void dispose() {
+    _dismissMessage();
     _workspaceScrollController.dispose();
     _chatController.removeListener(_handleAiChatChanged);
     _chatController.dispose();
@@ -321,29 +325,23 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
 
   Future<void> _startAnalysis() async {
     if (_isAnalyzing) return;
+    var textOnlyGeneration = false;
     if (isDeepSeekModel(_defaultModel)) {
-      _showMessage('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型');
-      return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.44),
+        builder: (context) => const _DeepSeekTextOnlyDialog(),
+      );
+      if (confirmed != true || !mounted) return;
+      textOnlyGeneration = true;
     }
     final materials = _materialPanelKey.currentState;
-    if (!hasProductImageMaterial(
-      sourceDescription: materials?.sourceDescription ?? '',
-      uploads: materials?.sourceUploads ?? const [],
-    )) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            key: const Key('generation-material-required'),
-            content: const Text(productImageRequiredMessage),
-            behavior: SnackBarBehavior.floating,
-            width: 340,
-            duration: const Duration(seconds: 3),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-        );
+    if (!textOnlyGeneration &&
+        !hasProductImageMaterial(
+          sourceDescription: materials?.sourceDescription ?? '',
+          uploads: materials?.sourceUploads ?? const [],
+        )) {
+      _showMessage(productImageRequiredMessage);
       return;
     }
     if (_modelOptions.isEmpty) {
@@ -366,7 +364,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       provider: modelOption.provider,
       model: modelOption.model,
     );
-    if (!capabilities.supportsGeneration) {
+    if (!textOnlyGeneration && !capabilities.supportsGeneration) {
       final confirmed = await showDialog<bool>(
         context: context,
         barrierColor: Colors.black.withValues(alpha: 0.44),
@@ -415,6 +413,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             uploads: uploads,
             categories: catalog.categories,
             brands: catalog.brands,
+            textOnly: textOnlyGeneration,
           );
       if (!isCurrent()) return;
       final currentMaterials = _materialPanelKey.currentState;
@@ -918,28 +917,174 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   }
 
   void _showMessage(String message) {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const Key('publisher-message'),
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          width: 340,
-          duration: const Duration(seconds: 3),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          action: SnackBarAction(
-            key: const Key('publisher-message-close'),
-            label: '关闭',
-            onPressed: messenger.hideCurrentSnackBar,
+    _dismissMessage();
+    if (!mounted) return;
+    final run = ++_messageRun;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final top = MediaQuery.paddingOf(context).top + 72;
+    final isWarning =
+        message.contains('失败') ||
+        message.contains('错误') ||
+        message.contains('请') ||
+        message.contains('无法') ||
+        message.contains('不支持') ||
+        message.contains('HTTP');
+    final isSuccess =
+        !isWarning &&
+        (message.contains('成功') ||
+            message.contains('已完成') ||
+            message.contains('已保存') ||
+            message.contains('已添加') ||
+            message.contains('已清除'));
+    final background = isWarning
+        ? const Color(0xFF9A3412)
+        : isSuccess
+        ? const Color(0xFF166534)
+        : const Color(0xFF4C1D95);
+    final accent = isWarning
+        ? const Color(0xFFFED7AA)
+        : isSuccess
+        ? const Color(0xFFBBF7D0)
+        : const Color(0xFFDDD6FE);
+    final title = isWarning
+        ? '需要处理'
+        : isSuccess
+        ? '操作成功'
+        : '操作提示';
+    final icon = isWarning
+        ? Icons.warning_amber_rounded
+        : isSuccess
+        ? Icons.check_circle_outline_rounded
+        : Icons.info_outline_rounded;
+    final entry = OverlayEntry(
+      builder: (context) => Positioned(
+        top: top,
+        left: 16,
+        right: 16,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: TweenAnimationBuilder<double>(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              tween: Tween(begin: 0, end: 1),
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: Transform.translate(
+                  offset: Offset(0, -10 * (1 - value)),
+                  child: child,
+                ),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IgnorePointer(
+                    child: Material(
+                      key: const Key('publisher-message'),
+                      color: background,
+                      elevation: 18,
+                      shadowColor: Colors.black.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(14, 11, 42, 11),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(icon, size: 20, color: accent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TextStyle(
+                                      color: accent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    message,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.45,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: IconButton(
+                      key: const Key('publisher-message-close'),
+                      onPressed: _dismissMessage,
+                      tooltip: '关闭',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-      );
+      ),
+    );
+    _messageEntry = entry;
+    overlay.insert(entry);
+    _messageTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && run == _messageRun) _dismissMessage();
+    });
+  }
+
+  void _dismissMessage() {
+    _messageTimer?.cancel();
+    _messageTimer = null;
+    _messageEntry?.remove();
+    _messageEntry = null;
   }
 
   void _showGenerationError(Object error) {
-    final message = error.toString();
+    _showBlockingMessage(
+      title: '商品生成失败',
+      message: error.toString(),
+      dialogKey: const Key('product-generation-error-dialog'),
+      closeKey: const Key('product-generation-error-close'),
+    );
+  }
+
+  void _showBlockingMessage({
+    required String title,
+    required String message,
+    required Key dialogKey,
+    required Key closeKey,
+  }) {
     unawaited(
       showDialog<void>(
         context: context,
@@ -948,15 +1093,15 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         builder: (dialogContext) => PopScope(
           canPop: false,
           child: AlertDialog(
-            key: const Key('product-generation-error-dialog'),
-            title: const Text('商品生成失败'),
+            key: dialogKey,
+            title: Text(title),
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: SingleChildScrollView(child: SelectableText(message)),
             ),
             actions: [
               TextButton(
-                key: const Key('product-generation-error-close'),
+                key: closeKey,
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 child: const Text('关闭'),
               ),
@@ -2331,6 +2476,112 @@ class _PublisherModelOption {
   final int? recommendedRank;
 
   bool get isRecommended => recommendedRank != null;
+}
+
+class _DeepSeekTextOnlyDialog extends StatelessWidget {
+  const _DeepSeekTextOnlyDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      key: const Key('deepseek-text-only-dialog'),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 470),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: AppColors.purple50,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.text_fields_rounded,
+                      size: 20,
+                      color: AppColors.purple600,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '使用 DeepSeek 仅生成文案？',
+                          style: TextStyle(
+                            color: AppColors.textStrong,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'DeepSeek 是纯文本模型',
+                          style: TextStyle(
+                            color: AppColors.textFaint,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.purple50,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: const Color(0xFFE9D5FF)),
+                ),
+                child: const Text(
+                  '确认后将根据商品文字素材生成名称、标题、卖点、描述、属性和 SKU 等文案；'
+                  '不能读取或生成图片，也不能执行图片、详情图和视频适配。'
+                  '图片与视频需要后续手动补充，或切换支持视觉能力的模型。',
+                  style: TextStyle(
+                    color: AppColors.purple700,
+                    fontSize: 11,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  AppButton(
+                    key: const Key('deepseek-text-only-cancel'),
+                    label: '取消',
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  const SizedBox(width: 10),
+                  AppButton(
+                    key: const Key('deepseek-text-only-confirm'),
+                    label: '知悉，仅生成文案',
+                    onPressed: () => Navigator.of(context).pop(true),
+                    variant: AppButtonVariant.primary,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _GenerationCapabilityDialog extends StatelessWidget {
