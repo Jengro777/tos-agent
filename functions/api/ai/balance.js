@@ -1,3 +1,5 @@
+import { usesCloudflareGateway } from './_cloudflare-gateway.js';
+
 const queryTimeoutMs = 15_000;
 
 function jsonResponse(payload, status = 200) {
@@ -75,20 +77,26 @@ function openAiBalance() {
 
 async function deepSeekBalance(env) {
   const provider = 'deepseek';
-  const source = 'DeepSeek';
-  const apiKey = env.DEEPSEEK_API_KEY?.trim();
-  if (!apiKey) {
+  const gatewayEnabled = usesCloudflareGateway(env, provider);
+  const directKey = env.DEEPSEEK_API_KEY?.trim();
+  const source =
+    gatewayEnabled && !directKey
+      ? 'Cloudflare AI Gateway · DeepSeek BYOK'
+      : 'DeepSeek';
+  if (!directKey) {
     return unavailable(
       provider,
       source,
-      '未配置 DEEPSEEK_API_KEY，无法查询 DeepSeek 余额',
+      gatewayEnabled
+        ? 'DeepSeek Key 由 Cloudflare AI Gateway BYOK 托管且未配置直连密钥，请前往 DeepSeek 控制台查看余额'
+        : '未配置 DEEPSEEK_API_KEY，无法查询 DeepSeek 余额',
     );
   }
 
   try {
     const payload = await fetchJson('https://api.deepseek.com/user/balance', {
       Accept: 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Bearer ${directKey}`,
     });
     const balances = (Array.isArray(payload?.balance_infos)
       ? payload.balance_infos

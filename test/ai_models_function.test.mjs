@@ -666,3 +666,50 @@ test('lists Gemini models with an entered personal key', async () => {
     false,
   );
 });
+
+test('uses the direct model catalog when the Gateway catalog fails', async () => {
+  const called = [];
+  globalThis.fetch = async (url, init) => {
+    called.push({ url: String(url), headers: init.headers });
+    if (String(url).includes('gateway.ai.cloudflare.com')) {
+      return Response.json(
+        { error: { message: 'Gateway unavailable' } },
+        { status: 503 },
+      );
+    }
+    return Response.json({
+      data: [{
+        id: 'gpt-5.5',
+        object: 'model',
+        owned_by: 'openai',
+      }],
+    });
+  };
+
+  const response = await onRequestGet(context({
+    OPENAI_API_KEY: 'direct-openai-key',
+    AI_GATEWAY_BYOK_PROVIDERS: 'openai',
+    CLOUDFLARE_AI_GATEWAY_ACCOUNT_ID: 'account-id',
+    CLOUDFLARE_AI_GATEWAY_TOKEN: 'gateway-token',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(called.length, 2);
+  assert.equal(
+    called[0].url,
+    'https://gateway.ai.cloudflare.com/v1/account-id/default/' +
+      'openai/models',
+  );
+  assert.equal(called[0].headers['cf-aig-authorization'], 'Bearer gateway-token');
+  assert.equal(called[0].headers.Authorization, undefined);
+  assert.equal(called[1].url, 'https://api.openai.com/v1/models');
+  assert.equal(called[1].headers.Authorization, 'Bearer direct-openai-key');
+  assert.equal(body.providers.openai.routing, 'direct');
+  assert.equal(body.providers.openai.source, 'OpenAI');
+  assert.equal(
+    body.providers.openai.fallbackFrom,
+    'Cloudflare AI Gateway · OpenAI BYOK',
+  );
+  assert.match(body.providers.openai.fallbackReason, /Gateway unavailable/);
+});

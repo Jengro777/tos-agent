@@ -727,7 +727,7 @@ class _HeaderEnvironment extends StatelessWidget {
         ),
         const SizedBox(width: 7),
         const Text(
-          'AI 服务直连',
+          '直连 / AI Gateway',
           style: TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
       ],
@@ -767,7 +767,7 @@ class _CompatibilityNotice extends StatelessWidget {
           const SizedBox(width: 11),
           const Expanded(
             child: Text(
-              'OpenAI、千问、DeepSeek、智谱和 Gemini 使用系统托管的加密凭据；密钥不会下发到浏览器，也不支持查看或删除。',
+              '系统凭据只在服务端管理，可按服务商选择官方直连或 Cloudflare AI Gateway BYOK；密钥不会下发到浏览器。',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,

@@ -546,3 +546,79 @@ test('rejects malformed Gemini media before calling upstream', async () => {
   }
   assert.equal(calls.length, 0);
 });
+
+test('prefers Cloudflare AI Gateway and falls back to the direct provider', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), headers: init.headers });
+    if (String(url).includes('gateway.ai.cloudflare.com')) {
+      return Response.json(
+        { error: { message: 'Gateway unavailable' } },
+        { status: 503 },
+      );
+    }
+    return Response.json(
+      { output: [] },
+      { headers: { 'x-request-id': 'direct-request' } },
+    );
+  };
+
+  const requestContext = context(openAiRequest('Use the fallback route.'));
+  Object.assign(requestContext.env, {
+    AI_GATEWAY_BYOK_PROVIDERS: 'openai',
+    CLOUDFLARE_AI_GATEWAY_ACCOUNT_ID: 'account-id',
+    CLOUDFLARE_AI_GATEWAY_ID: 'product-gateway',
+    CLOUDFLARE_AI_GATEWAY_TOKEN: 'gateway-token',
+    CLOUDFLARE_AI_GATEWAY_BYOK_ALIAS: 'production',
+  });
+  const response = await onRequestPost(requestContext);
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[0].url,
+    'https://gateway.ai.cloudflare.com/v1/account-id/product-gateway/' +
+      'openai/responses',
+  );
+  assert.equal(
+    calls[0].headers['cf-aig-authorization'],
+    'Bearer gateway-token',
+  );
+  assert.equal(calls[0].headers['cf-aig-byok-alias'], 'production');
+  assert.equal(calls[0].headers.Authorization, undefined);
+  assert.equal(calls[1].url, 'https://api.openai.com/v1/responses');
+  assert.equal(calls[1].headers.Authorization, 'Bearer test-key');
+  assert.equal(body.upstream, 'OpenAI 直连');
+  assert.equal(
+    body.fallbackFrom,
+    'Cloudflare AI Gateway · OpenAI BYOK',
+  );
+  assert.equal(body.fallbackReason, 'Gateway unavailable');
+  assert.equal(body.fallbackUsed, true);
+  assert.equal(body.requestId, 'direct-request');
+});
+
+test('can disable direct fallback for a Gateway-only route', async () => {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return Response.json(
+      { error: { message: 'Gateway unavailable' } },
+      { status: 503 },
+    );
+  };
+
+  const requestContext = context(openAiRequest('Gateway only.'));
+  Object.assign(requestContext.env, {
+    AI_GATEWAY_BYOK_PROVIDERS: 'openai',
+    AI_GATEWAY_BYOK_FALLBACK_TO_DIRECT: 'false',
+    CLOUDFLARE_AI_GATEWAY_ACCOUNT_ID: 'account-id',
+    CLOUDFLARE_AI_GATEWAY_TOKEN: 'gateway-token',
+  });
+  const response = await onRequestPost(requestContext);
+
+  assert.equal(response.status, 502);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes('gateway.ai.cloudflare.com'));
+});

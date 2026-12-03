@@ -1,3 +1,11 @@
+import {
+  cloudflareGatewayBaseUrl,
+  cloudflareGatewayFallbackToDirect,
+  cloudflareGatewayJsonHeaders,
+  cloudflareGatewayRoute,
+  usesCloudflareGateway,
+} from './_cloudflare-gateway.js';
+
 const maxRequestBytes = 12 * 1024 * 1024;
 const defaultMaxPromptCharacters = 200_000;
 const maxContentParts = 10_000;
@@ -64,7 +72,26 @@ function hasBearerAuthorization(request) {
   return /^Bearer\s+\S+$/i.test(authorization);
 }
 
-function upstreamConfig(env, provider, model) {
+function gatewayUpstreamConfig(env, provider, model) {
+  const baseUrl = cloudflareGatewayBaseUrl(
+    env,
+    provider,
+    provider === 'gemini' ? 'v1' : '',
+  );
+  return {
+    url:
+      provider === 'openai'
+        ? `${baseUrl}/responses`
+        : provider === 'deepseek'
+          ? `${baseUrl}/chat/completions`
+          : `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
+    headers: cloudflareGatewayJsonHeaders(env),
+    route: cloudflareGatewayRoute(env, provider),
+    routing: 'cloudflare-gateway',
+  };
+}
+
+function directUpstreamConfig(env, provider, model) {
   if (provider === 'gemini') {
     const directKey = env.GEMINI_API_KEY?.trim();
     if (!directKey) {
@@ -81,6 +108,7 @@ function upstreamConfig(env, provider, model) {
         'Content-Type': 'application/json',
       },
       route: 'Google Gemini API 直连',
+      routing: 'direct',
     };
   }
   if (provider === 'zhipu') {
@@ -97,6 +125,7 @@ function upstreamConfig(env, provider, model) {
         'Content-Type': 'application/json',
       },
       route: '智谱 BigModel 直连',
+      routing: 'direct',
     };
   }
   if (provider === 'qwen') {
@@ -111,6 +140,7 @@ function upstreamConfig(env, provider, model) {
         'Content-Type': 'application/json',
       },
       route: '阿里云百炼 · 千问直连',
+      routing: 'direct',
     };
   }
   if (provider === 'openai') {
@@ -123,6 +153,7 @@ function upstreamConfig(env, provider, model) {
         'Content-Type': 'application/json',
       },
       route: 'OpenAI 直连',
+      routing: 'direct',
     };
   }
   if (provider === 'deepseek') {
@@ -135,10 +166,32 @@ function upstreamConfig(env, provider, model) {
         'Content-Type': 'application/json',
       },
       route: 'DeepSeek 直连',
+      routing: 'direct',
     };
   }
 
   throw new Error(`${provider} provider credentials are not configured`);
+}
+
+function upstreamConfigs(env, provider, model) {
+  const gatewayEnabled = usesCloudflareGateway(env, provider);
+  const configs = [];
+  let gatewayError = null;
+  if (gatewayEnabled) {
+    try {
+      configs.push(gatewayUpstreamConfig(env, provider, model));
+    } catch (error) {
+      gatewayError = error;
+    }
+  }
+  if (!gatewayEnabled || cloudflareGatewayFallbackToDirect(env)) {
+    try {
+      configs.push(directUpstreamConfig(env, provider, model));
+    } catch (error) {
+      if (configs.length === 0) throw gatewayError ?? error;
+    }
+  }
+  return configs;
 }
 
 function resolveModel(env, provider, requestedModel) {
@@ -916,60 +969,88 @@ async function chat({ request, env }) {
     return jsonResponse({ error: error.message }, 400);
   }
 
-  let url;
-  let headers;
-  let route;
+  let configs;
   try {
-    const upstream = upstreamConfig(env, provider, model);
-    url = upstream.url;
-    headers = upstream.headers;
-    route = upstream.route;
+    configs = upstreamConfigs(env, provider, model);
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
 
-  let upstream;
-  try {
-    upstream = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(upstreamPayload),
-      signal: AbortSignal.timeout(110_000),
+  let fallbackFrom = null;
+  let fallbackReason = null;
+  let lastFailure = null;
+  for (const config of configs) {
+    let upstream;
+    try {
+      upstream = await fetch(config.url, {
+        method: 'POST',
+        headers: config.headers,
+        body: JSON.stringify(upstreamPayload),
+        signal: AbortSignal.timeout(110_000),
+      });
+    } catch {
+      lastFailure = {
+        error: 'AI 服务连接超时，请稍后重试',
+        status: 504,
+        upstream: config.route,
+      };
+      if (config.routing === 'cloudflare-gateway') {
+        fallbackFrom = config.route;
+        fallbackReason = lastFailure.error;
+      }
+      continue;
+    }
+
+    const text = await upstream.text();
+    let result;
+    let parsed = false;
+    try {
+      result = JSON.parse(text);
+      parsed = true;
+    } catch {
+      result = { error: text.slice(0, 500) };
+    }
+    if (!upstream.ok || !parsed) {
+      lastFailure = {
+        error: parsed
+          ? upstreamErrorMessage(result, 'AI 服务请求失败')
+          : 'AI 服务返回了无法识别的数据',
+        status:
+          parsed && upstream.status >= 400 && upstream.status < 500
+            ? 400
+            : 502,
+        upstream: config.route,
+      };
+      if (config.routing === 'cloudflare-gateway') {
+        fallbackFrom = config.route;
+        fallbackReason = lastFailure.error;
+      }
+      continue;
+    }
+
+    return jsonResponse({
+      provider,
+      model,
+      upstream: config.route,
+      ...(fallbackFrom
+        ? { fallbackFrom, fallbackReason, fallbackUsed: true }
+        : {}),
+      requestId:
+        upstream.headers.get('x-request-id') ??
+        upstream.headers.get('x-goog-request-id'),
+      filteredImageCount,
+      result,
     });
-  } catch {
-    return jsonResponse(
-      { error: 'AI 服务连接超时，请稍后重试', upstream: route },
-      504,
-    );
   }
 
-  const text = await upstream.text();
-  let result;
-  try {
-    result = JSON.parse(text);
-  } catch {
-    result = { error: text.slice(0, 500) };
-  }
-  if (!upstream.ok) {
-    return jsonResponse(
-      {
-        error: upstreamErrorMessage(result, 'AI 服务请求失败'),
-        upstream: route,
-      },
-      upstream.status >= 400 && upstream.status < 500 ? 400 : 502,
-    );
-  }
-
-  return jsonResponse({
-    provider,
-    model,
-    upstream: route,
-    requestId:
-      upstream.headers.get('x-request-id') ??
-      upstream.headers.get('x-goog-request-id'),
-    filteredImageCount,
-    result,
-  });
+  return jsonResponse(
+    {
+      error: lastFailure?.error ?? 'AI 服务请求失败',
+      upstream: lastFailure?.upstream,
+      ...(fallbackFrom ? { fallbackFrom, fallbackReason } : {}),
+    },
+    lastFailure?.status ?? 502,
+  );
 }
 
 export function onRequestPost(context) {

@@ -470,3 +470,57 @@ test('submits Gemini Veo image-to-video and queries the operation', async () => 
     mimeType: 'video/mp4',
   });
 });
+
+test('falls back to direct OpenAI video submission when Gateway fails', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), headers: init.headers });
+    if (String(url).includes('gateway.ai.cloudflare.com')) {
+      return Response.json(
+        { error: { message: 'Gateway unavailable' } },
+        { status: 503 },
+      );
+    }
+    return Response.json({
+      id: 'direct-video-task',
+      status: 'queued',
+      model: 'sora-2',
+    });
+  };
+
+  const response = await onRequestPost(
+    postContext(
+      {
+        provider: 'openai',
+        prompt: 'Slow studio product orbit.',
+        size: '1280x720',
+        duration: 8,
+      },
+      {
+        AI_GATEWAY_BYOK_PROVIDERS: 'openai',
+        CLOUDFLARE_AI_GATEWAY_ACCOUNT_ID: 'account-id',
+        CLOUDFLARE_AI_GATEWAY_TOKEN: 'gateway-token',
+      },
+    ),
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[0].url,
+    'https://gateway.ai.cloudflare.com/v1/account-id/default/openai/videos',
+  );
+  assert.equal(calls[0].headers['cf-aig-authorization'], 'Bearer gateway-token');
+  assert.equal(calls[0].headers.Authorization, undefined);
+  assert.equal(calls[1].url, 'https://api.openai.com/v1/videos');
+  assert.equal(calls[1].headers.Authorization, 'Bearer openai-key');
+  assert.equal(body.provider, 'openai');
+  assert.equal(body.taskId, 'direct-video-task');
+  assert.equal(body.upstream, 'OpenAI 直连');
+  assert.equal(
+    body.fallbackFrom,
+    'Cloudflare AI Gateway · OpenAI BYOK',
+  );
+  assert.equal(body.fallbackUsed, true);
+});

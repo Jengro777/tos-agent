@@ -1,3 +1,11 @@
+import {
+  cloudflareGatewayBaseUrl,
+  cloudflareGatewayFallbackToDirect,
+  cloudflareGatewayHeaders,
+  cloudflareGatewayRoute,
+  usesCloudflareGateway,
+} from './_cloudflare-gateway.js';
+
 const queryTimeoutMs = 15_000;
 const maxRequestBytes = 16 * 1024;
 const recommendedModelLimit = 5;
@@ -70,7 +78,32 @@ function hasBearerAuthorization(request) {
 
 function providerCandidates(env, provider) {
   const candidates = [];
-  if (provider === 'openai' && env.OPENAI_API_KEY?.trim()) {
+  const gatewayEnabled = usesCloudflareGateway(env, provider);
+  let gatewayError = null;
+  if (gatewayEnabled) {
+    try {
+      const baseUrl = cloudflareGatewayBaseUrl(
+        env,
+        provider,
+        provider === 'gemini' ? 'v1' : '',
+      );
+      candidates.push({
+        source: cloudflareGatewayRoute(env, provider),
+        url: `${baseUrl}/models`,
+        protocol: provider === 'gemini' ? 'gemini' : undefined,
+        headers: {
+          Accept: 'application/json',
+          ...cloudflareGatewayHeaders(env),
+        },
+        routing: 'cloudflare-gateway',
+      });
+    } catch (error) {
+      gatewayError = error;
+    }
+  }
+  const directEnabled =
+    !gatewayEnabled || cloudflareGatewayFallbackToDirect(env);
+  if (directEnabled && provider === 'openai' && env.OPENAI_API_KEY?.trim()) {
     candidates.push({
       source: 'OpenAI',
       url: 'https://api.openai.com/v1/models',
@@ -80,7 +113,11 @@ function providerCandidates(env, provider) {
       },
     });
   }
-  if (provider === 'deepseek' && env.DEEPSEEK_API_KEY?.trim()) {
+  if (
+    directEnabled &&
+    provider === 'deepseek' &&
+    env.DEEPSEEK_API_KEY?.trim()
+  ) {
     candidates.push({
       source: 'DeepSeek',
       url: 'https://api.deepseek.com/models',
@@ -90,7 +127,11 @@ function providerCandidates(env, provider) {
       },
     });
   }
-  if (provider === 'qwen' && env.DASHSCOPE_API_KEY?.trim()) {
+  if (
+    directEnabled &&
+    provider === 'qwen' &&
+    env.DASHSCOPE_API_KEY?.trim()
+  ) {
     const baseUrl =
       env.BAILIAN_BASE_URL?.trim().replace(/\/+$/, '') || bailianBaseUrl;
     candidates.unshift({
@@ -103,7 +144,11 @@ function providerCandidates(env, provider) {
       },
     });
   }
-  if (provider === 'gemini' && env.GEMINI_API_KEY?.trim()) {
+  if (
+    directEnabled &&
+    provider === 'gemini' &&
+    env.GEMINI_API_KEY?.trim()
+  ) {
     const baseUrl =
       env.GEMINI_BASE_URL?.trim().replace(/\/+$/, '') || geminiBaseUrl;
     candidates.push({
@@ -116,6 +161,7 @@ function providerCandidates(env, provider) {
       },
     });
   }
+  if (candidates.length === 0 && gatewayError) throw gatewayError;
   return candidates;
 }
 
@@ -564,6 +610,7 @@ async function providerCatalog(env, provider) {
   }
 
   const failures = [];
+  let gatewayFailure = '';
   for (const candidate of candidates) {
     try {
       const result = await queryModels(candidate, provider);
@@ -571,12 +618,22 @@ async function providerCatalog(env, provider) {
         provider,
         available: true,
         source: candidate.source,
+        routing: candidate.routing ?? 'direct',
+        ...(gatewayFailure
+          ? {
+              fallbackFrom: cloudflareGatewayRoute(env, provider),
+              fallbackReason: gatewayFailure,
+            }
+          : {}),
         models: result.models,
         ...(result.message ? { message: result.message } : {}),
       });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : `${candidate.source} 查询失败`;
+      if (candidate.routing === 'cloudflare-gateway') {
+        gatewayFailure = message;
+      }
       failures.push(
         candidates.length > 1 ? `${candidate.source}：${message}` : message,
       );
@@ -599,13 +656,26 @@ async function getModels({ request, env }) {
     return jsonResponse({ error: '店铺登录状态无效，请重新登录后再试' }, 401);
   }
 
-  const providers = await Promise.all([
-    providerCatalog(env, 'openai'),
-    providerCatalog(env, 'qwen'),
-    providerCatalog(env, 'deepseek'),
-    providerCatalog(env, 'zhipu'),
-    providerCatalog(env, 'gemini'),
-  ]);
+  let providers;
+  try {
+    providers = await Promise.all([
+      providerCatalog(env, 'openai'),
+      providerCatalog(env, 'qwen'),
+      providerCatalog(env, 'deepseek'),
+      providerCatalog(env, 'zhipu'),
+      providerCatalog(env, 'gemini'),
+    ]);
+  } catch (error) {
+    return jsonResponse(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Cloudflare AI Gateway 路由配置无效',
+      },
+      503,
+    );
+  }
   return jsonResponse({
     providers: Object.fromEntries(
       providers.map((provider) => [provider.provider, provider]),
@@ -657,6 +727,7 @@ async function getModelsWithApiKey({ request, env }) {
   const scopedEnv = {
     ...env,
     [credentialNames[provider]]: apiKey,
+    AI_GATEWAY_BYOK_PROVIDERS: '',
   };
   const state = await providerCatalog(
     scopedEnv,

@@ -339,3 +339,51 @@ test('generates a Gemini image edit from the product reference', async () => {
   assert.equal(body.image.base64, 'Z2VtaW5pLWltYWdl');
   assert.equal(body.image.mimeType, 'image/png');
 });
+
+test('falls back to direct OpenAI image generation when Gateway fails', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), headers: init.headers });
+    if (String(url).includes('gateway.ai.cloudflare.com')) {
+      return Response.json(
+        { error: { message: 'Gateway unavailable' } },
+        { status: 503 },
+      );
+    }
+    return Response.json({ data: [{ b64_json: 'ZmFsbGJhY2s=' }] });
+  };
+
+  const response = await onRequestPost(
+    context(
+      { prompt: 'A clean product thumbnail.' },
+      {
+        AI_GATEWAY_BYOK_PROVIDERS: 'openai',
+        CLOUDFLARE_AI_GATEWAY_ACCOUNT_ID: 'account-id',
+        CLOUDFLARE_AI_GATEWAY_TOKEN: 'gateway-token',
+      },
+    ),
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[0].url,
+    'https://gateway.ai.cloudflare.com/v1/account-id/default/' +
+      'openai/images/generations',
+  );
+  assert.equal(calls[0].headers['cf-aig-authorization'], 'Bearer gateway-token');
+  assert.equal(calls[0].headers.Authorization, undefined);
+  assert.equal(
+    calls[1].url,
+    'https://api.openai.com/v1/images/generations',
+  );
+  assert.equal(calls[1].headers.Authorization, 'Bearer test-key');
+  assert.equal(body.upstream, 'OpenAI 直连');
+  assert.equal(
+    body.fallbackFrom,
+    'Cloudflare AI Gateway · OpenAI BYOK',
+  );
+  assert.equal(body.fallbackUsed, true);
+  assert.equal(body.image.base64, 'ZmFsbGJhY2s=');
+});

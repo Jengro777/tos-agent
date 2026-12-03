@@ -467,7 +467,9 @@ class AiGatewayService {
               'maxOutputTokens': maxOutputTokens,
             }),
           )
-          .timeout(const Duration(seconds: 115));
+          // The server may try Cloudflare AI Gateway first and direct fallback
+          // second, so allow both upstream attempts to finish.
+          .timeout(const Duration(seconds: 235));
     } on Object catch (error) {
       throw AiGatewayException('AI 服务连接失败：$error');
     }
@@ -706,7 +708,8 @@ class AiGatewayService {
               'duration': ?duration,
             }),
           )
-          .timeout(const Duration(seconds: 45));
+          // Video submission can also run once through Gateway and once direct.
+          .timeout(const Duration(seconds: 100));
     } on Object catch (error) {
       throw AiGatewayException('AI 视频任务提交失败：$error');
     }
@@ -993,7 +996,8 @@ class AiGatewayService {
               'Authorization': session.token.authorization,
             },
           )
-          .timeout(const Duration(seconds: 20));
+          // Model discovery may retry a failed Gateway request directly.
+          .timeout(const Duration(seconds: 45));
     } on Object catch (error) {
       throw AiGatewayException('模型列表查询失败：$error');
     }

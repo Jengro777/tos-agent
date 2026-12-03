@@ -1,3 +1,12 @@
+import {
+  cloudflareGatewayBaseUrl,
+  cloudflareGatewayFallbackToDirect,
+  cloudflareGatewayHeaders,
+  cloudflareGatewayJsonHeaders,
+  cloudflareGatewayRoute,
+  usesCloudflareGateway,
+} from './_cloudflare-gateway.js';
+
 const maxRequestBytes = 70 * 1024 * 1024;
 const maxPromptCharacters = 512;
 const maxReferenceBytes = 20 * 1024 * 1024;
@@ -58,7 +67,7 @@ function resolveVideoProvider(env, requestedProvider) {
   return provider;
 }
 
-function providerConfig(env, provider) {
+function directProviderConfig(env, provider) {
   if (provider === 'openai') {
     const apiKey = env.OPENAI_API_KEY?.trim();
     if (!apiKey) throw new Error('OpenAI 视频生成未配置 OPENAI_API_KEY');
@@ -66,6 +75,7 @@ function providerConfig(env, provider) {
       baseUrl: 'https://api.openai.com/v1',
       headers: { Authorization: `Bearer ${apiKey}` },
       route: 'OpenAI 直连',
+      routing: 'direct',
     };
   }
 
@@ -83,6 +93,7 @@ function providerConfig(env, provider) {
         'X-DashScope-Async': 'enable',
       },
       route: '阿里云百炼 · 千问直连',
+      routing: 'direct',
     };
   }
 
@@ -97,6 +108,7 @@ function providerConfig(env, provider) {
         'Content-Type': 'application/json',
       },
       route: 'Google Gemini API 直连',
+      routing: 'direct',
     };
   }
 
@@ -109,7 +121,90 @@ function providerConfig(env, provider) {
       'Content-Type': 'application/json',
     },
     route: '智谱 BigModel 直连',
+    routing: 'direct',
   };
+}
+
+function gatewayProviderConfig(env, provider) {
+  if (provider === 'openai') {
+    return {
+      baseUrl: cloudflareGatewayBaseUrl(env, 'openai'),
+      headers: cloudflareGatewayHeaders(env),
+      route: cloudflareGatewayRoute(env, 'openai'),
+      routing: 'cloudflare-gateway',
+    };
+  }
+  if (provider === 'gemini') {
+    return {
+      baseUrl: cloudflareGatewayBaseUrl(env, 'gemini', 'v1beta'),
+      headers: cloudflareGatewayJsonHeaders(env),
+      route: cloudflareGatewayRoute(env, 'gemini'),
+      routing: 'cloudflare-gateway',
+    };
+  }
+  throw new Error(`${provider} 不支持 Cloudflare AI Gateway BYOK`);
+}
+
+function providerConfigs(env, provider) {
+  const gatewayEnabled = usesCloudflareGateway(env, provider);
+  const configs = [];
+  let gatewayError = null;
+  if (gatewayEnabled) {
+    try {
+      configs.push(gatewayProviderConfig(env, provider));
+    } catch (error) {
+      gatewayError = error;
+    }
+  }
+  if (!gatewayEnabled || cloudflareGatewayFallbackToDirect(env)) {
+    try {
+      configs.push(directProviderConfig(env, provider));
+    } catch (error) {
+      if (configs.length === 0) throw gatewayError ?? error;
+    }
+  }
+  return configs;
+}
+
+async function runAcrossConfigs(configs, operation, timeoutMessage) {
+  let fallbackFrom = null;
+  let fallbackReason = null;
+  let lastFailure = null;
+  for (const config of configs) {
+    let result;
+    try {
+      result = await operation(config);
+    } catch (error) {
+      lastFailure = {
+        error:
+          error instanceof Error && error.message
+            ? error.message
+            : timeoutMessage,
+        status: 504,
+        upstream: config.route,
+      };
+      if (config.routing === 'cloudflare-gateway') {
+        fallbackFrom = config.route;
+        fallbackReason = lastFailure.error;
+      }
+      continue;
+    }
+    if (result?.error) {
+      const status = result.status ?? 502;
+      lastFailure = {
+        error: result.error,
+        status: status >= 400 && status < 500 ? 400 : 502,
+        upstream: config.route,
+      };
+      if (config.routing === 'cloudflare-gateway') {
+        fallbackFrom = config.route;
+        fallbackReason = lastFailure.error;
+      }
+      continue;
+    }
+    return { result, config, fallbackFrom, fallbackReason };
+  }
+  return { lastFailure, fallbackFrom, fallbackReason };
 }
 
 function upstreamError(payload, fallback) {
@@ -671,18 +766,18 @@ async function submitVideo({ request, env }) {
   }
   const duration = durationFor(provider, body.duration);
 
-  let config;
+  let configs;
   try {
-    config = providerConfig(env, provider);
+    configs = providerConfigs(env, provider);
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
 
-  let result;
-  try {
-    result =
+  const attempt = await runAcrossConfigs(
+    configs,
+    (config) =>
       provider === 'openai'
-        ? await submitOpenAi(config, {
+        ? submitOpenAi(config, {
             prompt,
             model,
             imageUrls,
@@ -690,7 +785,7 @@ async function submitVideo({ request, env }) {
             duration,
           })
         : provider === 'qwen'
-          ? await submitQwen(config, {
+          ? submitQwen(config, {
               prompt,
               model,
               imageUrls,
@@ -699,14 +794,14 @@ async function submitVideo({ request, env }) {
               withAudio: body.withAudio !== false,
             })
           : provider === 'gemini'
-            ? await submitGemini(config, {
+            ? submitGemini(config, {
                 prompt,
                 model,
                 imageUrls,
                 size,
                 duration,
               })
-            : await submitZhipu(config, {
+            : submitZhipu(config, {
                 prompt,
                 model,
                 imageUrls,
@@ -715,20 +810,35 @@ async function submitVideo({ request, env }) {
                 size,
                 fps,
                 duration,
-              });
-  } catch {
+              }),
+    `${providerLabel(provider)}视频任务提交超时`,
+  );
+  if (!attempt.result) {
     return jsonResponse(
-      { error: `${providerLabel(provider)}视频任务提交超时`, upstream: config.route },
-      504,
+      {
+        error: attempt.lastFailure?.error ?? '视频任务提交失败',
+        upstream: attempt.lastFailure?.upstream,
+        ...(attempt.fallbackFrom
+          ? {
+              fallbackFrom: attempt.fallbackFrom,
+              fallbackReason: attempt.fallbackReason,
+            }
+          : {}),
+      },
+      attempt.lastFailure?.status ?? 502,
     );
   }
-  if (result.error) {
-    return jsonResponse(
-      { error: result.error, upstream: config.route },
-      result.status >= 400 && result.status < 500 ? 400 : 502,
-    );
-  }
-  return jsonResponse({ ...result, upstream: config.route });
+  return jsonResponse({
+    ...attempt.result,
+    upstream: attempt.config.route,
+    ...(attempt.fallbackFrom
+      ? {
+          fallbackFrom: attempt.fallbackFrom,
+          fallbackReason: attempt.fallbackReason,
+          fallbackUsed: true,
+        }
+      : {}),
+  });
 }
 
 async function openAiContent(config, taskId) {
@@ -944,42 +1054,51 @@ async function queryVideo({ request, env }) {
   } catch (error) {
     return jsonResponse({ error: error.message }, 400);
   }
-  let config;
+  let configs;
   try {
-    config = providerConfig(env, provider);
+    configs = providerConfigs(env, provider);
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
 
-  let result;
-  try {
-    result =
+  const attempt = await runAcrossConfigs(
+    configs,
+    (config) =>
       provider === 'openai'
-        ? await queryOpenAi(config, taskId)
+        ? queryOpenAi(config, taskId)
         : provider === 'qwen'
-          ? await queryQwen(config, taskId)
+          ? queryQwen(config, taskId)
           : provider === 'gemini'
-            ? await queryGemini(config, taskId)
-            : await queryZhipu(config, taskId);
-  } catch (error) {
+            ? queryGemini(config, taskId)
+            : queryZhipu(config, taskId),
+    `${providerLabel(provider)}视频任务查询超时`,
+  );
+  if (!attempt.result) {
     return jsonResponse(
       {
-        error:
-          error instanceof Error && error.message
-            ? error.message
-            : `${providerLabel(provider)}视频任务查询超时`,
-        upstream: config.route,
+        error: attempt.lastFailure?.error ?? '视频任务查询失败',
+        upstream: attempt.lastFailure?.upstream,
+        ...(attempt.fallbackFrom
+          ? {
+              fallbackFrom: attempt.fallbackFrom,
+              fallbackReason: attempt.fallbackReason,
+            }
+          : {}),
       },
-      504,
+      attempt.lastFailure?.status ?? 502,
     );
   }
-  if (result.error) {
-    return jsonResponse(
-      { error: result.error, upstream: config.route },
-      result.status >= 400 && result.status < 500 ? 400 : 502,
-    );
-  }
-  return jsonResponse({ ...result, upstream: config.route });
+  return jsonResponse({
+    ...attempt.result,
+    upstream: attempt.config.route,
+    ...(attempt.fallbackFrom
+      ? {
+          fallbackFrom: attempt.fallbackFrom,
+          fallbackReason: attempt.fallbackReason,
+          fallbackUsed: true,
+        }
+      : {}),
+  });
 }
 
 export function onRequestPost(context) {

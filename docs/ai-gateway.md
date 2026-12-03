@@ -23,12 +23,13 @@ Gemini 接口以 Google AI Studio 官方文档为准：
 - [百炼查询模型列表](https://help.aliyun.com/zh/model-studio/list-models)
 - [百炼查询模型授权](https://help.aliyun.com/zh/model-studio/list-model-permissions)
 
-系统默认模型由 Cloudflare Pages Function 在服务端调用 Provider：
+系统默认模型由 Cloudflare Pages Function 在服务端按服务商选择路由：
 
 ```text
 Flutter Web
 → POST /api/ai/chat
 → Cloudflare Pages Function
+→ 官方直连，或 Cloudflare AI Gateway Provider Native + BYOK
 → OpenAI / 阿里云百炼 / DeepSeek / 智谱 / Gemini
 
 SKU 规格图
@@ -43,8 +44,73 @@ SKU 规格图
 → GET /api/ai/video?taskId=...
 ```
 
-Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub 构建参数或
-浏览器响应。模型页面中的默认模型显示为“系统托管”，不提供查看密钥和移除密钥操作。
+直连 Provider 的 API Key 保存在 Pages Secret；Cloudflare AI Gateway 路由的
+Provider Key 保存在 Gateway 的 Provider Keys 中。两类凭据都不会进入 Flutter Web、
+GitHub 构建参数或浏览器响应。模型页面中的默认模型显示为“系统托管”，不提供查看
+密钥和移除密钥操作。
+
+## 官方直连与 Cloudflare AI Gateway BYOK 共存
+
+两种路由按 Provider 选择，可以在同一 Pages 部署中并存：
+
+| Provider | 官方直连 | Cloudflare AI Gateway BYOK |
+| --- | --- | --- |
+| OpenAI | 支持，读取 `OPENAI_API_KEY` | 支持 |
+| DeepSeek | 支持，读取 `DEEPSEEK_API_KEY` | 支持 |
+| Gemini | 支持，读取 `GEMINI_API_KEY` | 支持（Google AI Studio） |
+| 千问 | 支持，读取 `DASHSCOPE_API_KEY` | 暂不接入，继续直连 |
+| 智谱 | 支持，读取 `ZHIPU_API_KEY` | 暂不接入，继续直连 |
+
+`AI_GATEWAY_BYOK_PROVIDERS` 是逗号分隔的 Provider 列表。列表中的 Provider 走
+Cloudflare AI Gateway，其他 Provider 无条件保留现有官方直连。例如：
+
+```text
+AI_GATEWAY_BYOK_PROVIDERS=openai,deepseek,gemini
+```
+
+上例表示 OpenAI、DeepSeek、Gemini 使用 Gateway BYOK，千问和智谱仍直连。留空或
+不配置时所有 Provider 都使用官方直连，因此默认行为与旧版本一致。Gateway 路由
+只发送 `cf-aig-authorization`，不发送 Provider 的 `Authorization` 或
+`x-goog-api-key`；Cloudflare 会在请求缺少 Provider 鉴权头时注入已保存的 Key。
+
+启用 Gateway 的 Provider 默认采用“Cloudflare AI Gateway 优先，官方直连兜底”：
+
+- 正常请求先走 Gateway BYOK。
+- Gateway 连接失败、超时、鉴权失败、返回非成功状态，或响应无法完成解析时，如果
+  对应 Provider 的 Pages Secret 存在，立即重试官方直连。
+- 请求体校验失败不会重试，避免对明显无效的模型输入重复调用。
+- 直连成功后，响应的 `upstream` 为官方直连，并附带 `fallbackFrom`、
+  `fallbackReason` 和 `fallbackUsed: true`，便于日志定位。
+- 如果只配置了 Gateway、没有 Provider Pages Secret，则没有可用兜底，请求返回
+  Gateway 的真实错误。
+- 设置 `AI_GATEWAY_BYOK_FALLBACK_TO_DIRECT=false` 可以关闭自动兜底，只保留
+  Gateway 主路由。
+
+Gateway 参数缺失但直连凭据存在时，也会按上述规则尝试直连。个人 API Key 的模型目录
+查询始终使用该 Key 直连，不会被服务端 BYOK 路由截获。
+
+### Cloudflare 配置
+
+1. 在 Cloudflare 控制台进入 **AI > AI Gateway**，创建或打开 Gateway。
+2. 在 Gateway 设置中开启 **Authenticated Gateway**，创建只用于运行请求的 Token。
+3. 在 **Provider Keys** 中分别添加 OpenAI、DeepSeek、Google AI Studio 的 Key。
+   默认 alias 为 `default`；如果使用其他 alias，同时配置
+   `CLOUDFLARE_AI_GATEWAY_BYOK_ALIAS`。
+4. 把 Account ID、Gateway ID 和 Gateway Token 写入 Pages 的 Variables and Secrets。
+
+| 名称 | 类型 | 内容 |
+| --- | --- | --- |
+| `AI_GATEWAY_BYOK_PROVIDERS` | Variable | 逗号分隔，当前支持 `openai`、`deepseek`、`gemini` |
+| `CLOUDFLARE_AI_GATEWAY_ACCOUNT_ID` | Variable | Cloudflare Account ID |
+| `CLOUDFLARE_AI_GATEWAY_ID` | Variable | Gateway ID，未配置时使用 `default` |
+| `CLOUDFLARE_AI_GATEWAY_TOKEN` | Secret | 在 Authenticated Gateway 设置中生成的运行 Token |
+| `CLOUDFLARE_AI_GATEWAY_BYOK_ALIAS` | Variable | 可选，非 `default` 的 Provider Key alias |
+| `AI_GATEWAY_BYOK_FALLBACK_TO_DIRECT` | Variable | 可选，默认 `true`；设为 `false` 时禁用直连兜底 |
+
+已经走 BYOK 的 Provider 可以不配置对应的 Pages Secret；如果希望启用直连兜底，则
+保留该 Provider Secret。未走 BYOK 的 Provider 只读取自己的 Provider Secret。
+不要把 Cloudflare Gateway Token 填入 Provider Key 字段，也不要向 BYOK 请求添加
+占位 Provider Key。
 
 ## 最简配置
 
@@ -98,10 +164,11 @@ Gemini 视频 → https://generativelanguage.googleapis.com/v1beta/models/<model
 Gemini 结果 → https://generativelanguage.googleapis.com/v1beta/<operation-name>
 ```
 
-所有服务商都直接使用 Pages Secret 调用官方 API，不经过第三方 AI 网关。百炼图片
-生成使用 OpenAI 兼容协议；需要参考图的图像编辑、异步任务和任务查询使用 DashScope
-原生协议。项目直接通过 `fetch` 调用 HTTP API，因此不需要在浏览器或 Flutter 中安装
-Python、Java 或 Node.js SDK。
+未启用 BYOK 的服务商继续直接使用 Pages Secret 调用官方 API。启用 BYOK 的 OpenAI、
+DeepSeek 和 Gemini 请求改走 Cloudflare Provider Native Gateway；千问和智谱保持
+官方直连。百炼图片生成使用 OpenAI 兼容协议；需要参考图的图像编辑、异步任务和任务
+查询使用 DashScope 原生协议。项目直接通过 `fetch` 调用 HTTP API，因此不需要在
+浏览器或 Flutter 中安装 Python、Java 或 Node.js SDK。
 
 生产环境建议把 `BAILIAN_BASE_URL` 配置为控制台对应地域的业务空间专属域名，例如：
 
@@ -120,8 +187,9 @@ https://tos-agent.pages.dev/api/ai/chat
 使用自定义域名时，可以通过 GitHub Actions Repository Variable
 `AI_CHAT_ENDPOINT` 覆盖。
 
-每个服务商只读取自己的 Pages Secret。项目不再支持第三方 AI 网关、BYOK 别名或
-Cloudflare 账户级余额查询。
+每个直连服务商只读取自己的 Pages Secret。BYOK 路由只读取 Cloudflare Gateway
+Token，不读取对应 Provider Secret。项目仍不支持 Cloudflare 账户级余额查询；
+DeepSeek 通过 BYOK 路由时，模型页会提示到 DeepSeek 控制台查看余额。
 
 ## 动态模型目录
 
@@ -132,7 +200,9 @@ GET /api/ai/models
 Authorization: Bearer <当前店铺 Access Token>
 ```
 
-服务端直接使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`。
+直连时，服务端使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`；
+BYOK 时，服务端使用同一 Gateway 路由调用 Provider Native `/models`，只发送
+Cloudflare Gateway Token。两种方式都会过滤不适用于商品文本生成的模型。
 智谱没有公开的模型列表接口，因此目录使用 BigModel 官方文档中兼容 Chat Completions
 的模型 ID，并在响应中明确标注来源；模型是否对当前 Key 开放仍以实际调用为准。
 

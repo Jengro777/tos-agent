@@ -1,3 +1,12 @@
+import {
+  cloudflareGatewayBaseUrl,
+  cloudflareGatewayFallbackToDirect,
+  cloudflareGatewayHeaders,
+  cloudflareGatewayJsonHeaders,
+  cloudflareGatewayRoute,
+  usesCloudflareGateway,
+} from './_cloudflare-gateway.js';
+
 const maxRequestBytes = 64 * 1024;
 const maxPromptCharacters = 6000;
 const maxReferenceBytes = 15 * 1024 * 1024;
@@ -73,7 +82,7 @@ function zhipuUpstream(env, operation) {
   };
 }
 
-function geminiUpstream(env, model) {
+function directGeminiUpstream(env, model) {
   const directKey = env.GEMINI_API_KEY?.trim();
   if (!directKey) {
     throw new Error('Gemini 图片生成未配置 GEMINI_API_KEY');
@@ -89,22 +98,76 @@ function geminiUpstream(env, model) {
       'Content-Type': 'application/json',
     },
     route: 'Google Gemini API 直连',
+    routing: 'direct',
   };
 }
 
-function imageUpstream(env, provider, operation, model) {
-  if (provider === 'qwen') return qwenUpstream(env, operation);
-  if (provider === 'zhipu') return zhipuUpstream(env, operation);
-  if (provider === 'gemini') return geminiUpstream(env, model);
+function gatewayGeminiUpstream(env, model) {
+  return {
+    url:
+      `${cloudflareGatewayBaseUrl(env, 'gemini', 'v1')}/models/` +
+      `${encodeURIComponent(model)}:generateContent`,
+    headers: cloudflareGatewayJsonHeaders(env),
+    route: cloudflareGatewayRoute(env, 'gemini'),
+    routing: 'cloudflare-gateway',
+  };
+}
+
+function directOpenAiUpstream(env, operation) {
   const directKey = env.OPENAI_API_KEY?.trim();
   if (directKey) {
     return {
       url: `https://api.openai.com/v1/images/${operation}`,
       headers: { Authorization: `Bearer ${directKey}` },
       route: 'OpenAI 直连',
+      routing: 'direct',
     };
   }
   throw new Error('OpenAI image generation is not configured');
+}
+
+function gatewayOpenAiUpstream(env, operation) {
+  return {
+    url: `${cloudflareGatewayBaseUrl(env, 'openai')}/images/${operation}`,
+    headers: cloudflareGatewayHeaders(env),
+    route: cloudflareGatewayRoute(env, 'openai'),
+    routing: 'cloudflare-gateway',
+  };
+}
+
+function imageUpstreams(env, provider, operation, model) {
+  if (provider === 'qwen') {
+    return [{ ...qwenUpstream(env, operation), routing: 'direct' }];
+  }
+  if (provider === 'zhipu') {
+    return [{ ...zhipuUpstream(env, operation), routing: 'direct' }];
+  }
+  const gatewayEnabled = usesCloudflareGateway(env, provider);
+  const upstreams = [];
+  let gatewayError = null;
+  if (gatewayEnabled) {
+    try {
+      upstreams.push(
+        provider === 'gemini'
+          ? gatewayGeminiUpstream(env, model)
+          : gatewayOpenAiUpstream(env, operation),
+      );
+    } catch (error) {
+      gatewayError = error;
+    }
+  }
+  if (!gatewayEnabled || cloudflareGatewayFallbackToDirect(env)) {
+    try {
+      upstreams.push(
+        provider === 'gemini'
+          ? directGeminiUpstream(env, model)
+          : directOpenAiUpstream(env, operation),
+      );
+    } catch (error) {
+      if (upstreams.length === 0) throw gatewayError ?? error;
+    }
+  }
+  return upstreams;
 }
 
 function resolveImageProvider(env, requestedProvider) {
@@ -127,7 +190,18 @@ function resolveImageProvider(env, requestedProvider) {
   }
   if (env.DASHSCOPE_API_KEY?.trim()) return 'qwen';
   if (env.ZHIPU_API_KEY?.trim()) return 'zhipu';
-  if (env.GEMINI_API_KEY?.trim()) return 'gemini';
+  if (
+    env.GEMINI_API_KEY?.trim() ||
+    usesCloudflareGateway(env, 'gemini')
+  ) {
+    return 'gemini';
+  }
+  if (
+    env.OPENAI_API_KEY?.trim() ||
+    usesCloudflareGateway(env, 'openai')
+  ) {
+    return 'openai';
+  }
   return 'openai';
 }
 
@@ -353,16 +427,14 @@ async function generateImage({ request, env }) {
     return jsonResponse({ error: '图片模型名称无效' }, 400);
   }
   const operation = referenceUrl ? 'edits' : 'generations';
-  let upstream;
+  let upstreams;
   try {
-    upstream = imageUpstream(env, provider, operation, model);
+    upstreams = imageUpstreams(env, provider, operation, model);
   } catch (error) {
     return jsonResponse({ error: error.message }, 503);
   }
 
   let requestBody;
-  let headers = { ...upstream.headers };
-  const route = upstream.route;
   if (provider === 'qwen') {
     const supportsInlineBase64 = /^qwen-image-3\.0(?:-pro)?$/.test(model);
     requestBody = JSON.stringify(
@@ -403,10 +475,6 @@ async function generateImage({ request, env }) {
           },
     );
   } else if (provider === 'zhipu') {
-    headers = {
-      ...headers,
-      'Content-Type': 'application/json',
-    };
     requestBody = JSON.stringify({
       model,
       prompt,
@@ -432,10 +500,6 @@ async function generateImage({ request, env }) {
         },
       });
     }
-    headers = {
-      ...headers,
-      'Content-Type': 'application/json',
-    };
     requestBody = JSON.stringify({
       contents: [{ parts }],
       generationConfig: {
@@ -463,10 +527,6 @@ async function generateImage({ request, env }) {
     form.append('quality', 'medium');
     requestBody = form;
   } else {
-    headers = {
-      ...headers,
-      'Content-Type': 'application/json',
-    };
     requestBody = JSON.stringify({
       model,
       prompt,
@@ -476,58 +536,98 @@ async function generateImage({ request, env }) {
     });
   }
 
-  let response;
-  try {
-    response = await fetch(upstream.url, {
-      method: 'POST',
-      headers,
-      body: requestBody,
-      signal: AbortSignal.timeout(
-        provider === 'qwen'
-          ? 600_000
-          : provider === 'zhipu' || provider === 'gemini'
-            ? 180_000
-            : 110_000,
-      ),
-    });
-  } catch {
-    return jsonResponse(
-      { error: 'AI 图片服务连接超时，请稍后重试', upstream: route },
-      504,
-    );
-  }
+  let fallbackFrom = null;
+  let fallbackReason = null;
+  let lastFailure = null;
+  for (const upstream of upstreams) {
+    const headers = {
+      ...upstream.headers,
+      ...(provider === 'openai' && referenceUrl
+        ? {}
+        : { 'Content-Type': 'application/json' }),
+    };
+    let response;
+    try {
+      response = await fetch(upstream.url, {
+        method: 'POST',
+        headers,
+        body: requestBody,
+        signal: AbortSignal.timeout(
+          provider === 'qwen'
+            ? 600_000
+            : provider === 'zhipu' || provider === 'gemini'
+              ? 180_000
+              : 110_000,
+        ),
+      });
+    } catch {
+      lastFailure = {
+        error: 'AI 图片服务连接超时，请稍后重试',
+        status: 504,
+        upstream: upstream.route,
+      };
+      if (upstream.routing === 'cloudflare-gateway') {
+        fallbackFrom = upstream.route;
+        fallbackReason = lastFailure.error;
+      }
+      continue;
+    }
 
-  const text = await response.text();
-  let result;
-  try {
-    result = JSON.parse(text);
-  } catch {
-    result = { error: text.slice(0, 500) };
-  }
-  if (!response.ok) {
-    return jsonResponse(
-      {
+    const text = await response.text();
+    let result;
+    try {
+      result = JSON.parse(text);
+    } catch {
+      result = { error: text.slice(0, 500) };
+    }
+    if (!response.ok) {
+      lastFailure = {
         error: upstreamErrorMessage(result, 'AI 图片生成失败'),
-        upstream: route,
-      },
-      response.status >= 400 && response.status < 500 ? 400 : 502,
-    );
+        status: response.status >= 400 && response.status < 500 ? 400 : 502,
+        upstream: upstream.route,
+      };
+      if (upstream.routing === 'cloudflare-gateway') {
+        fallbackFrom = upstream.route;
+        fallbackReason = lastFailure.error;
+      }
+      continue;
+    }
+
+    try {
+      const image = await resultImage(result);
+      return jsonResponse({
+        model,
+        provider,
+        upstream: upstream.route,
+        ...(fallbackFrom
+          ? { fallbackFrom, fallbackReason, fallbackUsed: true }
+          : {}),
+        requestId:
+          response.headers.get('x-request-id') ??
+          response.headers.get('x-goog-request-id'),
+        image,
+      });
+    } catch (error) {
+      lastFailure = {
+        error: error.message,
+        status: 502,
+        upstream: upstream.route,
+      };
+      if (upstream.routing === 'cloudflare-gateway') {
+        fallbackFrom = upstream.route;
+        fallbackReason = lastFailure.error;
+      }
+    }
   }
 
-  try {
-    const image = await resultImage(result);
-    return jsonResponse({
-      model,
-      provider,
-      upstream: route,
-      requestId:
-        response.headers.get('x-request-id') ??
-        response.headers.get('x-goog-request-id'),
-      image,
-    });
-  } catch (error) {
-    return jsonResponse({ error: error.message }, 502);
-  }
+  return jsonResponse(
+    {
+      error: lastFailure?.error ?? 'AI 图片生成失败',
+      upstream: lastFailure?.upstream,
+      ...(fallbackFrom ? { fallbackFrom, fallbackReason } : {}),
+    },
+    lastFailure?.status ?? 502,
+  );
 }
 
 export function onRequestPost(context) {
