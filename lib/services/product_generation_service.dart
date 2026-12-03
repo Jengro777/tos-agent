@@ -59,16 +59,25 @@ class ProductGenerationService {
     final brandCatalog = [
       for (final item in brands) {'id': item.id, 'name': item.name},
     ];
+    final categoryCatalogForInput = textOnlyGeneration
+        ? _limitedCatalog(categoryCatalog, maxCharacters: 70000)
+        : categoryCatalog;
+    final brandCatalogForInput = textOnlyGeneration
+        ? _limitedCatalog(brandCatalog, maxCharacters: 30000)
+        : brandCatalog;
     final catalogCharacters = jsonEncode({
-      'available_categories': availableCategories,
-      'available_brands': availableBrands,
-      'category_catalog': categoryCatalog,
-      'brand_catalog': brandCatalog,
+      if (!textOnlyGeneration) 'available_categories': availableCategories,
+      if (!textOnlyGeneration) 'available_brands': availableBrands,
+      'category_catalog': categoryCatalogForInput,
+      'brand_catalog': brandCatalogForInput,
     }).length;
     final sourceCharacterBudget = productSourceCharacterBudget(
       systemPromptCharacters: fullSystemPrompt.length + 7000,
       userPromptCharacters: userPrompt.length,
       catalogCharacters: catalogCharacters,
+      combinedPromptBudget: textOnlyGeneration ? 180000 : 900000,
+      minimumSourceCharacters: textOnlyGeneration ? 8000 : 40000,
+      maximumSourceCharacters: textOnlyGeneration ? 40000 : 800000,
     );
     final textMaterials = <String>[sourceDescription];
     final images = <String>[];
@@ -76,7 +85,6 @@ class ProductGenerationService {
     final videoUploads = <PickedUpload>[];
     for (final upload in uploads) {
       if (upload.isImage) {
-        if (textOnlyGeneration) continue;
         final input = _imageInput(upload);
         images.add(input);
         imageUploads[upload] = input;
@@ -109,9 +117,9 @@ class ProductGenerationService {
         ),
       );
     }
-    if (textOnlyGeneration && rawMaterial.trim().isEmpty) {
+    if (textOnlyGeneration && rawMaterial.trim().isEmpty && images.isEmpty) {
       throw const AiGatewayException(
-        'DeepSeek 仅能根据文字素材生成文案，请先提供商品文字、CSV 或 HTML 素材',
+        'DeepSeek 仅生成文案，请先提供商品文字、CSV、HTML 或商品图片素材',
       );
     }
     if (!textOnlyGeneration &&
@@ -123,16 +131,16 @@ class ProductGenerationService {
     }
     final preparedMaterial = prepareProductSourceMaterial(
       rawMaterial,
-      compactThreshold: sourceCharacterBudget < 120000
+      compactThreshold: textOnlyGeneration
+          ? 12000
+          : sourceCharacterBudget < 120000
           ? sourceCharacterBudget
           : 120000,
       maxCharacters: sourceCharacterBudget,
     );
     final material = preparedMaterial.text;
-    final candidateUrls = textOnlyGeneration
-        ? <String>{}
-        : (productMaterialImageUrls(rawMaterial).toSet()
-            ..addAll(images.where((url) => url.startsWith('https://'))));
+    final candidateUrls = productMaterialImageUrls(rawMaterial).toSet()
+      ..addAll(images.where((url) => url.startsWith('https://')));
     final allVisualInputs = <String>{
       ...images,
       ...candidateUrls,
@@ -147,23 +155,17 @@ class ProductGenerationService {
       },
       model: model,
     );
-    final selection = textOnlyGeneration
-        ? const ModelImageInputSelection(
-            images: [],
-            totalCount: 0,
-            modelLimit: 0,
-          )
-        : selectModelImageInputs(
-            images: allVisualInputs,
-            maxImages: maxInputImages ?? capabilities.maxInputImages,
-          );
+    final selection = selectModelImageInputs(
+      images: allVisualInputs,
+      maxImages: maxInputImages ?? capabilities.maxInputImages,
+    );
     final visualInputs = selection.images;
     if (!textOnlyGeneration && visualInputs.isEmpty) {
       throw const AiGatewayException('图片素材过大，请压缩图片后重试');
     }
     Set<String> verifiedUrls = const {};
     List<PickedUpload> verifiedUploads = const [];
-    if (!textOnlyGeneration) {
+    if (visualInputs.isNotEmpty) {
       final supportsVision = _supportsImageUnderstanding(
         resolvedProvider,
         model,
@@ -243,10 +245,10 @@ class ProductGenerationService {
             'product material, product facts, user instructions, SKU data or '
             'copywriting content.',
       },
-      'available_categories': availableCategories,
-      'available_brands': availableBrands,
-      'category_catalog': categoryCatalog,
-      'brand_catalog': brandCatalog,
+      if (!textOnlyGeneration) 'available_categories': availableCategories,
+      if (!textOnlyGeneration) 'available_brands': availableBrands,
+      'category_catalog': categoryCatalogForInput,
+      'brand_catalog': brandCatalogForInput,
       'source_image_urls': verifiedUrls.toList(),
       'verified_image_urls': verifiedUrls.toList(),
       if (sourceVideoUrls.isNotEmpty)
@@ -315,11 +317,14 @@ class ProductGenerationService {
       if (decoded is! Map<String, dynamic>) {
         throw const AiGatewayException('AI 返回的商品信息必须是 JSON 对象');
       }
-      final listing = _withRequiredDetailImages(
-        _unwrapProductResponse(decoded),
-        verifiedUrls,
+      final listing = _unwrapProductResponse(decoded);
+      final listingWithDetails = textOnlyGeneration
+          ? listing
+          : _withRequiredDetailImages(listing, verifiedUrls);
+      final sanitized = _verifiedImagesOnly(
+        listingWithDetails,
+        textOnlyGeneration ? const {} : verifiedUrls,
       );
-      final sanitized = _verifiedImagesOnly(listing, verifiedUrls);
       invalidPaths = ProductOutputPolicy.violations(sanitized);
       if (invalidPaths.isEmpty) {
         invalidPaths = await ProductCopyLanguageService(gateway: gateway)
@@ -436,6 +441,21 @@ String _detailImageDescription(Map<String, dynamic>? source) {
     return 'Verified product detail for ${keyword.trim()}.';
   }
   return 'Verified product detail image.';
+}
+
+List<Map<String, dynamic>> _limitedCatalog(
+  List<Map<String, dynamic>> catalog, {
+  required int maxCharacters,
+}) {
+  final result = <Map<String, dynamic>>[];
+  var characters = 2;
+  for (final item in catalog) {
+    final encodedCharacters = jsonEncode(item).length + 1;
+    if (characters + encodedCharacters > maxCharacters) break;
+    result.add(item);
+    characters += encodedCharacters;
+  }
+  return result;
 }
 
 StructuredModelProvider _provider(String model, {String? provider}) {
@@ -608,8 +628,8 @@ String _responseText(
 
 const _textOnlyGenerationRules = '''
 当前请求使用 DeepSeek 纯文本模式：
-1. 只根据 source_material 中的文字、表格和用户说明生成商品文案与结构化信息。
-2. 不得声称读取了图片像素、视频、证书或外部链接，也不得根据图片文件名推断商品事实。
+1. 可以根据 source_material 中的文字、表格、用户说明以及实际附加的商品图片生成文案与结构化信息。
+2. 不得声称读取了未附带的图片像素、视频、证书或外部链接，也不得根据图片文件名推断商品事实。
 3. carousel_images、detail_images 必须返回空数组；variants[].image_url 必须为空字符串。
 4. 只生成可独立使用的商品文案和文字字段，不生成图片、详情图、视频或任何图片/视频适配方案。
 ''';

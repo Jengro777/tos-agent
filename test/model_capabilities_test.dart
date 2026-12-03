@@ -3,15 +3,15 @@ import 'package:ai_product_publisher/models/model_availability.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('DeepSeek remains text-only with no media capabilities', () {
+  test('DeepSeek understands images and video but does not generate media', () {
     final capabilities = ModelCapabilities.resolve(
       provider: '深度求索',
       model: 'deepseek-flash',
     );
 
-    expect(capabilities.imageUnderstanding, isFalse);
-    expect(capabilities.videoUnderstanding, isFalse);
-    expect(capabilities.maxInputImages, 0);
+    expect(capabilities.imageUnderstanding, isTrue);
+    expect(capabilities.videoUnderstanding, isTrue);
+    expect(capabilities.maxInputImages, 20);
     expect(capabilities.imageGeneration, isFalse);
     expect(capabilities.videoGeneration, isFalse);
     expect(capabilities.supportsGeneration, isFalse);

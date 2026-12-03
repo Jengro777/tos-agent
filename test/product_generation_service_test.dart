@@ -859,51 +859,136 @@ void main() {
     expect(calls, 0);
   });
 
-  test('DeepSeek text-only mode generates copy without image inputs', () async {
-    late Map<String, dynamic> captured;
-    final gateway = AiGatewayService(
-      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
-      client: MockClient((request) async {
-        final auditReply = testAiAuditReply(request);
-        if (auditReply != null) return auditReply;
-        captured = jsonDecode(request.body) as Map<String, dynamic>;
-        return _reply({
-          'choices': [
-            {
-              'finish_reason': 'stop',
-              'message': {
-                'content': jsonEncode({'listing': _nailListing()}),
+  test(
+    'DeepSeek copy-only mode understands images but returns no image output',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {
+                  'content': jsonEncode({'listing': _nailListing()}),
+                },
               },
-            },
-          ],
-        });
-      }),
-    );
-    addTearDown(gateway.close);
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
 
-    final generated = await ProductGenerationService(gateway: gateway).generate(
-      session: authenticatedTestStore,
-      model: 'deepseek-flash',
-      userPrompt: 'Rewrite the copy only.',
-      sourceDescription: _source,
-      uploads: const [],
-      categories: _categories,
-      brands: _brands,
-      textOnly: true,
-    );
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'deepseek-flash',
+            userPrompt: 'Rewrite the copy only.',
+            sourceDescription: _source,
+            uploads: const [],
+            categories: _categories,
+            brands: _brands,
+            textOnly: true,
+          );
 
-    expect(captured['provider'], 'deepseek');
-    final payload = captured['payload'] as Map;
-    expect(payload['messages'], isA<List>());
-    expect(payload.containsKey('input'), isFalse);
-    expect((payload['messages'] as List).last['content'], isA<String>());
-    expect(generated.product.productName, contains('Nail Stickers'));
-    expect(generated.product.mediaImageUrls, isEmpty);
-    expect(generated.product.detailImageUrls, isEmpty);
-    expect(generated.json['carousel_images'], isEmpty);
-    expect(generated.json['detail_images'], isEmpty);
-    expect(generated.warnings.join('\n'), contains('DeepSeek 文字模式'));
-  });
+      expect(captured['provider'], 'deepseek');
+      final payload = captured['payload'] as Map;
+      expect(payload['messages'], isA<List>());
+      expect(payload.containsKey('input'), isFalse);
+      final userContent = (payload['messages'] as List).last['content'] as List;
+      expect(
+        userContent.where((part) => part['type'] == 'image_url'),
+        isNotEmpty,
+      );
+      expect(generated.product.productName, contains('Nail Stickers'));
+      expect(generated.product.mediaImageUrls, isEmpty);
+      expect(generated.product.detailImageUrls, isEmpty);
+      expect(generated.json['carousel_images'], isEmpty);
+      expect(generated.json['detail_images'], isEmpty);
+      expect(generated.warnings.join('\n'), contains('DeepSeek 文字模式'));
+    },
+  );
+
+  test(
+    'DeepSeek text-only mode stays below the gateway prompt limit',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {
+                  'content': jsonEncode({'listing': _nailListing()}),
+                },
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+
+      final longHtml = [
+        for (var index = 0; index < 9000; index++)
+          '<div class="gallery-node-$index">Nail sticker style $index</div>',
+        _source.replaceAll(_imageUrl, ''),
+      ].join();
+      final categories = [
+        for (var index = 0; index < 1200; index++)
+          MerchantCategory(
+            id: 'category-$index',
+            path:
+                'Beauty > Nail Art > Nail Stickers > '
+                'Detailed Category Segment $index',
+          ),
+      ];
+      final brands = [
+        for (var index = 0; index < 800; index++)
+          MerchantBrand(id: 'brand-$index', name: 'Supplier Brand $index'),
+      ];
+
+      await ProductGenerationService(gateway: gateway).generate(
+        session: authenticatedTestStore,
+        model: 'deepseek-flash',
+        userPrompt: 'Generate the listing from text only.',
+        sourceDescription: longHtml,
+        uploads: const [],
+        categories: categories,
+        brands: brands,
+        textOnly: true,
+      );
+
+      final payload = captured['payload'] as Map;
+      final messages = payload['messages'] as List;
+      final totalCharacters = messages.fold<int>(0, (total, rawMessage) {
+        final content = (rawMessage as Map)['content'];
+        if (content is String) return total + content.length;
+        return total +
+            (content as List)
+                .whereType<Map>()
+                .map((part) => (part['text'] as String?)?.length ?? 0)
+                .fold<int>(0, (sum, length) => sum + length);
+      });
+      expect(totalCharacters, lessThanOrEqualTo(200000));
+      final userContent = (messages.last as Map)['content'] as String;
+      final input = jsonDecode(userContent) as Map<String, dynamic>;
+      expect((input['source_material'] as String).length, lessThan(50000));
+      expect(
+        (input['category_catalog'] as List).length,
+        lessThan(categories.length),
+      );
+      expect((input['brand_catalog'] as List).length, lessThan(brands.length));
+    },
+  );
 
   for (final testCase in [
     (

@@ -332,16 +332,42 @@ test('bounds actual request bytes even without Content-Length', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('DeepSeek rejects image content instead of dropping it', async () => {
+test('routes DeepSeek image and video understanding blocks', async () => {
   const calls = mockUpstream();
   const response = await onRequestPost(context({
-    provider: 'deepseek', model: 'deepseek-flash',
-    payload: { messages: [{ role: 'user', content: [{
-      type: 'input_image', image_url: 'https://example.com/image.jpg',
-    }] }] },
+    provider: 'deepseek',
+    model: 'deepseek-flash',
+    payload: {
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Describe the attached product media.' },
+          {
+            type: 'image_url',
+            image_url: { url: 'https://cdn.example.com/product.jpg' },
+          },
+          {
+            type: 'video_url',
+            video_url: { url: 'https://cdn.example.com/product.mp4' },
+          },
+        ],
+      }],
+    },
   }));
-  assert.equal(response.status, 400);
-  assert.equal(calls.length, 0);
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.deepseek.com/chat/completions');
+  assert.deepEqual(calls[0].body.messages[0].content, [
+    { type: 'text', text: 'Describe the attached product media.' },
+    {
+      type: 'image_url',
+      image_url: { url: 'https://cdn.example.com/product.jpg' },
+    },
+    {
+      type: 'video_url',
+      video_url: { url: 'https://cdn.example.com/product.mp4' },
+    },
+  ]);
 });
 
 test('routes Zhipu chat with image and video understanding blocks', async () => {

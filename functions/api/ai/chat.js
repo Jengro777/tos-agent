@@ -12,6 +12,8 @@ function inputLimits(provider) {
     case 'qwen':
       // Qwen allows more URL images, but Base64 uploads are capped separately.
       return { images: 250, videos: 0, promptCharacters: 1_000_000 };
+    case 'deepseek':
+      return { images: 20, videos: 4, promptCharacters: 200_000 };
     case 'zhipu':
       return { images: 20, videos: 4, promptCharacters: 1_000_000 };
     case 'gemini':
@@ -573,23 +575,106 @@ function geminiPayload(payload, maxOutputTokens, limits) {
   };
 }
 
+function deepSeekMediaUrl(value, kind) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`Invalid DeepSeek ${kind} URL`);
+  }
+  if (value.startsWith('data:')) {
+    if (
+      kind !== 'image' ||
+      !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+        value,
+      )
+    ) {
+      throw new Error('Invalid DeepSeek image data URL');
+    }
+    return value;
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Invalid DeepSeek ${kind} URL`);
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username ||
+    parsed.password ||
+    value.length > 8192
+  ) {
+    throw new Error(`DeepSeek ${kind} URL must use HTTPS`);
+  }
+  return value;
+}
+
 function deepSeekPayload(payload, model, maxOutputTokens, limits) {
   if (!Array.isArray(payload.messages) || payload.messages.length === 0) {
     throw new Error('DeepSeek payload requires messages');
   }
   let totalCharacters = 0;
+  let imageCount = 0;
+  let videoCount = 0;
   const messages = payload.messages.slice(0, 30).map((message) => {
     if (!isPlainObject(message)) throw new Error('Invalid DeepSeek message');
     const role = message.role;
     const content = message.content;
-    if (
-      !['system', 'user', 'assistant'].includes(role) ||
-      typeof content !== 'string'
-    ) {
+    if (!['system', 'user', 'assistant'].includes(role)) {
       throw new Error('Invalid DeepSeek message');
     }
-    totalCharacters += content.length;
-    return { role, content };
+    if (typeof content === 'string') {
+      totalCharacters += content.length;
+      return { role, content };
+    }
+    if (!Array.isArray(content) || content.length === 0) {
+      throw new Error('Invalid DeepSeek message content');
+    }
+    const parts = content.flatMap((part) => {
+      if (!isPlainObject(part)) {
+        throw new Error('Invalid DeepSeek content block');
+      }
+      if (part.type === 'input_text' && typeof part.text === 'string') {
+        totalCharacters += part.text.length;
+        return [{ type: 'text', text: part.text }];
+      }
+      if (part.type === 'text' && typeof part.text === 'string') {
+        totalCharacters += part.text.length;
+        return [{ type: 'text', text: part.text }];
+      }
+      if (
+        part.type === 'image_url' &&
+        isPlainObject(part.image_url) &&
+        typeof part.image_url.url === 'string'
+      ) {
+        if (imageCount >= limits.images) return [];
+        imageCount += 1;
+        return [
+          {
+            type: 'image_url',
+            image_url: {
+              url: deepSeekMediaUrl(part.image_url.url, 'image'),
+            },
+          },
+        ];
+      }
+      if (
+        part.type === 'video_url' &&
+        isPlainObject(part.video_url) &&
+        typeof part.video_url.url === 'string'
+      ) {
+        if (videoCount >= limits.videos) return [];
+        videoCount += 1;
+        return [
+          {
+            type: 'video_url',
+            video_url: {
+              url: deepSeekMediaUrl(part.video_url.url, 'video'),
+            },
+          },
+        ];
+      }
+      throw new Error('Invalid DeepSeek content block');
+    });
+    return { role, content: parts };
   });
   if (totalCharacters > limits.promptCharacters) {
     throw new Error('AI 文本素材超过模型输入上限，请精简后重试');

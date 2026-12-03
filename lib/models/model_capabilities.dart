@@ -43,9 +43,9 @@ class ModelCapabilities {
       return ModelCapabilities(
         provider: provider,
         model: model,
-        maxInputImages: 0,
-        imageUnderstanding: false,
-        videoUnderstanding: false,
+        maxInputImages: 20,
+        imageUnderstanding: true,
+        videoUnderstanding: true,
         imageGeneration: false,
         videoGeneration: false,
       );

@@ -68,7 +68,7 @@ void main() {
     expect(generationRequest, isNull);
     expect(find.byKey(const Key('deepseek-text-only-dialog')), findsOneWidget);
     expect(find.text('使用 DeepSeek 仅生成文案？'), findsOneWidget);
-    expect(find.textContaining('不能读取或生成图片'), findsOneWidget);
+    expect(find.textContaining('不会生成图片'), findsOneWidget);
     expect(find.byKey(const Key('publisher-message')), findsNothing);
     await tester.tap(find.byKey(const Key('deepseek-text-only-cancel')));
     await tester.pumpAndSettle();

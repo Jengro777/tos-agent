@@ -872,13 +872,19 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       (item) => item.model == _defaultModel,
       orElse: () => _fallbackModelOption(_defaultModel),
     );
-    if (option.provider != '智谱' && option.provider != 'Gemini') {
-      throw const AiGatewayException('视频理解当前支持智谱和 Gemini，请先将默认模型切换为对应视觉模型');
+    if (option.provider != '深度求索' &&
+        option.provider != '智谱' &&
+        option.provider != 'Gemini') {
+      throw const AiGatewayException('视频理解当前支持 DeepSeek、智谱和 Gemini，请切换对应视觉模型');
     }
     final session = await widget.onEnsureActiveStore?.call() ?? store;
     final reply = await _aiGateway.analyzeVideo(
       session: session,
-      provider: option.provider == 'Gemini' ? 'gemini' : 'zhipu',
+      provider: switch (option.provider) {
+        '深度求索' => 'deepseek',
+        'Gemini' => 'gemini',
+        _ => 'zhipu',
+      },
       model: option.model,
       videoUrl: videoUrl,
       prompt:
@@ -1368,6 +1374,12 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     setState(() => _isAiSending = _chatController.isSending);
   }
 
+  Future<List<_PublisherModelOption>> _refreshPickerModels() async {
+    await _loadModels();
+    if (!mounted) return const [];
+    return List.unmodifiable(_modelOptions);
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -1393,6 +1405,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             modelsLoading: _isLoadingModels,
             modelsError: _modelsError,
             defaultModel: _defaultModel,
+            onRefreshModels: _refreshPickerModels,
             onDefaultModelChanged: (model) {
               setState(() => _defaultModel = model);
               widget.onDefaultModelChanged?.call(model);
@@ -1645,6 +1658,7 @@ class _TopNavigation extends StatelessWidget {
     required this.modelsLoading,
     required this.modelsError,
     required this.defaultModel,
+    required this.onRefreshModels,
     required this.onDefaultModelChanged,
     required this.isDraft,
     required this.isAnalysisComplete,
@@ -1664,6 +1678,7 @@ class _TopNavigation extends StatelessWidget {
   final bool modelsLoading;
   final String? modelsError;
   final String defaultModel;
+  final Future<List<_PublisherModelOption>> Function() onRefreshModels;
   final ValueChanged<String> onDefaultModelChanged;
   final bool isDraft;
   final bool isAnalysisComplete;
@@ -1718,43 +1733,50 @@ class _TopNavigation extends StatelessWidget {
               ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.gray800,
-                      fontSize: 17,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.gray800,
+                            fontSize: 17,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.textFaint,
+                            fontSize: 10,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.textFaint,
-                      fontSize: 10,
-                      height: 1.2,
-                    ),
+                  const SizedBox(width: 18),
+                  _DefaultModelSelector(
+                    width: width,
+                    options: modelOptions,
+                    loading: modelsLoading,
+                    error: modelsError,
+                    value: defaultModel,
+                    onRefresh: onRefreshModels,
+                    onChanged: onDefaultModelChanged,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 12),
-            _DefaultModelSelector(
-              width: width,
-              options: modelOptions,
-              loading: modelsLoading,
-              error: modelsError,
-              value: defaultModel,
-              onChanged: onDefaultModelChanged,
             ),
             const SizedBox(width: 14),
             if (width < 900 && onOpenStoreSwitcher != null) ...[
@@ -1826,6 +1848,7 @@ class _DefaultModelSelector extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.value,
+    required this.onRefresh,
     required this.onChanged,
   });
 
@@ -1834,6 +1857,7 @@ class _DefaultModelSelector extends StatelessWidget {
   final bool loading;
   final String? error;
   final String value;
+  final Future<List<_PublisherModelOption>> Function() onRefresh;
   final ValueChanged<String> onChanged;
 
   @override
@@ -1910,6 +1934,7 @@ class _DefaultModelSelector extends StatelessWidget {
             child: _ModelPickerTrigger(
               options: options,
               value: value,
+              onRefresh: onRefresh,
               onChanged: onChanged,
             ),
           ),
@@ -1922,6 +1947,7 @@ class _DefaultModelSelector extends StatelessWidget {
         child: _ModelPickerTrigger(
           options: options,
           value: value,
+          onRefresh: onRefresh,
           onChanged: onChanged,
         ),
       );
@@ -1934,6 +1960,7 @@ class _DefaultModelSelector extends StatelessWidget {
           buttonContext,
           options: options,
           value: value,
+          onRefresh: onRefresh,
           onChanged: onChanged,
         ),
         icon: const Icon(
@@ -1950,11 +1977,13 @@ class _ModelPickerTrigger extends StatelessWidget {
   const _ModelPickerTrigger({
     required this.options,
     required this.value,
+    required this.onRefresh,
     required this.onChanged,
   });
 
   final List<_PublisherModelOption> options;
   final String value;
+  final Future<List<_PublisherModelOption>> Function() onRefresh;
   final ValueChanged<String> onChanged;
 
   @override
@@ -1973,6 +2002,7 @@ class _ModelPickerTrigger extends StatelessWidget {
             context,
             options: options,
             value: value,
+            onRefresh: onRefresh,
             onChanged: onChanged,
           ),
           borderRadius: BorderRadius.circular(6),
@@ -2023,6 +2053,7 @@ Future<void> _openPublisherModelPicker(
   BuildContext context, {
   required List<_PublisherModelOption> options,
   required String value,
+  required Future<List<_PublisherModelOption>> Function() onRefresh,
   required ValueChanged<String> onChanged,
 }) async {
   final screenSize = MediaQuery.sizeOf(context);
@@ -2068,6 +2099,7 @@ Future<void> _openPublisherModelPicker(
             height: height,
             options: options,
             initialValue: value,
+            onRefresh: onRefresh,
           ),
         ),
       ],
@@ -2082,12 +2114,14 @@ class _PublisherModelPickerPopover extends StatefulWidget {
     required this.height,
     required this.options,
     required this.initialValue,
+    required this.onRefresh,
   });
 
   final double width;
   final double height;
   final List<_PublisherModelOption> options;
   final String initialValue;
+  final Future<List<_PublisherModelOption>> Function() onRefresh;
 
   @override
   State<_PublisherModelPickerPopover> createState() =>
@@ -2096,15 +2130,23 @@ class _PublisherModelPickerPopover extends StatefulWidget {
 
 class _PublisherModelPickerPopoverState
     extends State<_PublisherModelPickerPopover> {
-  late final List<_PublisherModelProviderGroup> _groups;
+  late List<_PublisherModelOption> _options;
+  late List<_PublisherModelProviderGroup> _groups;
   late int _selectedGroupIndex;
   bool _showAll = false;
+  bool _isRefreshing = false;
+  String? _refreshError;
 
   @override
   void initState() {
     super.initState();
+    _options = widget.options;
+    _rebuildGroups();
+  }
+
+  void _rebuildGroups() {
     _groups = [];
-    for (final option in widget.options) {
+    for (final option in _options) {
       final index = _groups.indexWhere(
         (group) => group.provider == option.provider,
       );
@@ -2126,11 +2168,39 @@ class _PublisherModelPickerPopoverState
     if (_selectedGroupIndex < 0) _selectedGroupIndex = 0;
   }
 
+  Future<void> _refreshModels() async {
+    if (_isRefreshing) return;
+    setState(() {
+      _isRefreshing = true;
+      _refreshError = null;
+    });
+    try {
+      final refreshed = await widget.onRefresh();
+      if (!mounted) return;
+      if (refreshed.isEmpty) {
+        setState(() {
+          _isRefreshing = false;
+          _refreshError = '模型同步失败，请稍后重试';
+        });
+        return;
+      }
+      setState(() {
+        _options = List.unmodifiable(refreshed);
+        _rebuildGroups();
+        _isRefreshing = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _isRefreshing = false;
+        _refreshError = '模型同步失败，请稍后重试';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final hasRecommendations = widget.options.any(
-      (option) => option.isRecommended,
-    );
+    final hasRecommendations = _options.any((option) => option.isRecommended);
     final showingAll = _showAll || !hasRecommendations;
     final activeProvider = _groups[_selectedGroupIndex].provider;
     final visibleGroups = <_PublisherModelProviderGroup>[];
@@ -2189,11 +2259,16 @@ class _PublisherModelPickerPopoverState
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          hasRecommendations
-                              ? '优先展示最新通用模型，可切换查看全部'
-                              : '按服务商切换，选择用于商品生成的模型',
-                          style: const TextStyle(
-                            color: AppColors.textFaint,
+                          _isRefreshing
+                              ? '正在从服务商同步最新模型...'
+                              : _refreshError ??
+                                    (hasRecommendations
+                                        ? '优先展示最新通用模型，可切换查看全部'
+                                        : '按服务商切换，选择用于商品生成的模型'),
+                          style: TextStyle(
+                            color: _refreshError == null
+                                ? AppColors.textFaint
+                                : AppColors.red,
                             fontSize: 11,
                           ),
                         ),
@@ -2211,6 +2286,23 @@ class _PublisherModelPickerPopoverState
                       ),
                       child: Text(_showAll ? '只看推荐' : '查看全部'),
                     ),
+                  IconButton(
+                    key: const Key('publisher-model-refresh'),
+                    onPressed: _isRefreshing ? null : _refreshModels,
+                    tooltip: '同步模型列表',
+                    visualDensity: VisualDensity.compact,
+                    icon: _isRefreshing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 1.8),
+                          )
+                        : const Icon(
+                            Icons.refresh_rounded,
+                            size: 19,
+                            color: AppColors.textMuted,
+                          ),
+                  ),
                   IconButton(
                     key: const Key('publisher-model-picker-close'),
                     onPressed: () => Navigator.of(context).pop(),
@@ -2528,7 +2620,7 @@ class _DeepSeekTextOnlyDialog extends StatelessWidget {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'DeepSeek 是纯文本模型',
+                          'DeepSeek 支持媒体理解，但仅输出文案',
                           style: TextStyle(
                             color: AppColors.textFaint,
                             fontSize: 10,
@@ -2548,9 +2640,9 @@ class _DeepSeekTextOnlyDialog extends StatelessWidget {
                   border: Border.all(color: const Color(0xFFE9D5FF)),
                 ),
                 child: const Text(
-                  '确认后将根据商品文字素材生成名称、标题、卖点、描述、属性和 SKU 等文案；'
-                  '不能读取或生成图片，也不能执行图片、详情图和视频适配。'
-                  '图片与视频需要后续手动补充，或切换支持视觉能力的模型。',
+                  '确认后可根据商品文字和图片素材生成名称、标题、卖点、描述、属性及 SKU 文案；'
+                  'DeepSeek 不会生成图片、详情图和视频，也不能执行图片或视频生成适配。'
+                  '图片与视频需要后续手动补充，或切换支持媒体生成的模型。',
                   style: TextStyle(
                     color: AppColors.purple700,
                     fontSize: 11,

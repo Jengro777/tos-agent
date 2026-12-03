@@ -65,6 +65,14 @@ void main() {
         ),
         findsOneWidget,
       );
+      final modelSelectorRect = tester.getRect(
+        find.byKey(const Key('publisher-default-model-select')),
+      );
+      expect(modelSelectorRect.left, lessThan(800));
+      expect(
+        modelSelectorRect.left,
+        greaterThan(tester.getRect(find.text('AI 智能商品生成')).left),
+      );
       expect(find.text('产品素材'), findsOneWidget);
       expect(
         find.descendant(
@@ -161,6 +169,73 @@ void main() {
     );
     expect(find.byKey(const Key('publisher-publish')), findsNothing);
     expect(find.text('确认发布商品'), findsNothing);
+  });
+
+  testWidgets('refreshes the default model picker without closing it', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var modelRequests = 0;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/api/ai/models')) {
+          modelRequests++;
+          final model = modelRequests == 1
+              ? 'gpt-before-sync'
+              : 'gpt-after-sync';
+          return http.Response(
+            jsonEncode({
+              'providers': {
+                'openai': {
+                  'provider': 'openai',
+                  'available': true,
+                  'source': 'OpenAI',
+                  'recommendedModels': [model],
+                  'models': [
+                    {
+                      'id': model,
+                      'displayName': model,
+                      'ownedBy': 'openai',
+                      'inputModalities': ['text', 'image'],
+                      'outputModalities': ['text'],
+                    },
+                  ],
+                },
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(
+          jsonEncode({'balances': <String, Object>{}}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    addTearDown(gateway.close);
+    await tester.pumpWidget(testPublisherApp(aiGatewayService: gateway));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('publisher-default-model-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('gpt-before-sync · OpenAI'), findsOneWidget);
+    expect(find.byKey(const Key('publisher-model-refresh')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('publisher-model-refresh')));
+    await tester.pumpAndSettle();
+
+    expect(modelRequests, 2);
+    expect(find.byKey(const Key('publisher-model-popover')), findsOneWidget);
+    expect(find.text('gpt-after-sync · OpenAI'), findsOneWidget);
+    expect(find.text('gpt-before-sync · OpenAI'), findsNothing);
   });
 
   testWidgets(
@@ -762,7 +837,6 @@ void main() {
     expect(find.text('视频理解'), findsNWidgets(2));
     expect(find.text('图片生成'), findsNWidgets(2));
     expect(find.text('视频生成'), findsNWidgets(2));
-    expect(find.text('该模型不支持'), findsNWidgets(2));
     expect(find.text('DeepSeek 不支持'), findsNWidgets(2));
     expect(find.text('测试系统模型'), findsNWidgets(2));
 
@@ -821,7 +895,6 @@ void main() {
     expect(find.text('deepseek-v4-pro'), findsWidgets);
     await tester.tap(find.text('deepseek-v4-pro'));
     await tester.pumpAndSettle();
-    expect(find.text('该模型不支持'), findsNWidgets(4));
     expect(find.text('DeepSeek 不支持'), findsNWidgets(4));
 
     await tester.enterText(
