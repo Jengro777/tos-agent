@@ -101,7 +101,15 @@ class _ModelPageState extends State<ModelPage> {
     final managedModels = <_ModelConfig>[];
     final availableModelNames = <String>{};
     for (final (provider, supplier) in providers) {
-      final available = catalog.modelsFor(provider);
+      final providerState = catalog.providers[provider];
+      final recommended = providerState?.recommendedModels ?? const [];
+      final recommendedIds = recommended.map((model) => model.id).toSet();
+      final available = [
+        ...recommended,
+        ...catalog
+            .modelsFor(provider)
+            .where((model) => !recommendedIds.contains(model.id)),
+      ];
       if (available.isEmpty) continue;
       availableModelNames.addAll(available.map((model) => model.id));
       final preferred = widget.defaultModel.trim();
@@ -335,7 +343,17 @@ class _ModelPageState extends State<ModelPage> {
       apiKey: apiKey,
     );
     final state = catalog.providers[provider];
-    final models = state?.models.map((model) => model.id).toList() ?? const [];
+    final recommendedIds =
+        state?.recommendedModels.map((model) => model.id).toSet() ??
+        const <String>{};
+    final models = state == null
+        ? const <String>[]
+        : [
+            ...state.recommendedModels.map((model) => model.id),
+            ...state.models
+                .where((model) => !recommendedIds.contains(model.id))
+                .map((model) => model.id),
+          ];
     if (!(state?.available ?? false) || models.isEmpty) {
       throw AiGatewayException(
         state?.message?.trim().isNotEmpty == true

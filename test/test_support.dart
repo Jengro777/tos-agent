@@ -180,6 +180,7 @@ http.Response testModelCatalogResponse() {
           'provider': 'openai',
           'available': true,
           'source': 'AI Gateway BYOK',
+          'recommendedModels': ['gpt-5.1', 'gpt-5-mini'],
           'models': [
             {
               'id': 'gpt-5.1',
@@ -195,12 +196,20 @@ http.Response testModelCatalogResponse() {
               'inputModalities': ['text', 'image'],
               'outputModalities': ['text'],
             },
+            {
+              'id': 'gpt-4o-2024-11-20',
+              'displayName': 'GPT-4o',
+              'ownedBy': 'openai',
+              'inputModalities': ['text', 'image'],
+              'outputModalities': ['text'],
+            },
           ],
         },
         'deepseek': {
           'provider': 'deepseek',
           'available': true,
           'source': 'AI Gateway BYOK',
+          'recommendedModels': ['deepseek-flash', 'deepseek-v4-pro'],
           'models': [
             {
               'id': 'deepseek-flash',

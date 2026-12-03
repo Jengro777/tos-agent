@@ -97,7 +97,21 @@ void main() {
 
       await tester.tap(find.byKey(const Key('publisher-default-model-select')));
       await tester.pumpAndSettle();
+      final triggerRect = tester.getRect(
+        find.byKey(const Key('publisher-default-model-select')),
+      );
+      final popoverRect = tester.getRect(
+        find.byKey(const Key('publisher-model-popover')),
+      );
+      expect(popoverRect.top, closeTo(triggerRect.bottom + 8, 0.5));
+      expect(popoverRect.right, closeTo(triggerRect.right, 0.5));
       expect(find.text('OPENAI_API_KEY · 系统默认'), findsWidgets);
+      expect(find.text('gpt-5.1 · OpenAI'), findsOneWidget);
+      expect(find.text('gpt-5-mini · OpenAI'), findsOneWidget);
+      expect(find.text('gpt-4o-2024-11-20 · OpenAI'), findsNothing);
+      await tester.tap(find.byKey(const Key('publisher-model-show-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('gpt-4o-2024-11-20 · OpenAI'), findsOneWidget);
       await tester.tap(find.text('gpt-5-mini · OpenAI'));
       await tester.pumpAndSettle();
       expect(
@@ -201,6 +215,83 @@ void main() {
       expect(find.text('deepseek-flash · 深度求索'), findsOneWidget);
     },
   );
+
+  testWidgets('moves an omitted legacy model to its provider recommendation', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final changedModels = <String>[];
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/api/ai/models')) {
+          return http.Response(
+            jsonEncode({
+              'providers': {
+                'openai': {
+                  'provider': 'openai',
+                  'available': true,
+                  'source': 'OpenAI',
+                  'recommendedModels': ['gpt-5.5'],
+                  'models': [
+                    {
+                      'id': 'gpt-5.5',
+                      'displayName': 'GPT-5.5',
+                      'ownedBy': 'openai',
+                      'inputModalities': ['text', 'image'],
+                      'outputModalities': ['text'],
+                    },
+                  ],
+                },
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    addTearDown(gateway.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ProductPublisherPage(
+          activeStore: authenticatedTestStore,
+          aiGatewayService: gateway,
+          defaultModel: 'gpt-4o-2024-08-06',
+          onDefaultModelChanged: changedModels.add,
+          merchantApiFactory: (session) => MerchantApiService(
+            session: session,
+            client: MockClient(
+              (request) async =>
+                  _jsonHttpResponse({'code': 0, 'data': <Object>[]}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('publisher-default-model-select')),
+        matching: find.text('gpt-5.5'),
+      ),
+      findsOneWidget,
+    );
+    expect(changedModels, ['gpt-5.5']);
+
+    await tester.tap(find.byKey(const Key('publisher-default-model-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('gpt-4o-2024-08-06 · OpenAI'), findsNothing);
+    expect(find.text('gpt-5.5 · OpenAI'), findsOneWidget);
+  });
 
   testWidgets('shows required copy on product fields but not login', (
     tester,

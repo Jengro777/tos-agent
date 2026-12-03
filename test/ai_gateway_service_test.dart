@@ -135,6 +135,7 @@ void main() {
               'openai': {
                 'available': true,
                 'source': 'AI Gateway BYOK',
+                'recommendedModels': ['gpt-5.1'],
                 'models': [
                   {
                     'id': 'gpt-5.1',
@@ -177,6 +178,10 @@ void main() {
       'gpt-5.1',
       'deepseek-flash',
     ]);
+    expect(
+      catalog.providers['openai']?.recommendedModels.map((model) => model.id),
+      ['gpt-5.1'],
+    );
     expect(catalog.providerForModel('deepseek-flash'), 'deepseek');
   });
 

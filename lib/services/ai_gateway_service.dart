@@ -377,6 +377,7 @@ class AiModelCatalogProvider {
     required this.available,
     required this.source,
     required this.models,
+    this.recommendedModelIds = const [],
     this.message,
   });
 
@@ -384,13 +385,20 @@ class AiModelCatalogProvider {
   final bool available;
   final String source;
   final List<AiModelInfo> models;
+  final List<String> recommendedModelIds;
   final String? message;
+
+  List<AiModelInfo> get recommendedModels {
+    final modelsById = {for (final model in models) model.id: model};
+    return [for (final id in recommendedModelIds) ?modelsById[id]];
+  }
 
   factory AiModelCatalogProvider.fromJson(
     String provider,
     Map<String, dynamic> json,
   ) {
     final rawModels = json['models'];
+    final rawRecommendedModels = json['recommendedModels'];
     return AiModelCatalogProvider(
       provider: provider,
       available: json['available'] == true,
@@ -405,6 +413,13 @@ class AiModelCatalogProvider {
                     Map<String, dynamic>.from(item),
                   ),
                 )
+                .toList(growable: false)
+          : const [],
+      recommendedModelIds: rawRecommendedModels is List
+          ? rawRecommendedModels
+                .whereType<String>()
+                .map((item) => item.trim())
+                .where((item) => item.isNotEmpty)
                 .toList(growable: false)
           : const [],
     );

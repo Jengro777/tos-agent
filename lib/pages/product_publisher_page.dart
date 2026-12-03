@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -159,41 +160,85 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     try {
       final catalog = await _aiGateway.fetchModelCatalog(session: store);
       if (!mounted || run != _modelCatalogRun) return;
-      final options = <_PublisherModelOption>[
-        for (final model in catalog.models)
-          _PublisherModelOption(
-            model: model.id,
-            provider: switch (model.provider) {
-              'openai' => 'OpenAI',
-              'qwen' => '千问',
-              'deepseek' => '深度求索',
-              'zhipu' => '智谱',
-              'gemini' => 'Gemini',
-              _ => model.ownedBy,
-            },
-            credential: switch (model.provider) {
-              'openai' => 'OPENAI_API_KEY · 系统默认',
-              'qwen' => 'DASHSCOPE_API_KEY · 系统默认',
-              'deepseek' => 'DEEPSEEK_API_KEY · 系统默认',
-              'zhipu' => 'ZHIPU_API_KEY · 系统默认',
-              'gemini' => 'GEMINI_API_KEY · 系统默认',
-              _ => '系统默认',
-            },
-          ),
-      ];
+      final options = <_PublisherModelOption>[];
+      for (final providerKey in const [
+        'openai',
+        'qwen',
+        'deepseek',
+        'zhipu',
+        'gemini',
+      ]) {
+        final state = catalog.providers[providerKey];
+        if (state == null) continue;
+        final modelsById = {for (final model in state.models) model.id: model};
+        final orderedModels = [
+          for (final id in state.recommendedModelIds) ?modelsById[id],
+          for (final model in state.models)
+            if (!state.recommendedModelIds.contains(model.id)) model,
+        ];
+        for (final model in orderedModels) {
+          options.add(
+            _PublisherModelOption(
+              model: model.id,
+              provider: switch (model.provider) {
+                'openai' => 'OpenAI',
+                'qwen' => '千问',
+                'deepseek' => '深度求索',
+                'zhipu' => '智谱',
+                'gemini' => 'Gemini',
+                _ => model.ownedBy,
+              },
+              credential: switch (model.provider) {
+                'openai' => 'OPENAI_API_KEY · 系统默认',
+                'qwen' => 'DASHSCOPE_API_KEY · 系统默认',
+                'deepseek' => 'DEEPSEEK_API_KEY · 系统默认',
+                'zhipu' => 'ZHIPU_API_KEY · 系统默认',
+                'gemini' => 'GEMINI_API_KEY · 系统默认',
+                _ => '系统默认',
+              },
+              recommendedRank: state.recommendedModelIds.contains(model.id)
+                  ? state.recommendedModelIds.indexOf(model.id)
+                  : null,
+            ),
+          );
+        }
+      }
       final selected = _defaultModel.trim();
+      final selectedIsListed =
+          selected.isNotEmpty &&
+          options.any((option) => option.model == selected);
+      final selectedProviderKey = _providerKeyForModel(selected);
+      final selectedProviderState = selectedProviderKey == null
+          ? null
+          : catalog.providers[selectedProviderKey];
+      final selectedProviderHasAlternatives =
+          selectedProviderState?.available == true &&
+          selectedProviderState!.models.isNotEmpty;
+      var preserveSelected = selectedIsListed;
       if (selected.isNotEmpty &&
-          !options.any((option) => option.model == selected)) {
+          !selectedIsListed &&
+          !selectedProviderHasAlternatives) {
         // A provider can be temporarily absent from model discovery even while
         // its configured default model is still callable. Never silently
         // replace the user's default with the first model from another provider.
         options.insert(0, _fallbackModelOption(selected));
+        preserveSelected = true;
       }
-      final nextDefault = selected.isNotEmpty
+      _PublisherModelOption? firstRecommended;
+      _PublisherModelOption? firstRecommendedForSelectedProvider;
+      for (final option in options) {
+        if (option.isRecommended) {
+          firstRecommended = option;
+          if (_providerKeyForModel(option.model) == selectedProviderKey) {
+            firstRecommendedForSelectedProvider ??= option;
+          }
+        }
+      }
+      final replacement =
+          firstRecommendedForSelectedProvider ?? firstRecommended;
+      final nextDefault = preserveSelected
           ? selected
-          : options.isEmpty
-          ? ''
-          : options.first.model;
+          : replacement?.model ?? (options.isEmpty ? '' : options.first.model);
       setState(() {
         _modelOptions = options;
         _defaultModel = nextDefault;
@@ -214,6 +259,25 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         _modelsError = error.toString();
       });
     }
+  }
+
+  String? _providerKeyForModel(String model) {
+    final normalized = model.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    if (normalized.startsWith('gpt-') ||
+        normalized.startsWith('chatgpt-') ||
+        RegExp(r'^o[1-9](?:-|$)').hasMatch(normalized)) {
+      return 'openai';
+    }
+    if (normalized.startsWith('qwen') || normalized.startsWith('qvq')) {
+      return 'qwen';
+    }
+    if (normalized.startsWith('deepseek')) return 'deepseek';
+    if (normalized.startsWith('glm-') || normalized.startsWith('cogview')) {
+      return 'zhipu';
+    }
+    if (normalized.startsWith('gemini-')) return 'gemini';
+    return null;
   }
 
   _PublisherModelOption _fallbackModelOption(String model) {
@@ -1551,19 +1615,21 @@ class _DefaultModelSelector extends StatelessWidget {
         ),
       );
     }
-    return IconButton(
-      key: const Key('publisher-default-model-select'),
-      tooltip: '选择默认模型',
-      onPressed: () => _openPublisherModelPicker(
-        context,
-        options: options,
-        value: value,
-        onChanged: onChanged,
-      ),
-      icon: const Icon(
-        Icons.memory_outlined,
-        size: 19,
-        color: AppColors.textSecondary,
+    return Builder(
+      builder: (buttonContext) => IconButton(
+        key: const Key('publisher-default-model-select'),
+        tooltip: '选择默认模型',
+        onPressed: () => _openPublisherModelPicker(
+          buttonContext,
+          options: options,
+          value: value,
+          onChanged: onChanged,
+        ),
+        icon: const Icon(
+          Icons.memory_outlined,
+          size: 19,
+          color: AppColors.textSecondary,
+        ),
       ),
     );
   }
@@ -1648,33 +1714,80 @@ Future<void> _openPublisherModelPicker(
   required String value,
   required ValueChanged<String> onChanged,
 }) async {
-  final selected = await showDialog<String>(
+  final screenSize = MediaQuery.sizeOf(context);
+  final anchorBox = context.findRenderObject();
+  final anchorRect = anchorBox is RenderBox && anchorBox.hasSize
+      ? anchorBox.localToGlobal(Offset.zero) & anchorBox.size
+      : Rect.fromLTWH(screenSize.width - 208, 56, 190, 32);
+  final width = (screenSize.width - 32).clamp(280.0, 560.0).toDouble();
+  final maxLeft = math.max(8.0, screenSize.width - width - 8);
+  final left = (anchorRect.right - width).clamp(8.0, maxLeft).toDouble();
+  final top = anchorRect.bottom + 8;
+  final availableHeight = screenSize.height - top - 16;
+  final height = math.min(620.0, math.max(260.0, availableHeight));
+  final selected = await showGeneralDialog<String>(
     context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.36),
-    builder: (context) =>
-        _PublisherModelPickerDialog(options: options, initialValue: value),
+    barrierDismissible: true,
+    barrierLabel: '关闭模型选择',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 140),
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, -0.025),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+    pageBuilder: (context, animation, secondaryAnimation) => Stack(
+      children: [
+        Positioned(
+          left: left,
+          top: top,
+          child: _PublisherModelPickerPopover(
+            width: width,
+            height: height,
+            options: options,
+            initialValue: value,
+          ),
+        ),
+      ],
+    ),
   );
   if (selected != null) onChanged(selected);
 }
 
-class _PublisherModelPickerDialog extends StatefulWidget {
-  const _PublisherModelPickerDialog({
+class _PublisherModelPickerPopover extends StatefulWidget {
+  const _PublisherModelPickerPopover({
+    required this.width,
+    required this.height,
     required this.options,
     required this.initialValue,
   });
 
+  final double width;
+  final double height;
   final List<_PublisherModelOption> options;
   final String initialValue;
 
   @override
-  State<_PublisherModelPickerDialog> createState() =>
-      _PublisherModelPickerDialogState();
+  State<_PublisherModelPickerPopover> createState() =>
+      _PublisherModelPickerPopoverState();
 }
 
-class _PublisherModelPickerDialogState
-    extends State<_PublisherModelPickerDialog> {
+class _PublisherModelPickerPopoverState
+    extends State<_PublisherModelPickerPopover> {
   late final List<_PublisherModelProviderGroup> _groups;
   late int _selectedGroupIndex;
+  bool _showAll = false;
 
   @override
   void initState() {
@@ -1704,18 +1817,46 @@ class _PublisherModelPickerDialogState
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final dialogWidth = (size.width - 32).clamp(280.0, 560.0).toDouble();
-    final dialogHeight = (size.height - 72).clamp(360.0, 620.0).toDouble();
-    final selectedGroup = _groups[_selectedGroupIndex];
-    return Dialog(
-      backgroundColor: Colors.white,
+    final hasRecommendations = widget.options.any(
+      (option) => option.isRecommended,
+    );
+    final showingAll = _showAll || !hasRecommendations;
+    final activeProvider = _groups[_selectedGroupIndex].provider;
+    final visibleGroups = <_PublisherModelProviderGroup>[];
+    for (final group in _groups) {
+      final options = showingAll
+          ? group.options
+          : group.options
+                .where(
+                  (option) =>
+                      option.isRecommended ||
+                      option.model == widget.initialValue,
+                )
+                .toList(growable: false);
+      if (options.isEmpty) continue;
+      visibleGroups.add(
+        _PublisherModelProviderGroup(
+          provider: group.provider,
+          options: options,
+        ),
+      );
+    }
+    var visibleGroupIndex = visibleGroups.indexWhere(
+      (group) => group.provider == activeProvider,
+    );
+    if (visibleGroupIndex < 0) visibleGroupIndex = 0;
+    final selectedGroup = visibleGroups[visibleGroupIndex];
+    return Material(
+      key: const Key('publisher-model-popover'),
+      color: Colors.white,
       surfaceTintColor: Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 36),
+      elevation: 18,
+      shadowColor: Colors.black.withValues(alpha: 0.18),
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SizedBox(
-        width: dialogWidth,
-        height: dialogHeight,
+        width: widget.width,
+        height: widget.height,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1723,11 +1864,11 @@ class _PublisherModelPickerDialogState
               padding: const EdgeInsets.fromLTRB(22, 18, 14, 12),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        const Text(
                           '选择默认模型',
                           style: TextStyle(
                             color: AppColors.gray800,
@@ -1735,10 +1876,12 @@ class _PublisherModelPickerDialogState
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SizedBox(height: 3),
+                        const SizedBox(height: 3),
                         Text(
-                          '按服务商切换，选择用于商品生成的模型',
-                          style: TextStyle(
+                          hasRecommendations
+                              ? '优先展示最新通用模型，可切换查看全部'
+                              : '按服务商切换，选择用于商品生成的模型',
+                          style: const TextStyle(
                             color: AppColors.textFaint,
                             fontSize: 11,
                           ),
@@ -1746,6 +1889,17 @@ class _PublisherModelPickerDialogState
                       ],
                     ),
                   ),
+                  if (hasRecommendations)
+                    TextButton(
+                      key: const Key('publisher-model-show-all'),
+                      onPressed: () => setState(() => _showAll = !_showAll),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        textStyle: const TextStyle(fontSize: 11),
+                      ),
+                      child: Text(_showAll ? '只看推荐' : '查看全部'),
+                    ),
                   IconButton(
                     key: const Key('publisher-model-picker-close'),
                     onPressed: () => Navigator.of(context).pop(),
@@ -1766,17 +1920,22 @@ class _PublisherModelPickerDialogState
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Row(
                 children: [
-                  for (var index = 0; index < _groups.length; index++)
+                  for (var index = 0; index < visibleGroups.length; index++)
                     Padding(
                       padding: EdgeInsets.only(
-                        right: index == _groups.length - 1 ? 0 : 8,
+                        right: index == visibleGroups.length - 1 ? 0 : 8,
                       ),
                       child: _PublisherModelProviderTab(
                         key: Key('publisher-model-provider-tab-$index'),
-                        group: _groups[index],
-                        selected: index == _selectedGroupIndex,
+                        group: visibleGroups[index],
+                        selected: index == visibleGroupIndex,
                         onTap: () {
-                          setState(() => _selectedGroupIndex = index);
+                          final provider = visibleGroups[index].provider;
+                          setState(() {
+                            _selectedGroupIndex = _groups.indexWhere(
+                              (group) => group.provider == provider,
+                            );
+                          });
                         },
                       ),
                     ),
@@ -1786,7 +1945,9 @@ class _PublisherModelPickerDialogState
             const SizedBox(height: 10),
             Expanded(
               child: ListView.separated(
-                key: ValueKey(selectedGroup.provider),
+                key: ValueKey(
+                  '${selectedGroup.provider}-${showingAll ? 'all' : 'recommended'}',
+                ),
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
                 itemCount: selectedGroup.options.length,
                 separatorBuilder: (context, index) => const SizedBox(height: 6),
@@ -1995,11 +2156,15 @@ class _PublisherModelOption {
     required this.model,
     required this.provider,
     required this.credential,
+    this.recommendedRank,
   });
 
   final String model;
   final String provider;
   final String credential;
+  final int? recommendedRank;
+
+  bool get isRecommended => recommendedRank != null;
 }
 
 class _GenerationCapabilityDialog extends StatelessWidget {

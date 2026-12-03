@@ -1,5 +1,6 @@
 const queryTimeoutMs = 15_000;
 const maxRequestBytes = 16 * 1024;
+const recommendedModelLimit = 5;
 const bailianBaseUrl = 'https://dashscope.aliyuncs.com';
 const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta';
 const zhipuModels = [
@@ -186,12 +187,111 @@ function constText() {
   return ['text'];
 }
 
-function openAiTextModel(model) {
-  const id = typeof model?.id === 'string' ? model.id.trim() : '';
-  if (!id) return false;
-  return !/(embedding|moderation|audio|transcri|tts|realtime|image|dall-e|sora)/i.test(
-    id,
+function isGeneralTextModel(provider, modelId) {
+  const id = modelId.toLowerCase();
+  const auxiliary =
+    /(embedding|moderation|audio|transcri|tts|whisper|realtime|image|dall-e|sora|search|computer-use|deep-research|davinci|babbage|curie)/;
+  if (auxiliary.test(id)) return false;
+  if (provider === 'openai') {
+    return !/codex/.test(id);
+  }
+  if (provider === 'gemini') {
+    return !/(imagen|veo|aqa|live|native-audio|robotics)/.test(id);
+  }
+  if (provider === 'qwen') {
+    return !/(video|asr|ocr|rerank|voice|image)/.test(id);
+  }
+  return true;
+}
+
+function modelVersion(modelId) {
+  const withoutDate = modelId.replace(
+    /\d{4}[-.]\d{1,2}[-.]\d{1,2}/g,
+    '',
   );
+  const match = withoutDate.match(/(\d+)(?:\.(\d+))?/);
+  if (!match) return { major: 0, minor: 0 };
+  return {
+    major: Number(match[1]) || 0,
+    minor: Number(match[2]) || 0,
+  };
+}
+
+function modelTierScore(modelId) {
+  const id = modelId.toLowerCase();
+  if (/(^|[-_.])(pro|max|ultra|opus)([-_.]|$)/.test(id)) return 4;
+  if (/flashx/.test(id)) return 3;
+  if (/(^|[-_.])plus([-_.]|$)/.test(id)) return 2;
+  if (/(^|[-_.])(mini|flash|nano|haiku|lite)([-_.]|$)/.test(id)) return 0;
+  return 1;
+}
+
+function isStableModelId(modelId) {
+  return !/(preview|experimental|alpha|beta|(^|[-_.])exp([-_.]|$))/.test(
+    modelId,
+  );
+}
+
+function newestGenerationModels(models) {
+  const versioned = models
+    .map((model) => ({
+      model,
+      stable: isStableModelId(model.id.toLowerCase()),
+      ...modelVersion(model.id.toLowerCase()),
+    }))
+    .filter((entry) => entry.major > 0);
+  if (versioned.length === 0) return models;
+
+  const stable = versioned.filter((entry) => entry.stable);
+  const generationCandidates = stable.length > 0 ? stable : versioned;
+  const latestMajor = Math.max(
+    ...generationCandidates.map((entry) => entry.major),
+  );
+  return models.filter((model) => {
+    const version = modelVersion(model.id.toLowerCase());
+    if (version.major === 0) return true;
+    if (version.major !== latestMajor) return false;
+    return stable.length === 0 || isStableModelId(model.id.toLowerCase());
+  });
+}
+
+function recommendedModelIds(models) {
+  return models
+    .map((model, index) => {
+      const id = model.id.toLowerCase();
+      const version = modelVersion(id);
+      return {
+        model,
+        index,
+        stable: isStableModelId(id) ? 1 : 0,
+        ...version,
+        tier: modelTierScore(id),
+      };
+    })
+    .sort((left, right) => {
+      for (const key of ['stable', 'major', 'minor', 'tier']) {
+        if (left[key] !== right[key]) return right[key] - left[key];
+      }
+      const createdDiff =
+        Number(right.model.createdAt ?? 0) - Number(left.model.createdAt ?? 0);
+      if (createdDiff !== 0) return createdDiff;
+      const contextDiff =
+        Number(right.model.contextWindow ?? 0) -
+        Number(left.model.contextWindow ?? 0);
+      if (contextDiff !== 0) return contextDiff;
+      return left.index - right.index;
+    })
+    .slice(0, recommendedModelLimit)
+    .map((entry) => entry.model.id);
+}
+
+function withRecommendations(provider, state) {
+  const models = newestGenerationModels(state.models ?? []);
+  return {
+    ...state,
+    models,
+    recommendedModels: recommendedModelIds(models),
+  };
 }
 
 function normalizeModel(provider, model) {
@@ -201,7 +301,7 @@ function normalizeModel(provider, model) {
     id = id.slice('models/'.length);
   }
   if (!id) return null;
-  if (provider === 'openai' && !openAiTextModel(model)) return null;
+  if (!isGeneralTextModel(provider, id)) return null;
   if (
     provider === 'gemini' &&
     (!Array.isArray(model?.supportedGenerationMethods) ||
@@ -478,29 +578,31 @@ async function queryModels(candidate, provider) {
 }
 
 async function providerCatalog(env, provider) {
-  if (provider === 'zhipu') return zhipuProviderCatalog(env);
+  if (provider === 'zhipu') {
+    return withRecommendations(provider, zhipuProviderCatalog(env));
+  }
   const candidates = providerCandidates(env, provider);
   if (candidates.length === 0) {
-    return {
+    return withRecommendations(provider, {
       provider,
       available: false,
       source: '',
       message: `未配置 ${provider} 模型查询凭据`,
       models: [],
-    };
+    });
   }
 
   const failures = [];
   for (const candidate of candidates) {
     try {
       const result = await queryModels(candidate, provider);
-      return {
+      return withRecommendations(provider, {
         provider,
         available: true,
         source: candidate.source,
         models: result.models,
         ...(result.message ? { message: result.message } : {}),
-      };
+      });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : `${candidate.source} 查询失败`;
@@ -509,13 +611,13 @@ async function providerCatalog(env, provider) {
       );
     }
   }
-  return {
+  return withRecommendations(provider, {
     provider,
     available: false,
     source: candidates[0]?.source ?? '',
     message: failures.join('；'),
     models: [],
-  };
+  });
 }
 
 async function getModels({ request, env }) {

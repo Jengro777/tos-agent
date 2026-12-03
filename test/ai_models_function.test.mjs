@@ -47,20 +47,32 @@ function bailianModelResponse() {
       total: 1,
       page_no: 1,
       page_size: 100,
-      models: [{
-        model: 'qwen3.8-max',
-        name: 'Qwen3.8-Max',
-        provider: 'qwen',
-        capabilities: ['Reasoning', 'VU', 'TG'],
-        inference_metadata: {
-          request_modality: ['Image', 'Text', 'Video'],
-          response_modality: ['Text'],
+      models: [
+        {
+          model: 'qwen3.8-max',
+          name: 'Qwen3.8-Max',
+          provider: 'qwen',
+          capabilities: ['Reasoning', 'VU', 'TG'],
+          inference_metadata: {
+            request_modality: ['Image', 'Text', 'Video'],
+            response_modality: ['Text'],
+          },
+          model_info: {
+            context_window: 1000000,
+            max_output_tokens: 131072,
+          },
         },
-        model_info: {
-          context_window: 1000000,
-          max_output_tokens: 131072,
+        {
+          model: 'qwen-image-3.0-pro',
+          name: 'Qwen Image 3.0 Pro',
+          provider: 'qwen',
+          capabilities: ['IG'],
+          inference_metadata: {
+            request_modality: ['Text'],
+            response_modality: ['Image'],
+          },
         },
-      }],
+      ],
     },
     request_id: 'model-request',
   });
@@ -75,6 +87,72 @@ test('loads actual text-generation models from each provider', async () => {
         object: 'list',
         data: [
           { id: 'gpt-5.1', object: 'model', created: 200, owned_by: 'openai' },
+          {
+            id: 'gpt-5.5-2026-04-23',
+            object: 'model',
+            created: 900,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-5.4-mini',
+            object: 'model',
+            created: 800,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-5-pro',
+            object: 'model',
+            created: 700,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-4.1',
+            object: 'model',
+            created: 650,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-4o-2024-08-06',
+            object: 'model',
+            created: 640,
+            owned_by: 'openai',
+          },
+          {
+            id: 'o3',
+            object: 'model',
+            created: 630,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-5.6-preview',
+            object: 'model',
+            created: 620,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-5-mini',
+            object: 'model',
+            created: 610,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-5-search-api',
+            object: 'model',
+            created: 600,
+            owned_by: 'openai',
+          },
+          {
+            id: 'gpt-image-1',
+            object: 'model',
+            created: 500,
+            owned_by: 'openai',
+          },
+          {
+            id: 'whisper-1',
+            object: 'model',
+            created: 400,
+            owned_by: 'openai',
+          },
           {
             id: 'text-embedding-3-large',
             object: 'model',
@@ -108,7 +186,28 @@ test('loads actual text-generation models from each provider', async () => {
   assert.equal(called.length, 2);
   assert.deepEqual(
     body.providers.openai.models.map((model) => model.id),
-    ['gpt-5.1'],
+    [
+      'gpt-5.1',
+      'gpt-5.5-2026-04-23',
+      'gpt-5.4-mini',
+      'gpt-5-pro',
+      'gpt-5-mini',
+    ],
+  );
+  assert.deepEqual(body.providers.openai.recommendedModels, [
+    'gpt-5.5-2026-04-23',
+    'gpt-5.4-mini',
+    'gpt-5.1',
+    'gpt-5-pro',
+    'gpt-5-mini',
+  ]);
+  assert.equal(
+    body.providers.openai.models.some((model) =>
+      ['gpt-4.1', 'gpt-4o-2024-08-06', 'o3', 'gpt-5.6-preview'].includes(
+        model.id,
+      ),
+    ),
+    false,
   );
   assert.equal(body.providers.deepseek.models[0].id, 'deepseek-flash');
   assert.equal(body.providers.deepseek.models[0].displayName, 'DeepSeek Flash');
@@ -178,7 +277,7 @@ test('intersects official models with authorized inference permissions', async (
         message: null,
         success: true,
         output: {
-          total: 3,
+          total: 4,
           page_no: 1,
           page_size: 200,
           permissions: [
@@ -197,6 +296,11 @@ test('intersects official models with authorized inference permissions', async (
               name: 'Qwen3.5-Flash',
               permissions: { inference: false },
             },
+            {
+              model: 'qwen2.5-max',
+              name: 'Qwen2.5-Max',
+              permissions: { inference: true },
+            },
           ],
         },
         request_id: 'permission-request',
@@ -207,7 +311,7 @@ test('intersects official models with authorized inference permissions', async (
       message: null,
       success: true,
       output: {
-        total: 2,
+        total: 3,
         page_no: 1,
         page_size: 20,
         models: [
@@ -230,6 +334,16 @@ test('intersects official models with authorized inference permissions', async (
           {
             model: 'qwen3.5-flash',
             name: 'Qwen3.5-Flash',
+            provider: 'qwen',
+            capabilities: ['TG'],
+            inference_metadata: {
+              request_modality: ['Text'],
+              response_modality: ['Text'],
+            },
+          },
+          {
+            model: 'qwen2.5-max',
+            name: 'Qwen2.5-Max',
             provider: 'qwen',
             capabilities: ['TG'],
             inference_metadata: {
@@ -327,6 +441,10 @@ test('lists models with a caller-supplied Bailian key without echoing it', async
           permissions: [{
             model: 'qwen3.8-max',
             name: 'Qwen3.8-Max',
+            permissions: { inference: true },
+          }, {
+            model: 'qwen-image-3.0-pro',
+            name: 'Qwen Image 3.0 Pro',
             permissions: { inference: true },
           }],
         },
@@ -449,6 +567,20 @@ test('lists and paginates Gemini generateContent models', async () => {
             inputTokenLimit: 1048576,
             outputTokenLimit: 65536,
             supportedGenerationMethods: ['generateContent', 'countTokens'],
+          },
+          {
+            name: 'models/gemini-3.8-flash-image',
+            displayName: 'Gemini 3.8 Flash Image',
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedGenerationMethods: ['generateContent'],
+          },
+          {
+            name: 'models/gemini-2.5-pro',
+            displayName: 'Gemini 2.5 Pro',
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedGenerationMethods: ['generateContent'],
           },
           {
             name: 'models/gemini-embedding-2',
