@@ -277,6 +277,95 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _scheduleRequiredFieldsNotification();
   }
 
+  Set<String> applyAiChanges(List<AiChatChange> changes) {
+    final applied = <String>{};
+    var categoryChanged = false;
+    setState(() {
+      for (final change in changes) {
+        switch (change.field) {
+          case 'product_name':
+            _nameController.text = change.after;
+            _nameLength = change.after.length;
+            applied.add(change.field);
+            break;
+          case 'title':
+            _titleController.text = change.after;
+            _titleLength = change.after.length;
+            applied.add(change.field);
+            break;
+          case 'category':
+            final category = _findCategory(change.after);
+            if (category == null) break;
+            _category = category.path;
+            _categoryRate = null;
+            _isLoadingCategoryRate = false;
+            _categoryRateFailed = false;
+            _categorySpecification = null;
+            _categorySpecificationLoaded = false;
+            _isLoadingCategorySpecification = false;
+            _categorySpecificationFailed = false;
+            _categorySpecificationRequest++;
+            if (_specName1Bound) _spec1Controller.clear();
+            if (_specName2Bound) _spec2Controller.clear();
+            _specName1Bound = false;
+            _specName2Bound = false;
+            categoryChanged = true;
+            applied.add(change.field);
+            break;
+          case 'brand':
+            final brand = widget.brands
+                .where(
+                  (item) =>
+                      item.name.toLowerCase() == change.after.toLowerCase(),
+                )
+                .firstOrNull;
+            if (brand == null) break;
+            _brand = brand.name;
+            applied.add(change.field);
+            break;
+          case 'keywords':
+            _keywordsController.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'bullets':
+            _bulletsController.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'spu_code':
+            _spuController.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'tsin_code':
+            _tsinController.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'fnsku_code':
+            _fnskuController.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'barcode':
+            _barcodeController.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'spec_name':
+            _spec1Controller.text = change.after;
+            applied.add(change.field);
+            break;
+          case 'secondary_spec_name':
+            _spec2Controller.text = change.after;
+            applied.add(change.field);
+            break;
+        }
+      }
+    });
+    if (categoryChanged) {
+      _scheduleCategoryRateLoad();
+      _scheduleCategorySpecificationLoad();
+    }
+    if (applied.isNotEmpty) _scheduleRequiredFieldsNotification();
+    return applied;
+  }
+
   void retainSourceVideo(PickedUpload upload, {String? publicUrl}) {
     final url = publicUrl?.trim() ?? '';
     setState(() {
@@ -335,6 +424,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _keywordsController.text = product.keywords;
     _bulletsController.text = product.bullets;
     _videoUrlController.text = product.videoUrl;
+    _spuController.text = product.spuCode;
+    _tsinController.text = product.tsinCode;
+    _fnskuController.text = product.fnskuCode;
+    _barcodeController.text = product.barcode;
     _deliveryType = product.deliveryType;
     _nameLength = _nameController.text.length;
     _titleLength = _titleController.text.length;
@@ -445,6 +538,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       secondarySpecName: _spec2Controller.text.trim(),
       specificationCount: _specMode,
       specImageRequired: specification?.imageRequired ?? false,
+      spuCode: _spuController.text.trim(),
+      tsinCode: _tsinController.text.trim(),
+      fnskuCode: _fnskuController.text.trim(),
+      barcode: _barcodeController.text.trim(),
     );
   }
 

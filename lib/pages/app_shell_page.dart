@@ -167,6 +167,7 @@ class _AppShellPageState extends State<AppShellPage> {
         merchantApiFactory: _createMerchantApi,
         aiGatewayService: _aiGatewayService,
         publishProductSystemPrompt: _publishProductSystemPrompt,
+        assistantSystemPrompt: _assistantSystemPrompt,
       ),
       _editingDraftName == null
           ? DraftBoxPage(
@@ -188,6 +189,7 @@ class _AppShellPageState extends State<AppShellPage> {
               merchantApiFactory: _createMerchantApi,
               aiGatewayService: _aiGatewayService,
               publishProductSystemPrompt: _publishProductSystemPrompt,
+              assistantSystemPrompt: _assistantSystemPrompt,
             ),
       PendingReviewPage(
         loadItems: _loadPendingReview,

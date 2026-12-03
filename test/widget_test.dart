@@ -1264,89 +1264,80 @@ void main() {
     expect(find.byKey(const Key('ai-chat-input')), findsOneWidget);
   });
 
-  testWidgets(
-    'unconnected AI optimization preserves product and logistics fields',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1440, 900);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('AI optimization applies only the selected product fields', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(testPublisherApp());
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(testPublisherApp());
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('ai-chat-open')));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
 
-      expect(find.text('AI 优化助手'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('ai-chat-input')),
-        '帮我优化标题和五点描述',
-      );
-      await tester.tap(find.byKey(const Key('ai-chat-send')));
-      await tester.pump();
-      expect(find.text('请先添加产品素材，并选择一个具体的 AI 编辑范围'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('ai-chat-close')));
-      await tester.pumpAndSettle();
+    expect(find.text('AI 优化助手'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('ai-chat-input')),
+      '帮我优化标题和五点描述',
+    );
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump();
+    expect(find.text('请先添加产品素材，并选择一个具体的 AI 编辑范围'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ai-chat-close')));
+    await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('material-product-info-input')),
-        'SoundMax 无线降噪耳机，40 小时续航',
-      );
-      tester
-          .widget<AppCard>(find.byKey(const Key('ai-target-name-title')))
-          .onTap!();
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('ai-chat-open')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('ai-chat-input')),
-        '帮我优化标题和五点描述',
-      );
-      await tester.tap(find.byKey(const Key('ai-chat-send')));
-      await tester.pump(const Duration(milliseconds: 800));
-      await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('material-product-info-input')),
+      'SoundMax 无线降噪耳机，40 小时续航',
+    );
+    tester
+        .widget<AppCard>(find.byKey(const Key('ai-target-name-title')))
+        .onTap!();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('ai-chat-input')),
+      '帮我优化标题和五点描述',
+    );
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
 
-      expect(
-        find.text('局部 AI 优化尚未接入真实模型，请补充产品素材后重新生成，或直接编辑表单。'),
-        findsOneWidget,
-      );
-      final titleField = tester.widget<TextField>(
-        find.descendant(
-          of: find.byKey(const Key('product-title-input')),
-          matching: find.byType(TextField),
-        ),
-      );
-      expect(titleField.controller?.text, isEmpty);
+    expect(find.text('Prepared scoped product copy changes.'), findsOneWidget);
+    final titleField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('product-title-input')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(
+      titleField.controller?.text,
+      'SoundMax Wireless Headphones with 40-Hour Battery',
+    );
 
-      await tester.tap(find.byKey(const Key('ai-chat-close')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
-      await tester.tap(find.byKey(const Key('editor-tab-other')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('other-ai-target-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('other-ai-target-option-services')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('ai-chat-open')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('ai-chat-input')),
-        '优化跨境物流方案',
-      );
-      await tester.tap(find.byKey(const Key('ai-chat-send')));
-      await tester.pump(const Duration(milliseconds: 800));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-close')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('editor-tab-other')));
+    await tester.tap(find.byKey(const Key('editor-tab-other')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('other-ai-target-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('other-ai-target-option-services')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-chat-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('ai-chat-input')), '优化跨境物流方案');
+    await tester.tap(find.byKey(const Key('ai-chat-send')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
 
-      expect(
-        find.text('局部 AI 优化尚未接入真实模型，请补充产品素材后重新生成，或直接编辑表单。'),
-        findsNWidgets(2),
-      );
-      expect(find.text('单位设置'), findsWidgets);
-    },
-  );
+    expect(find.textContaining('当前编辑范围暂不支持自动回填'), findsOneWidget);
+    expect(find.text('单位设置'), findsWidgets);
+  });
 
   testWidgets(
     'shows an unavailable system provider and reloads its model catalog',

@@ -87,6 +87,26 @@ class AiChatAttachment {
 
 enum AiChatAttachmentKind { image, file }
 
+class AiChatRequest {
+  const AiChatRequest({
+    required this.prompt,
+    required this.context,
+    required this.target,
+    required this.targetLabel,
+    this.attachments = const [],
+  });
+
+  final String prompt;
+  final AiChatContext context;
+  final AiEditTarget target;
+  final String targetLabel;
+  final List<AiChatAttachment> attachments;
+}
+
+typedef AiChatRequestHandler = Future<AiChatReply> Function(
+  AiChatRequest request,
+);
+
 typedef AiOptimizeCallback = void Function(
   AiOptimizationKind kind,
   AiChatContext context,
@@ -96,3 +116,66 @@ typedef AiTargetSelected = void Function(
   AiEditTarget target,
   Set<String> assetLabels,
 );
+
+const aiProductCopyFieldLabels = <String, String>{
+  'product_name': '产品名称',
+  'title': '销售标题',
+  'category': '商品分类',
+  'brand': '品牌',
+  'keywords': '搜索关键字',
+  'bullets': '五点描述',
+  'spu_code': 'SPU 编码',
+  'tsin_code': 'TSIN 编码',
+  'fnsku_code': 'FNSKU 编码',
+  'barcode': '条码',
+  'spec_name': '规格名称',
+  'secondary_spec_name': '第二规格名称',
+};
+
+List<String> aiAllowedCopyFields(AiChatContext context, AiEditTarget target) {
+  if (context != AiChatContext.product) return const [];
+  return switch (target) {
+    AiEditTarget.productCategory => const ['category'],
+    AiEditTarget.productName => const ['product_name', 'title'],
+    AiEditTarget.codes => const [
+      'spu_code',
+      'tsin_code',
+      'fnsku_code',
+      'barcode',
+    ],
+    AiEditTarget.skus => const ['spec_name', 'secondary_spec_name'],
+    AiEditTarget.keywords => const ['keywords'],
+    AiEditTarget.bullets => const ['bullets'],
+    _ => const [],
+  };
+}
+
+class AiChatChange {
+  const AiChatChange({
+    required this.field,
+    required this.before,
+    required this.after,
+    required this.reason,
+  });
+
+  final String field;
+  final String before;
+  final String after;
+  final String reason;
+
+  String get displayLabel => aiProductCopyFieldLabels[field] ?? field;
+}
+
+class AiChatReply {
+  const AiChatReply({
+    required this.summary,
+    this.changes = const [],
+    this.warnings = const [],
+    this.applied = false,
+  });
+
+  final String summary;
+  final List<AiChatChange> changes;
+  final List<String> warnings;
+  final bool applied;
+}

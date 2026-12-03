@@ -1,4 +1,5 @@
 import 'package:ai_product_publisher/controllers/ai_chat_controller.dart';
+import 'package:ai_product_publisher/models/ai_optimization.dart';
 import 'package:ai_product_publisher/services/upload_types.dart';
 import 'package:ai_product_publisher/widgets/ai_chat_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,12 +15,19 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final controller = AiChatController();
+    AiChatRequest? receivedRequest;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: AiChatPanel(
             controller: controller,
             onOptimize: (_, _) {},
+            onRequest: (request) async {
+              receivedRequest = request;
+              return AiChatReply(
+                summary: '已接收 ${request.attachments.length} 个附件并完成分析。',
+              );
+            },
             hasProductMaterials: true,
             hasSelectedProductTarget: true,
             hasSelectedOtherTarget: true,
@@ -72,5 +80,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
     expect(find.textContaining('已接收 4 个附件'), findsOneWidget);
+    expect(receivedRequest?.attachments, hasLength(4));
   });
 }

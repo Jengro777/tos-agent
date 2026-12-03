@@ -136,9 +136,10 @@ AiGatewayService testAiGatewayService() {
       if (auditReply != null) return auditReply;
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final isConnectionTest = body['maxOutputTokens'] == 64;
+      final assistantContent = testAssistantContent(body);
       final content = isConnectionTest
           ? 'OK'
-          : jsonEncode(testGeneratedListing);
+          : assistantContent ?? jsonEncode(testGeneratedListing);
       return http.Response(
         jsonEncode({
           'provider': body['provider'],
@@ -170,6 +171,95 @@ AiGatewayService testAiGatewayService() {
       );
     }),
   );
+}
+
+String? testAssistantContent(Map<String, dynamic> body) {
+  final payload = body['payload'];
+  if (payload is! Map) return null;
+  final instructions = payload['instructions']?.toString() ?? '';
+  final rawRequest = switch (payload) {
+    {'input': final String input} => input,
+    {'messages': final List messages}
+        when messages.isNotEmpty && messages.last is Map =>
+      (messages.last as Map)['content']?.toString() ?? '',
+    {'contents': final List contents}
+        when contents.isNotEmpty && contents.last is Map =>
+      ((contents.last as Map)['parts'] as List?)
+              ?.whereType<Map>()
+              .map((part) => part['text']?.toString() ?? '')
+              .join() ??
+          '',
+    _ => '',
+  };
+  if (!instructions.contains('optimization_assistant_response') &&
+      !rawRequest.contains('"selected_target"')) {
+    return null;
+  }
+
+  Map<String, dynamic> requestData = const {};
+  try {
+    final decoded = jsonDecode(rawRequest);
+    if (decoded is Map<String, dynamic>) requestData = decoded;
+  } on FormatException {
+    // The endpoint still needs a valid assistant response shape.
+  }
+  final allowed = requestData['allowed_changes'] is List
+      ? {
+          for (final item in requestData['allowed_changes'] as List)
+            if (item is Map) item['field']?.toString() ?? '',
+        }
+      : <String>{};
+  final changes = <Map<String, String>>[];
+  if (allowed.contains('category')) {
+    final categories = requestData['available_categories'];
+    final categoryPath = categories is List && categories.isNotEmpty
+        ? (categories.first as Map)['path']?.toString() ?? ''
+        : '';
+    if (categoryPath.isNotEmpty) {
+      changes.add({
+        'field': 'category',
+        'before': '',
+        'after': categoryPath,
+        'reason': 'Matched the source product to the platform category.',
+      });
+    }
+    changes.add({
+      'field': 'title',
+      'before': '',
+      'after': 'This out-of-scope title must not be applied',
+      'reason': 'Scope isolation test.',
+    });
+  } else if (allowed.contains('product_name') || allowed.contains('title')) {
+    final userRequest = requestData['user_request']?.toString() ?? '';
+    if (allowed.contains('product_name') &&
+        (userRequest.contains('产品名称') ||
+            userRequest.contains('名称和标题') ||
+            userRequest.contains('名称与标题'))) {
+      changes.add({
+        'field': 'product_name',
+        'before': '',
+        'after': 'SoundMax Wireless Noise-Cancelling Headphones',
+        'reason': 'Clarifies product type from the source material.',
+      });
+    }
+    if (allowed.contains('title')) {
+      changes.add({
+        'field': 'title',
+        'before': '',
+        'after': 'SoundMax Wireless Headphones with 40-Hour Battery',
+        'reason': 'Makes the product benefit explicit.',
+      });
+    }
+  }
+  return jsonEncode({
+    'status': 'success',
+    'target': requestData['selected_target']?.toString() ?? '',
+    'summary': changes.isEmpty
+        ? 'No product fields require changes.'
+        : 'Prepared scoped product copy changes.',
+    'changes': changes,
+    'warnings': const <String>[],
+  });
 }
 
 http.Response testModelCatalogResponse() {

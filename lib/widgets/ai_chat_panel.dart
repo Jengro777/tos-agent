@@ -15,6 +15,7 @@ class AiChatPanel extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOptimize,
+    this.onRequest,
     this.selectedTarget = AiEditTarget.productCategory,
     this.selectedAssetLabels = const {},
     this.selectedOtherTarget = AiEditTarget.services,
@@ -30,6 +31,7 @@ class AiChatPanel extends StatefulWidget {
 
   final AiChatController controller;
   final AiOptimizeCallback onOptimize;
+  final AiChatRequestHandler? onRequest;
   final AiEditTarget selectedTarget;
   final Set<String> selectedAssetLabels;
   final AiEditTarget selectedOtherTarget;
@@ -122,6 +124,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
       target: _activeTarget,
       targetLabel: _activeTargetLabel,
       attachments: attachments,
+      requestHandler: widget.onRequest,
     );
   }
 
@@ -712,11 +715,15 @@ class _ChatBubble extends StatelessWidget {
                               color: AppColors.green600,
                             ),
                             const SizedBox(width: 3),
-                            Text(
-                              change,
-                              style: const TextStyle(
-                                color: AppColors.green600,
-                                fontSize: 9,
+                            Flexible(
+                              child: Text(
+                                change,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.green600,
+                                  fontSize: 9,
+                                ),
                               ),
                             ),
                           ],

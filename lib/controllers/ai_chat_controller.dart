@@ -8,8 +8,8 @@ class AiChatController extends ChangeNotifier {
       const AiChatMessage(
         role: AiChatRole.assistant,
         text:
-            '请通过产品素材中的“开始生成”生成商品信息。'
-            '局部 AI 优化尚未接入真实模型。',
+            '请选择一个具体的编辑范围，然后告诉我希望如何优化。'
+            '我会依据当前商品信息和产品素材修改该范围，并回填到表单。',
       ),
     );
   }
@@ -34,7 +34,7 @@ class AiChatController extends ChangeNotifier {
       ..add(
         const AiChatMessage(
           role: AiChatRole.assistant,
-          text: '对话已清空。请补充产品素材后重新生成，或直接编辑表单。',
+          text: '对话已清空。请选择编辑范围并说明需要优化的内容。',
         ),
       );
     notifyListeners();
@@ -46,6 +46,7 @@ class AiChatController extends ChangeNotifier {
     AiEditTarget? target,
     String? targetLabel,
     List<AiChatAttachment> attachments = const [],
+    AiChatRequestHandler? requestHandler,
   }) async {
     final text = rawText.trim();
     if ((text.isEmpty && attachments.isEmpty) || _isSending) return;
@@ -61,15 +62,53 @@ class AiChatController extends ChangeNotifier {
     _isSending = true;
     notifyListeners();
 
-    _messages.add(
-      AiChatMessage(
-        role: AiChatRole.assistant,
-        text:
-            '${attachments.isEmpty ? '' : '已接收 ${attachments.length} 个附件。'}'
-            '局部 AI 优化尚未接入真实模型，请补充产品素材后重新生成，或直接编辑表单。',
-      ),
-    );
-    _isSending = false;
-    notifyListeners();
+    try {
+      if (requestHandler == null || target == null) {
+        throw StateError('AI 优化服务尚未配置');
+      }
+      final reply = await requestHandler(
+        AiChatRequest(
+          prompt: text,
+          context: _context,
+          target: target,
+          targetLabel: targetLabel ?? target.label,
+          attachments: List.unmodifiable(attachments),
+        ),
+      );
+      if (reply.applied) {
+        onOptimize(_optimizationKindFor(target), _context);
+      }
+      _messages.add(
+        AiChatMessage(
+          role: AiChatRole.assistant,
+          text: reply.warnings.isEmpty
+              ? reply.summary
+              : '${reply.summary}\n\n注意：${reply.warnings.join('；')}',
+          changes: [
+            for (final change in reply.changes)
+              '${change.displayLabel}：${change.after}',
+          ],
+        ),
+      );
+    } on Object catch (error) {
+      _messages.add(
+        AiChatMessage(role: AiChatRole.assistant, text: 'AI 优化失败：$error'),
+      );
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
   }
+}
+
+AiOptimizationKind _optimizationKindFor(AiEditTarget target) {
+  return switch (target) {
+    AiEditTarget.productCategory => AiOptimizationKind.optimizeProductCategory,
+    AiEditTarget.productName => AiOptimizationKind.optimizeProductName,
+    AiEditTarget.keywords => AiOptimizationKind.optimizeKeywords,
+    AiEditTarget.bullets => AiOptimizationKind.optimizeBullets,
+    AiEditTarget.skus ||
+    AiEditTarget.attributes => AiOptimizationKind.completeProductAttributes,
+    _ => AiOptimizationKind.improveProductCopy,
+  };
 }

@@ -249,6 +249,10 @@ class ProductFormSnapshot {
     this.secondarySpecName = '',
     this.specificationCount = 1,
     this.specImageRequired = false,
+    this.spuCode = '',
+    this.tsinCode = '',
+    this.fnskuCode = '',
+    this.barcode = '',
   });
 
   final String productName;
@@ -267,6 +271,10 @@ class ProductFormSnapshot {
   final String secondarySpecName;
   final int specificationCount;
   final bool specImageRequired;
+  final String spuCode;
+  final String tsinCode;
+  final String fnskuCode;
+  final String barcode;
 }
 
 String _skuCombination(Object? values) {

@@ -14,6 +14,7 @@ import '../models/product_media_image.dart';
 import '../models/seller_account.dart';
 import '../models/sku_spec_image.dart';
 import '../services/ai_gateway_service.dart';
+import '../services/ai_optimization_service.dart';
 import '../services/gemini_response.dart';
 import '../services/product_generation_service.dart';
 import '../services/product_image_language_service.dart';
@@ -43,10 +44,12 @@ class ProductPublisherPage extends StatefulWidget {
     this.merchantApiFactory,
     this.aiGatewayService,
     this.publishProductSystemPrompt = defaultPublishProductSystemPrompt,
+    this.assistantSystemPrompt = defaultAssistantSystemPrompt,
   });
 
   final AiGatewayService? aiGatewayService;
   final String publishProductSystemPrompt;
+  final String assistantSystemPrompt;
   final String? draftName;
   final String? draftId;
   final VoidCallback? onBack;
@@ -1012,6 +1015,62 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     });
   }
 
+  Future<AiChatReply> _requestAiChat(AiChatRequest request) async {
+    final store = widget.activeStore;
+    if (store == null) {
+      throw const AiGatewayException('请先登录并选择店铺');
+    }
+    final form = _productFormKey.currentState;
+    if (form == null) {
+      throw const AiGatewayException('商品表单尚未就绪，请稍后重试');
+    }
+    final model = _defaultModel.trim();
+    if (model.isEmpty) {
+      throw const AiGatewayException('请先选择用于 AI 优化的模型');
+    }
+    final modelOption = _modelOptions
+        .where((option) => option.model == model)
+        .firstOrNull;
+    final session = await widget.onEnsureActiveStore?.call() ?? store;
+    final result = await AiOptimizationService(gateway: _aiGateway).optimize(
+      session: session,
+      model: model,
+      provider: modelOption?.provider ?? _fallbackModelOption(model).provider,
+      context: request.context,
+      target: request.target,
+      userPrompt: request.prompt,
+      systemPrompt: widget.assistantSystemPrompt,
+      product: form.toPublishSnapshot(),
+      sourceMaterial: _materialPanelKey.currentState?.sourceDescription ?? '',
+      sourceUploads: _materialPanelKey.currentState?.sourceUploads ?? const [],
+      categories: _categories,
+      brands: _brands,
+      attachments: request.attachments,
+    );
+    if (result.changes.isEmpty) return result;
+
+    final appliedFields = form.applyAiChanges(result.changes);
+    final appliedChanges = [
+      for (final change in result.changes)
+        if (appliedFields.contains(change.field)) change,
+    ];
+    final skipped = [
+      for (final change in result.changes)
+        if (!appliedFields.contains(change.field)) change.displayLabel,
+    ];
+    return AiChatReply(
+      summary: appliedChanges.isEmpty
+          ? 'AI 返回的修改未能匹配当前表单，请补充更明确的要求后重试。'
+          : result.summary,
+      changes: appliedChanges,
+      warnings: [
+        ...result.warnings,
+        if (skipped.isNotEmpty) '以下字段未回填：${skipped.join('、')}',
+      ],
+      applied: appliedChanges.isNotEmpty,
+    );
+  }
+
   void _selectProductAiTarget(AiEditTarget target, Set<String> assetLabels) {
     if (target == AiEditTarget.productInfo ||
         target == AiEditTarget.otherInfo) {
@@ -1043,6 +1102,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     return AiChatPanel(
       controller: _chatController,
       onOptimize: _handleOptimization,
+      onRequest: _requestAiChat,
       selectedTarget: _selectedAiTarget,
       selectedAssetLabels: _selectedAiAssetLabels,
       selectedOtherTarget: _selectedOtherAiTarget,

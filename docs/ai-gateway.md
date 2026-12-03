@@ -371,6 +371,24 @@ OpenAI 最多 1500 张，千问 Base64 输入最多 250 张，Gemini 最多 3600
 客户端会在发送前均匀选取代表图，未选中的素材不会阻断商品生成。
 DeepSeek 只接受文本消息，不会丢弃图片后继续生成。
 
+## 局部 AI 优化
+
+右侧“AI 优化助手”复用 `POST /api/ai/chat`。客户端发送当前表单快照、产品素材、
+用户请求、编辑范围以及 `allowed_changes` 字段清单，并使用
+`optimization_assistant_response` 严格 JSON Schema 获取
+`summary`、`changes` 和 `warnings`。
+
+客户端按编辑范围校验每个 `changes[].field`，只把允许字段回填到当前表单：
+
+- 商品分类只允许 `category`，且必须匹配平台分类目录中的真实路径；
+- 产品名称与标题只允许 `product_name`、`title`；
+- 编码、关键词、五点描述和规格名称分别使用对应的固定字段键；
+- 越界字段、空内容和非英文客户文案不会回填，并会在助手中显示提示；
+- 图片与视频的实际生成仍走独立图片/视频接口，不会由文本优化请求伪造。
+
+请求使用当前默认模型和当前店铺 Bearer Token，并遵循“AI 优化助手系统 Prompt”。
+如果供应商拒绝、返回非法 JSON 或网络失败，助手直接显示真实错误，不再返回模拟成功。
+
 ## 百炼输入项
 
 仅当创建 Responses 时设置了 `store: true`，才能查询该 Response 的输入项：
