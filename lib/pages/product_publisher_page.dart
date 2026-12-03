@@ -524,6 +524,11 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _analysisResultJson = null;
     _verifiedSourceUploads = const [];
     _resetRun++;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _materialPanelKey.currentState?.cancelPendingGeneration();
+      }
+    });
   }
 
   void _clearGeneratedInfo() {

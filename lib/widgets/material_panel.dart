@@ -220,6 +220,22 @@ class MaterialPanelState extends State<MaterialPanel> {
     _notifyProducts();
   }
 
+  void cancelPendingGeneration() {
+    final pending = [
+      for (final product in _products)
+        if (product.generationStatus ==
+            MaterialProductGenerationStatus.generating)
+          product,
+    ];
+    if (pending.isEmpty) return;
+    setState(() {
+      for (final product in pending) {
+        product.generationStatus = MaterialProductGenerationStatus.idle;
+      }
+    });
+    _notifyProducts();
+  }
+
   void _markActiveProductDirty() {
     if (_activeProduct.generationStatus ==
             MaterialProductGenerationStatus.generating ||

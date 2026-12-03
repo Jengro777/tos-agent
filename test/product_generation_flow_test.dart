@@ -456,6 +456,7 @@ void main() {
     );
     await tester.pumpWidget(_host(gateway, store: secondStore));
     await tester.pumpAndSettle();
+    expect(find.text('AI 生成中'), findsNothing);
     pending.complete(_modelReply(_nailListing()));
     await tester.pumpAndSettle();
 
