@@ -682,7 +682,7 @@ void main() {
     expect(find.text('深度求索 系统密钥 · 加密不可见'), findsOneWidget);
     expect(find.text('OpenAI 系统密钥 · 加密不可见'), findsOneWidget);
     expect(find.text('账户余额'), findsNWidgets(2));
-    expect(find.text(r'Cloudflare AI Gateway · $12.50'), findsOneWidget);
+    expect(find.text('OpenAI 未提供账户余额查询接口'), findsOneWidget);
     expect(find.text('DeepSeek · ¥110.00'), findsOneWidget);
     expect(
       find.byKey(const Key('refresh-model-balance-managed-openai')),

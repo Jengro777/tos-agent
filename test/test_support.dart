@@ -104,11 +104,10 @@ AiGatewayService testAiGatewayService() {
             'balances': {
               'openai': {
                 'provider': 'openai',
-                'source': 'Cloudflare AI Gateway',
-                'available': true,
-                'balances': [
-                  {'currency': 'USD', 'amount': 12.5},
-                ],
+                'source': 'OpenAI',
+                'available': false,
+                'message': 'OpenAI 未提供账户余额查询接口',
+                'balances': <Object>[],
                 'checkedAt': '2026-11-24T10:00:00.000Z',
               },
               'deepseek': {
@@ -269,7 +268,7 @@ http.Response testModelCatalogResponse() {
         'openai': {
           'provider': 'openai',
           'available': true,
-          'source': 'AI Gateway BYOK',
+          'source': 'OpenAI',
           'recommendedModels': ['gpt-5.1', 'gpt-5-mini'],
           'models': [
             {
@@ -298,7 +297,7 @@ http.Response testModelCatalogResponse() {
         'deepseek': {
           'provider': 'deepseek',
           'available': true,
-          'source': 'AI Gateway BYOK',
+          'source': 'DeepSeek',
           'recommendedModels': ['deepseek-flash', 'deepseek-v4-pro'],
           'models': [
             {

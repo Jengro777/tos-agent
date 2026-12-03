@@ -38,23 +38,6 @@ function hasBearerAuthorization(request) {
   return /^Bearer\s+\S+$/i.test(authorization);
 }
 
-function gatewayConfigured(env) {
-  return Boolean(
-    env.CF_AIG_ACCOUNT_ID?.trim() &&
-      env.CF_AIG_GATEWAY_ID?.trim() &&
-      env.CF_AIG_AUTHORIZATION?.trim(),
-  );
-}
-
-function gatewayHeaders(env) {
-  const headers = {
-    'cf-aig-authorization': `Bearer ${env.CF_AIG_AUTHORIZATION.trim()}`,
-  };
-  const alias = env.CF_AIG_BYOK_ALIAS?.trim();
-  if (alias) headers['cf-aig-byok-alias'] = alias;
-  return headers;
-}
-
 function providerLabel(provider) {
   if (provider === 'openai') return 'OpenAI';
   if (provider === 'qwen') return '阿里云百炼 · 千问直连';
@@ -77,15 +60,6 @@ function resolveVideoProvider(env, requestedProvider) {
 
 function providerConfig(env, provider) {
   if (provider === 'openai') {
-    if (gatewayConfigured(env)) {
-      return {
-        baseUrl:
-          `https://gateway.ai.cloudflare.com/v1/${env.CF_AIG_ACCOUNT_ID.trim()}` +
-          `/${env.CF_AIG_GATEWAY_ID.trim()}/openai`,
-        headers: gatewayHeaders(env),
-        route: 'AI Gateway BYOK · OpenAI',
-      };
-    }
     const apiKey = env.OPENAI_API_KEY?.trim();
     if (!apiKey) throw new Error('OpenAI 视频生成未配置 OPENAI_API_KEY');
     return {

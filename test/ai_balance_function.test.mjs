@@ -21,16 +21,10 @@ function context(env, headers = {}) {
   };
 }
 
-test('returns Cloudflare and DeepSeek balances without exposing credentials', async () => {
+test('returns the supported DeepSeek balance without exposing credentials', async () => {
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url, headers: init.headers });
-    if (url.includes('api.cloudflare.com')) {
-      return Response.json({
-        success: true,
-        result: { balance: 1250.5 },
-      });
-    }
     return Response.json({
       is_available: true,
       balance_infos: [{
@@ -43,19 +37,15 @@ test('returns Cloudflare and DeepSeek balances without exposing credentials', as
   };
 
   const response = await onRequestGet(context({
-    CF_AIG_ACCOUNT_ID: 'account-id',
-    CF_AIG_AUTHORIZATION: 'cloudflare-token',
     DEEPSEEK_API_KEY: 'deepseek-key',
   }));
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(calls.length, 2);
-  assert.equal(body.balances.openai.available, true);
-  assert.equal(body.balances.openai.source, 'Cloudflare AI Gateway');
-  assert.deepEqual(body.balances.openai.balances, [
-    { currency: 'USD', amount: 12.505 },
-  ]);
+  assert.equal(calls.length, 1);
+  assert.equal(body.balances.openai.available, false);
+  assert.equal(body.balances.openai.source, 'OpenAI');
+  assert.match(body.balances.openai.message, /余额查询接口/);
   assert.equal(body.balances.deepseek.available, true);
   assert.equal(body.balances.deepseek.sufficient, true);
   assert.deepEqual(body.balances.deepseek.balances, [{
@@ -64,10 +54,6 @@ test('returns Cloudflare and DeepSeek balances without exposing credentials', as
     grantedAmount: 10,
     toppedUpAmount: 100,
   }]);
-  assert.equal(
-    JSON.stringify(body).includes('cloudflare-token'),
-    false,
-  );
   assert.equal(JSON.stringify(body).includes('deepseek-key'), false);
 });
 
@@ -77,32 +63,28 @@ test('reports missing balance credentials without failing the endpoint', async (
 
   assert.equal(response.status, 200);
   assert.equal(body.balances.openai.available, false);
-  assert.match(body.balances.openai.message, /Cloudflare AI Gateway/);
+  assert.match(body.balances.openai.message, /OpenAI/);
   assert.equal(body.balances.deepseek.available, false);
   assert.match(body.balances.deepseek.message, /DEEPSEEK_API_KEY/);
 });
 
-test('explains Cloudflare API authentication failures', async () => {
+test('does not call an external OpenAI billing service', async () => {
+  const calls = [];
   globalThis.fetch = async (url) => {
-    if (String(url).includes('api.cloudflare.com')) {
-      return Response.json({ error: 'Authentication error' }, { status: 401 });
-    }
+    calls.push(String(url));
     return Response.json({
       is_available: true,
       balance_infos: [],
     });
   };
 
-  const response = await onRequestGet(context({
-    CF_AIG_ACCOUNT_ID: 'account-id',
-    CF_AIG_AUTHORIZATION: 'gateway-token',
-  }));
+  const response = await onRequestGet(context({ DEEPSEEK_API_KEY: 'key' }));
   const body = await response.json();
 
   assert.equal(response.status, 200);
   assert.equal(body.balances.openai.available, false);
-  assert.match(body.balances.openai.message, /CF_BILLING_API_TOKEN/);
-  assert.match(body.balances.openai.message, /AI Gateway Read/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0], 'https://api.deepseek.com/user/balance');
 });
 
 test('requires an authenticated seller session', async () => {

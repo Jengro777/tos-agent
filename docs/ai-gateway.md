@@ -77,14 +77,14 @@ Provider API Key 只保存在 Pages Secret，不会进入 Flutter Web、GitHub �
 Worker 会直接调用：
 
 ```text
-OpenAI   → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/responses
+OpenAI 文本 → https://api.openai.com/v1/responses
 百炼文本 → https://dashscope.aliyuncs.com/compatible-mode/v1/responses
 百炼生图 → https://dashscope.aliyuncs.com/compatible-mode/v1/images/generations
 百炼编辑 → https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
 百炼任务 → https://dashscope.aliyuncs.com/api/v1/tasks/<task_id>
-DeepSeek → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/deepseek/chat/completions
-OpenAI Images → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/images/generations 或 /edits
-OpenAI 视频 → https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openai/videos 或 https://api.openai.com/v1/videos
+DeepSeek 文本 → https://api.deepseek.com/chat/completions
+OpenAI 图片 → https://api.openai.com/v1/images/generations 或 /edits
+OpenAI 视频 → https://api.openai.com/v1/videos
 千问视频 → https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis
 千问结果 → https://dashscope.aliyuncs.com/api/v1/tasks/<task_id>
 智谱文本 → https://open.bigmodel.cn/api/paas/v4/chat/completions
@@ -98,10 +98,10 @@ Gemini 视频 → https://generativelanguage.googleapis.com/v1beta/models/<model
 Gemini 结果 → https://generativelanguage.googleapis.com/v1beta/<operation-name>
 ```
 
-阿里云百炼文本和图像接口直接使用 Pages Secret，不经过只声明了 OpenAI/DeepSeek 的
-AI Gateway Provider 路由。百炼图片生成使用 OpenAI 兼容协议；需要参考图的图像编辑、
-异步任务和任务查询使用 DashScope 原生协议。项目直接通过 `fetch` 调用 HTTP API，
-因此不需要在浏览器或 Flutter 中安装 Python、Java 或 Node.js SDK。
+所有服务商都直接使用 Pages Secret 调用官方 API，不经过第三方 AI 网关。百炼图片
+生成使用 OpenAI 兼容协议；需要参考图的图像编辑、异步任务和任务查询使用 DashScope
+原生协议。项目直接通过 `fetch` 调用 HTTP API，因此不需要在浏览器或 Flutter 中安装
+Python、Java 或 Node.js SDK。
 
 生产环境建议把 `BAILIAN_BASE_URL` 配置为控制台对应地域的业务空间专属域名，例如：
 
@@ -120,23 +120,8 @@ https://tos-agent.pages.dev/api/ai/chat
 使用自定义域名时，可以通过 GitHub Actions Repository Variable
 `AI_CHAT_ENDPOINT` 覆盖。
 
-如果完整配置了 AI Gateway，Worker 会优先通过 AI Gateway BYOK 调用。未完整配置
-AI Gateway 时，才回退到 Pages Secret 直连对应 Provider。
-
-可选的 AI Gateway 环境变量：
-
-```text
-CF_AIG_ACCOUNT_ID
-CF_AIG_GATEWAY_ID
-CF_AIG_AUTHORIZATION
-CF_AIG_BYOK_ALIAS
-CF_BILLING_API_TOKEN
-```
-
-`CF_BILLING_API_TOKEN` 仅用于查询 Cloudflare AI Gateway 信用余额；未单独配置时会复用
-`CF_AIG_AUTHORIZATION`。Token 需要具备 AI Gateway Read 权限。如果余额显示
-“Cloudflare API 鉴权失败”，应单独配置该 Token；网关调用凭据本身不保证拥有账户级
-余额读取权限。
+每个服务商只读取自己的 Pages Secret。项目不再支持第三方 AI 网关、BYOK 别名或
+Cloudflare 账户级余额查询。
 
 ## 动态模型目录
 
@@ -147,8 +132,7 @@ GET /api/ai/models
 Authorization: Bearer <当前店铺 Access Token>
 ```
 
-Worker 优先通过 AI Gateway BYOK 调用 `openai/models` 和 `deepseek/models`，Gateway
-不可用时再使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`。
+服务端直接使用 Pages Secret 调用 OpenAI `/v1/models` 或 DeepSeek `/models`。
 智谱没有公开的模型列表接口，因此目录使用 BigModel 官方文档中兼容 Chat Completions
 的模型 ID，并在响应中明确标注来源；模型是否对当前 Key 开放仍以实际调用为准。
 
@@ -234,8 +218,7 @@ Worker 会：
 - 拒绝非白名单 Provider、模型和来源。
 - 只转发允许的请求字段。
 - 限制请求体、Prompt 和输出 Token 大小。
-- 优先通过 AI Gateway BYOK 调用，避免在 Worker 请求中携带 Provider Key。
-- 只有 AI Gateway 未完整配置时，才回退到 Pages Secret 直连 Provider。
+- 使用 Pages Secret 直接调用对应服务商，不接受客户端回传的系统 Key。
 - 文本请求超时时间为 110 秒，并返回可诊断的 `requestId`。
 
 百炼请求示例：
@@ -404,8 +387,8 @@ Worker 代理阿里云百炼
 
 ## 防滥用
 
-拥有网页访问权限的用户仍然可以消耗系统默认模型额度，因此必须同时在 Cloudflare 为
-`/api/ai/chat` 配置 Rate Limiting，并在 AI Gateway 或 Provider 账户设置预算。当前
+拥有网页访问权限的用户仍然可以消耗系统默认模型额度，因此必须为 `/api/ai/chat`
+配置 Rate Limiting，并在各 Provider 账户设置预算。当前
 Function 会校验请求携带 Bearer Token、模型白名单和输出上限，但这些不能替代服务端
 会话真实性校验。正式开放额度前，应让 Worker 调用商家后台的 Token 校验或
 Introspection 接口。
@@ -441,8 +424,8 @@ GET /api/ai/balance
 Authorization: Bearer <当前店铺 Access Token>
 ```
 
-- OpenAI 系统模型显示 Cloudflare AI Gateway 的美元信用余额。OpenAI 本身不提供
-  可用的剩余额度查询 API，因此余额来源会明确标注为 `Cloudflare AI Gateway`。
+- OpenAI 本身不提供可用的剩余额度查询 API，因此 OpenAI 卡片显示不可用原因，
+  需要在 OpenAI 控制台查看用量和额度。
 - DeepSeek 使用官方 `GET https://api.deepseek.com/user/balance`，读取
   `balance_infos` 中的币种和可用余额。
 - 查询凭据只保存在 Pages Secret，不会返回客户端。缺少查询凭据或供应商暂不可用时，

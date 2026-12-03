@@ -192,8 +192,9 @@ Cloudflare 的严格发布规则、`GITHUB_TOKEN` 配置、部署方式和
 `CLIENT_DOWNLOAD_ENDPOINT` 构建变量说明见
 [`docs/client-downloads.md`](docs/client-downloads.md)。
 
-系统托管的 OpenAI / DeepSeek 默认模型通过 Cloudflare AI Gateway BYOK 调用。
-千问直连阿里云百炼，智谱直连 BigModel，Gemini 直连 Google Gemini API。
+系统托管的 OpenAI 直连 OpenAI API，DeepSeek 直连 DeepSeek API；千问直连
+阿里云百炼，智谱直连 BigModel，Gemini 直连 Google Gemini API。Provider Key
+仅保存在服务端 Pages Secret，不经过第三方 AI 网关。
 模型列表从供应商模型 API 动态读取，不在客户端写死；配置说明见
 [`docs/ai-gateway.md`](docs/ai-gateway.md)。
 

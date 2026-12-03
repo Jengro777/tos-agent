@@ -218,30 +218,28 @@ test('loads actual text-generation models from each provider', async () => {
   assert.equal(JSON.stringify(body).includes('openai-key'), false);
 });
 
-test('uses AI Gateway model discovery before direct provider keys', async () => {
+test('uses direct provider endpoints for model discovery', async () => {
   const called = [];
   globalThis.fetch = async (url) => {
-    called.push(url);
+    called.push(String(url));
     return Response.json({
-      data: [{ id: 'gateway-model', object: 'model', owned_by: 'provider' }],
+      data: [{ id: 'direct-model', object: 'model', owned_by: 'provider' }],
     });
   };
 
   const response = await onRequestGet(context({
-    CF_AIG_ACCOUNT_ID: 'account',
-    CF_AIG_GATEWAY_ID: 'gateway',
-    CF_AIG_AUTHORIZATION: 'gateway-token',
     OPENAI_API_KEY: 'direct-key',
     DEEPSEEK_API_KEY: 'direct-key',
   }));
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(body.providers.openai.source, 'AI Gateway BYOK');
-  assert.equal(
-    called.every((url) => url.startsWith('https://gateway.ai.cloudflare.com')),
-    true,
-  );
+  assert.equal(body.providers.openai.source, 'OpenAI');
+  assert.equal(body.providers.deepseek.source, 'DeepSeek');
+  assert.deepEqual(called.sort(), [
+    'https://api.deepseek.com/models',
+    'https://api.openai.com/v1/models',
+  ]);
 });
 
 test('reports Qwen unavailable when list and permission requests both fail', async () => {

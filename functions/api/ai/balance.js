@@ -65,52 +65,12 @@ function unavailable(provider, source, message) {
   };
 }
 
-async function cloudflareBalance(env) {
-  const provider = 'openai';
-  const source = 'Cloudflare AI Gateway';
-  const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
-  const token =
-    env.CF_BILLING_API_TOKEN?.trim() ||
-    env.CF_AIG_AUTHORIZATION?.trim();
-  if (!accountId || !token) {
-    return unavailable(
-      provider,
-      source,
-      '未配置 Cloudflare AI Gateway 余额查询凭据',
-    );
-  }
-
-  try {
-    const payload = await fetchJson(
-      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}` +
-        '/ai-gateway/billing/credit-balance',
-      {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    );
-    const cents = Number(payload?.result?.balance);
-    if (!Number.isFinite(cents)) {
-      throw new Error('Cloudflare 未返回有效余额');
-    }
-    return {
-      provider,
-      source,
-      available: true,
-      checkedAt: new Date().toISOString(),
-      balances: [{ currency: 'USD', amount: cents / 100 }],
-    };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Cloudflare 余额查询失败';
-    return unavailable(
-      provider,
-      source,
-      /authentication|unauthorized|forbidden/i.test(message)
-        ? 'Cloudflare API 鉴权失败；请配置具备 AI Gateway Read 权限的 CF_BILLING_API_TOKEN'
-        : message,
-    );
-  }
+function openAiBalance() {
+  return unavailable(
+    'openai',
+    'OpenAI',
+    'OpenAI 未提供账户余额查询接口，请前往 OpenAI 控制台查看',
+  );
 }
 
 async function deepSeekBalance(env) {
@@ -170,7 +130,7 @@ async function getBalances({ request, env }) {
   }
 
   const balances = await Promise.all([
-    cloudflareBalance(env),
+    openAiBalance(),
     deepSeekBalance(env),
   ]);
   return jsonResponse({

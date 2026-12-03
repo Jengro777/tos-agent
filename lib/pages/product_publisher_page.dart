@@ -904,15 +904,22 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          key: const Key('publisher-message'),
           content: Text(message),
           behavior: SnackBarBehavior.floating,
-          width: 280,
-          duration: const Duration(seconds: 2),
+          width: 340,
+          duration: const Duration(seconds: 3),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          action: SnackBarAction(
+            key: const Key('publisher-message-close'),
+            label: '关闭',
+            onPressed: messenger.hideCurrentSnackBar,
+          ),
         ),
       );
   }

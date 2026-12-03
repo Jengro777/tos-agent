@@ -55,7 +55,7 @@ void main() {
       endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
       client: MockClient(
         (_) async => http.Response(
-          jsonEncode({'error': '模型不在允许列表', 'upstream': 'AI Gateway BYOK'}),
+          jsonEncode({'error': '模型不在允许列表', 'upstream': 'OpenAI 直连'}),
           400,
           headers: {'content-type': 'application/json'},
         ),
@@ -72,7 +72,7 @@ void main() {
       throwsA(
         isA<AiGatewayException>()
             .having((error) => error.message, 'message', '模型不在允许列表')
-            .having((error) => error.upstream, 'upstream', 'AI Gateway BYOK'),
+            .having((error) => error.upstream, 'upstream', 'OpenAI 直连'),
       ),
     );
   });
@@ -88,11 +88,10 @@ void main() {
             'balances': {
               'openai': {
                 'provider': 'openai',
-                'source': 'Cloudflare AI Gateway',
-                'available': true,
-                'balances': [
-                  {'currency': 'USD', 'amount': 12.505},
-                ],
+                'source': 'OpenAI',
+                'available': false,
+                'message': 'OpenAI 未提供账户余额查询接口',
+                'balances': <Object>[],
               },
               'deepseek': {
                 'provider': 'deepseek',
@@ -119,7 +118,7 @@ void main() {
     expect(captured.method, 'GET');
     expect(captured.url.path, '/api/ai/balance');
     expect(captured.headers['Authorization'], 'Bearer test-access');
-    expect(balances['openai']?.displayValue, r'Cloudflare AI Gateway · $12.51');
+    expect(balances['openai']?.displayValue, 'OpenAI 未提供账户余额查询接口');
     expect(balances['deepseek']?.displayValue, 'DeepSeek · ¥110.00');
   });
 
@@ -134,7 +133,7 @@ void main() {
             'providers': {
               'openai': {
                 'available': true,
-                'source': 'AI Gateway BYOK',
+                'source': 'OpenAI',
                 'recommendedModels': ['gpt-5.1'],
                 'models': [
                   {
@@ -197,7 +196,7 @@ void main() {
             'providers': {
               'openai': {
                 'available': true,
-                'source': 'AI Gateway BYOK',
+                'source': 'DeepSeek',
                 'models': [
                   {
                     'id': 'gpt-6.1-sol',
@@ -297,7 +296,7 @@ void main() {
         isA<AiGatewayException>().having(
           (error) => error.message,
           'message',
-          contains('部署最新 Cloudflare Functions'),
+          contains('部署最新 AI 服务端'),
         ),
       ),
     );

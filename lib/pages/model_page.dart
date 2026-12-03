@@ -733,7 +733,7 @@ class _HeaderEnvironment extends StatelessWidget {
         ),
         const SizedBox(width: 7),
         const Text(
-          'Cloudflare AI Gateway',
+          'AI 服务直连',
           style: TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
       ],

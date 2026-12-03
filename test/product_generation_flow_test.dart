@@ -71,6 +71,18 @@ void main() {
       find.text('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型'),
       findsOneWidget,
     );
+    final snackBar = tester.widget<SnackBar>(
+      find.byKey(const Key('publisher-message')),
+    );
+    expect(snackBar.duration, const Duration(seconds: 3));
+    expect((snackBar.action as SnackBarAction).label, '关闭');
+    expect(find.byKey(const Key('publisher-message-close')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('publisher-message-close')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('DeepSeek 仅支持文本 AI 编辑，不能用于商品图片识别和商品信息生成，请切换模型'),
+      findsNothing,
+    );
     expect(find.text('AI 分析已完成'), findsNothing);
   });
 

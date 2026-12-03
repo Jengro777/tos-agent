@@ -33,27 +33,6 @@ function hasBearerAuthorization(request) {
   return /^Bearer\s+\S+$/i.test(authorization);
 }
 
-function gatewayHeaders(env) {
-  const authorization = env.CF_AIG_AUTHORIZATION?.trim();
-  if (!authorization) {
-    throw new Error('AI Gateway authorization is not configured');
-  }
-  const headers = {
-    'cf-aig-authorization': `Bearer ${authorization}`,
-  };
-  const alias = env.CF_AIG_BYOK_ALIAS?.trim();
-  if (alias) headers['cf-aig-byok-alias'] = alias;
-  return headers;
-}
-
-function gatewayConfigured(env) {
-  return Boolean(
-    env.CF_AIG_ACCOUNT_ID?.trim() &&
-      env.CF_AIG_GATEWAY_ID?.trim() &&
-      env.CF_AIG_AUTHORIZATION?.trim(),
-  );
-}
-
 function qwenUpstream(env, operation) {
   const directKey = env.DASHSCOPE_API_KEY?.trim();
   if (!directKey) {
@@ -117,23 +96,12 @@ function imageUpstream(env, provider, operation, model) {
   if (provider === 'qwen') return qwenUpstream(env, operation);
   if (provider === 'zhipu') return zhipuUpstream(env, operation);
   if (provider === 'gemini') return geminiUpstream(env, model);
-  if (gatewayConfigured(env)) {
-    const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
-    const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
-    return {
-      url:
-        `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}` +
-        `/openai/images/${operation}`,
-      headers: gatewayHeaders(env),
-      route: 'AI Gateway BYOK',
-    };
-  }
   const directKey = env.OPENAI_API_KEY?.trim();
   if (directKey) {
     return {
       url: `https://api.openai.com/v1/images/${operation}`,
       headers: { Authorization: `Bearer ${directKey}` },
-      route: 'Pages Secret 直连',
+      route: 'OpenAI 直连',
     };
   }
   throw new Error('OpenAI image generation is not configured');
@@ -553,7 +521,6 @@ async function generateImage({ request, env }) {
       provider,
       upstream: route,
       requestId:
-        response.headers.get('cf-aig-request-id') ??
         response.headers.get('x-request-id') ??
         response.headers.get('x-goog-request-id'),
       image,

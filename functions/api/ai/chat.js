@@ -62,27 +62,6 @@ function hasBearerAuthorization(request) {
   return /^Bearer\s+\S+$/i.test(authorization);
 }
 
-function gatewayUrl(env, provider) {
-  const accountId = env.CF_AIG_ACCOUNT_ID?.trim();
-  const gatewayId = env.CF_AIG_GATEWAY_ID?.trim();
-  if (!accountId || !gatewayId) {
-    throw new Error('AI Gateway account ID or gateway ID is not configured');
-  }
-  const endpoint =
-    provider === 'openai' || provider === 'qwen'
-      ? `${provider}/responses`
-      : 'deepseek/chat/completions';
-  return `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/${endpoint}`;
-}
-
-function gatewayConfigured(env) {
-  return Boolean(
-    env.CF_AIG_ACCOUNT_ID?.trim() &&
-      env.CF_AIG_GATEWAY_ID?.trim() &&
-      env.CF_AIG_AUTHORIZATION?.trim(),
-  );
-}
-
 function upstreamConfig(env, provider, model) {
   if (provider === 'gemini') {
     const directKey = env.GEMINI_API_KEY?.trim();
@@ -120,73 +99,44 @@ function upstreamConfig(env, provider, model) {
   }
   if (provider === 'qwen') {
     const directKey = env.DASHSCOPE_API_KEY?.trim();
-    if (directKey) {
-      const baseUrl =
-        env.BAILIAN_BASE_URL?.trim().replace(/\/+$/, '') || bailianBaseUrl;
-      return {
-        url: `${baseUrl}/compatible-mode/v1/responses`,
-        headers: {
-          Authorization: `Bearer ${directKey}`,
-          'Content-Type': 'application/json',
-        },
-        route: '阿里云百炼 · 千问直连',
-      };
-    }
-  }
-  if (gatewayConfigured(env)) {
-    if (provider === 'qwen') {
-      throw new Error(
-        '千问模型需要配置 DASHSCOPE_API_KEY 并直连阿里云百炼',
-      );
-    }
+    if (!directKey) throw new Error('千问模型未配置 DASHSCOPE_API_KEY');
+    const baseUrl =
+      env.BAILIAN_BASE_URL?.trim().replace(/\/+$/, '') || bailianBaseUrl;
     return {
-      url: gatewayUrl(env, provider),
-      headers: gatewayHeaders(env),
-      route: 'AI Gateway BYOK',
+      url: `${baseUrl}/compatible-mode/v1/responses`,
+      headers: {
+        Authorization: `Bearer ${directKey}`,
+        'Content-Type': 'application/json',
+      },
+      route: '阿里云百炼 · 千问直连',
     };
   }
   if (provider === 'openai') {
     const directKey = env.OPENAI_API_KEY?.trim();
-    if (directKey) {
-      return {
-        url: 'https://api.openai.com/v1/responses',
-        headers: {
-          Authorization: `Bearer ${directKey}`,
-          'Content-Type': 'application/json',
-        },
-        route: 'Pages Secret 直连',
-      };
-    }
+    if (!directKey) throw new Error('OpenAI 模型未配置 OPENAI_API_KEY');
+    return {
+      url: 'https://api.openai.com/v1/responses',
+      headers: {
+        Authorization: `Bearer ${directKey}`,
+        'Content-Type': 'application/json',
+      },
+      route: 'OpenAI 直连',
+    };
   }
   if (provider === 'deepseek') {
     const directKey = env.DEEPSEEK_API_KEY?.trim();
-    if (directKey) {
-      return {
-        url: 'https://api.deepseek.com/chat/completions',
-        headers: {
-          Authorization: `Bearer ${directKey}`,
-          'Content-Type': 'application/json',
-        },
-        route: 'Pages Secret 直连',
-      };
-    }
+    if (!directKey) throw new Error('DeepSeek 模型未配置 DEEPSEEK_API_KEY');
+    return {
+      url: 'https://api.deepseek.com/chat/completions',
+      headers: {
+        Authorization: `Bearer ${directKey}`,
+        'Content-Type': 'application/json',
+      },
+      route: 'DeepSeek 直连',
+    };
   }
 
   throw new Error(`${provider} provider credentials are not configured`);
-}
-
-function gatewayHeaders(env) {
-  const authorization = env.CF_AIG_AUTHORIZATION?.trim();
-  if (!authorization) {
-    throw new Error('AI Gateway authorization is not configured');
-  }
-  const headers = {
-    'cf-aig-authorization': `Bearer ${authorization}`,
-    'Content-Type': 'application/json',
-  };
-  const alias = env.CF_AIG_BYOK_ALIAS?.trim();
-  if (alias) headers['cf-aig-byok-alias'] = alias;
-  return headers;
 }
 
 function resolveModel(env, provider, requestedModel) {
@@ -812,7 +762,6 @@ async function chat({ request, env }) {
     model,
     upstream: route,
     requestId:
-      upstream.headers.get('cf-aig-request-id') ??
       upstream.headers.get('x-request-id') ??
       upstream.headers.get('x-goog-request-id'),
     result,

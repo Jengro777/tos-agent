@@ -1055,9 +1055,7 @@ class AiGatewayService {
       throw AiGatewayException('模型列表查询失败：$error');
     }
     if (response.statusCode == 405) {
-      throw const AiGatewayException(
-        '模型列表接口仍是不支持测试连接的旧版本，请部署最新 Cloudflare Functions 后重试',
-      );
+      throw const AiGatewayException('模型列表接口仍是不支持测试连接的旧版本，请部署最新 AI 服务端后重试');
     }
     Map<String, dynamic> body;
     try {

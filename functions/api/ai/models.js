@@ -68,39 +68,8 @@ function hasBearerAuthorization(request) {
   return /^Bearer\s+\S+$/i.test(authorization);
 }
 
-function gatewayConfigured(env) {
-  return Boolean(
-    env.CF_AIG_ACCOUNT_ID?.trim() &&
-      env.CF_AIG_GATEWAY_ID?.trim() &&
-      env.CF_AIG_AUTHORIZATION?.trim(),
-  );
-}
-
-function gatewayHeaders(env) {
-  const headers = {
-    Accept: 'application/json',
-    'cf-aig-authorization': `Bearer ${env.CF_AIG_AUTHORIZATION.trim()}`,
-  };
-  const alias = env.CF_AIG_BYOK_ALIAS?.trim();
-  if (alias) headers['cf-aig-byok-alias'] = alias;
-  return headers;
-}
-
 function providerCandidates(env, provider) {
   const candidates = [];
-  if (
-    gatewayConfigured(env) &&
-    provider !== 'qwen' &&
-    provider !== 'gemini'
-  ) {
-    candidates.push({
-      source: 'AI Gateway BYOK',
-      url:
-        `https://gateway.ai.cloudflare.com/v1/${env.CF_AIG_ACCOUNT_ID.trim()}` +
-        `/${env.CF_AIG_GATEWAY_ID.trim()}/${provider}/models`,
-      headers: gatewayHeaders(env),
-    });
-  }
   if (provider === 'openai' && env.OPENAI_API_KEY?.trim()) {
     candidates.push({
       source: 'OpenAI',
@@ -686,9 +655,6 @@ async function getModelsWithApiKey({ request, env }) {
   const scopedEnv = {
     ...env,
     [credentialNames[provider]]: apiKey,
-    CF_AIG_ACCOUNT_ID: '',
-    CF_AIG_GATEWAY_ID: '',
-    CF_AIG_AUTHORIZATION: '',
   };
   const state = await providerCatalog(
     scopedEnv,
