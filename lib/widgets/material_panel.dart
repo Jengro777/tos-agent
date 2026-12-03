@@ -10,6 +10,22 @@ import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
+enum MaterialProductGenerationStatus { idle, generating, generated, failed }
+
+class MaterialProductSummary {
+  const MaterialProductSummary({
+    required this.label,
+    required this.materialCount,
+    required this.active,
+    this.generationStatus = MaterialProductGenerationStatus.idle,
+  });
+
+  final String label;
+  final int materialCount;
+  final bool active;
+  final MaterialProductGenerationStatus generationStatus;
+}
+
 class MaterialPanel extends StatefulWidget {
   const MaterialPanel({
     super.key,
@@ -20,6 +36,9 @@ class MaterialPanel extends StatefulWidget {
     required this.onAnalyze,
     required this.onOpenPrompt,
     required this.onMaterialAvailabilityChanged,
+    this.onProductChanged,
+    this.onProductsChanged,
+    this.showProductSelector = true,
     required this.inputCharacterLimit,
   });
 
@@ -30,6 +49,9 @@ class MaterialPanel extends StatefulWidget {
   final VoidCallback onAnalyze;
   final VoidCallback onOpenPrompt;
   final ValueChanged<bool> onMaterialAvailabilityChanged;
+  final ValueChanged<String>? onProductChanged;
+  final ValueChanged<List<MaterialProductSummary>>? onProductsChanged;
+  final bool showProductSelector;
   final int inputCharacterLimit;
 
   @override
@@ -37,8 +59,9 @@ class MaterialPanel extends StatefulWidget {
 }
 
 class MaterialPanelState extends State<MaterialPanel> {
-  final List<PickedUpload> _uploads = [];
-  final TextEditingController _productInfoController = TextEditingController();
+  late final List<_ProductMaterials> _products;
+  int _activeProductIndex = 0;
+  int _nextProductOrdinal = 1;
   bool _isPicking = false;
   bool _lastMaterialAvailability = false;
   StreamSubscription<List<PickedUpload>>? _dropSubscription;
@@ -46,6 +69,7 @@ class MaterialPanelState extends State<MaterialPanel> {
   @override
   void initState() {
     super.initState();
+    _products = [_ProductMaterials(id: 0, label: '商品 A')];
     _dropSubscription = watchMaterialDropOrPaste().listen((files) {
       if (!mounted || files.isEmpty) return;
       _addUploads(files);
@@ -55,9 +79,17 @@ class MaterialPanelState extends State<MaterialPanel> {
   @override
   void dispose() {
     _dropSubscription?.cancel();
-    _productInfoController.dispose();
+    for (final product in _products) {
+      product.dispose();
+    }
     super.dispose();
   }
+
+  _ProductMaterials get _activeProduct => _products[_activeProductIndex];
+
+  List<PickedUpload> get _uploads => _activeProduct.uploads;
+
+  TextEditingController get _productInfoController => _activeProduct.controller;
 
   Future<void> _pickFiles() async {
     if (_isPicking) return;
@@ -72,7 +104,11 @@ class MaterialPanelState extends State<MaterialPanel> {
     if (files.isEmpty) return;
     final sanitized = sanitizeProductMaterialUploads(files);
     if (sanitized.uploads.isNotEmpty) {
-      setState(() => _uploads.addAll(sanitized.uploads));
+      setState(() {
+        _uploads.addAll(sanitized.uploads);
+        _markActiveProductDirty();
+      });
+      _notifyProducts();
     }
     _syncMaterialAvailability();
     final messages = <String>[
@@ -85,17 +121,125 @@ class MaterialPanelState extends State<MaterialPanel> {
   }
 
   void _removeUpload(PickedUpload upload) {
-    setState(() => _uploads.remove(upload));
+    setState(() {
+      _activeProduct.uploads.remove(upload);
+      _markActiveProductDirty();
+    });
     _syncMaterialAvailability();
+    _notifyProducts();
   }
 
   void _resetMaterials() {
     setState(() {
-      _uploads.clear();
-      _productInfoController.clear();
+      _activeProduct.uploads.clear();
+      _activeProduct.controller.clear();
+      _activeProduct.generationStatus = MaterialProductGenerationStatus.idle;
     });
     _syncMaterialAvailability();
-    widget.onMessage('产品素材已重置');
+    _notifyProducts();
+    widget.onMessage('${_activeProduct.label} 的产品素材已重置');
+  }
+
+  void _addProduct() {
+    if (widget.isAnalyzing) {
+      widget.onMessage('AI 正在分析当前商品，请完成后再新增商品');
+      return;
+    }
+    final ordinal = _nextProductOrdinal++;
+    final product = _ProductMaterials(
+      id: ordinal,
+      label: _productLabel(ordinal),
+    );
+    setState(() {
+      _products.add(product);
+      _activeProductIndex = _products.length - 1;
+    });
+    _syncMaterialAvailability();
+    _notifyProducts();
+    widget.onProductChanged?.call(product.label);
+    widget.onMessage('已新增 ${product.label}');
+  }
+
+  void _selectProduct(int index) {
+    if (index == _activeProductIndex) return;
+    if (widget.isAnalyzing) {
+      widget.onMessage('AI 正在分析当前商品，请完成后再切换商品');
+      return;
+    }
+    setState(() => _activeProductIndex = index);
+    _syncMaterialAvailability();
+    _notifyProducts();
+    widget.onProductChanged?.call(_activeProduct.label);
+  }
+
+  void _removeProduct(int index) {
+    if (_products.length <= 1) {
+      widget.onMessage('至少保留一个商品');
+      return;
+    }
+    final removed = _products[index];
+    final removingActive = index == _activeProductIndex;
+    setState(() {
+      _products.removeAt(index);
+      if (removingActive) {
+        _activeProductIndex = index < _products.length
+            ? index
+            : _products.length - 1;
+      } else if (index < _activeProductIndex) {
+        _activeProductIndex--;
+      }
+    });
+    _syncMaterialAvailability();
+    _notifyProducts();
+    WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+    if (removingActive) {
+      widget.onProductChanged?.call(_activeProduct.label);
+    }
+    widget.onMessage('已移除 ${removed.label}');
+  }
+
+  void addProduct() => _addProduct();
+
+  void selectProduct(int index) {
+    if (index < 0 || index >= _products.length) return;
+    _selectProduct(index);
+  }
+
+  void removeProduct(int index) {
+    if (index < 0 || index >= _products.length) return;
+    _removeProduct(index);
+  }
+
+  void updateProductGenerationStatus(
+    String label,
+    MaterialProductGenerationStatus status,
+  ) {
+    final product = _products.where((item) => item.label == label).firstOrNull;
+    if (product == null || product.generationStatus == status) return;
+    setState(() => product.generationStatus = status);
+    _notifyProducts();
+  }
+
+  void _markActiveProductDirty() {
+    if (_activeProduct.generationStatus ==
+            MaterialProductGenerationStatus.generating ||
+        _activeProduct.generationStatus ==
+            MaterialProductGenerationStatus.idle) {
+      return;
+    }
+    _activeProduct.generationStatus = MaterialProductGenerationStatus.idle;
+  }
+
+  void _notifyProducts() {
+    widget.onProductsChanged?.call([
+      for (var index = 0; index < _products.length; index++)
+        MaterialProductSummary(
+          label: _products[index].label,
+          materialCount: _products[index].materialCount,
+          active: index == _activeProductIndex,
+          generationStatus: _products[index].generationStatus,
+        ),
+    ]);
   }
 
   void _syncMaterialAvailability() {
@@ -110,6 +254,8 @@ class MaterialPanelState extends State<MaterialPanel> {
 
   String get sourceDescription => _productInfoController.text.trim();
 
+  String get activeProductLabel => _activeProduct.label;
+
   int get sourceMaterialCharacters {
     var characters = _productInfoController.text.length;
     for (final upload in _uploads) {
@@ -120,6 +266,13 @@ class MaterialPanelState extends State<MaterialPanel> {
           utf8.decode(bytes, allowMalformed: true).length;
     }
     return characters;
+  }
+
+  String _productLabel(int ordinal) {
+    if (ordinal >= 0 && ordinal < 26) {
+      return '商品 ${String.fromCharCode(65 + ordinal)}';
+    }
+    return '商品 ${ordinal + 1}';
   }
 
   @override
@@ -168,6 +321,56 @@ class MaterialPanelState extends State<MaterialPanel> {
             ],
           ),
           const SizedBox(height: 10),
+          if (widget.showProductSelector) ...[
+            Row(
+              children: [
+                const Icon(
+                  Icons.view_list_rounded,
+                  size: 13,
+                  color: AppColors.purple,
+                ),
+                const SizedBox(width: 4),
+                const Expanded(
+                  child: Text(
+                    '商品列表',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${_products.length} 个商品',
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var index = 0; index < _products.length; index++)
+                  _ProductMaterialTab(
+                    key: Key('material-product-tab-${_products[index].id}'),
+                    label: _products[index].label,
+                    materialCount: _products[index].materialCount,
+                    selected: index == _activeProductIndex,
+                    enabled: !widget.isAnalyzing,
+                    onTap: () => _selectProduct(index),
+                  ),
+                _AddProductTab(
+                  enabled: !widget.isAnalyzing,
+                  onTap: _addProduct,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           Align(
             alignment: Alignment.centerRight,
             child: _MaterialActions(
@@ -317,8 +520,9 @@ class MaterialPanelState extends State<MaterialPanel> {
                     textAlignVertical: TextAlignVertical.top,
                     cursorColor: AppColors.purple,
                     onChanged: (_) {
-                      setState(() {});
+                      setState(_markActiveProductDirty);
                       _syncMaterialAvailability();
+                      _notifyProducts();
                     },
                     style: const TextStyle(
                       color: AppColors.textStrong,
@@ -494,6 +698,159 @@ class _MaterialActions extends StatelessWidget {
           onPressed: onReset,
         ),
       ],
+    );
+  }
+}
+
+class _ProductMaterials {
+  _ProductMaterials({required this.id, required this.label});
+
+  final int id;
+  final String label;
+  final List<PickedUpload> uploads = [];
+  final TextEditingController controller = TextEditingController();
+  MaterialProductGenerationStatus generationStatus =
+      MaterialProductGenerationStatus.idle;
+
+  int get materialCount =>
+      uploads.length + (controller.text.trim().isEmpty ? 0 : 1);
+
+  void dispose() {
+    controller.dispose();
+  }
+}
+
+class _ProductMaterialTab extends StatelessWidget {
+  const _ProductMaterialTab({
+    super.key,
+    required this.label,
+    required this.materialCount,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final int materialCount;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.purple50 : AppColors.gray50,
+      borderRadius: BorderRadius.circular(7),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color: selected ? const Color(0xFFC4B5FD) : AppColors.gray200,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected
+                    ? Icons.inventory_2_rounded
+                    : Icons.inventory_2_outlined,
+                size: 13,
+                color: selected ? AppColors.purple600 : AppColors.textFaint,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected
+                      ? AppColors.purple700
+                      : AppColors.textSecondary,
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+              if (materialCount > 0) ...[
+                const SizedBox(width: 5),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 15),
+                  height: 15,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0xFFDDD6FE)
+                        : AppColors.gray200,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '$materialCount',
+                    style: TextStyle(
+                      color: selected
+                          ? AppColors.purple700
+                          : AppColors.textMuted,
+                      fontSize: 9,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddProductTab extends StatelessWidget {
+  const _AddProductTab({required this.enabled, required this.onTap});
+
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      key: const Key('material-product-add'),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(7),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: AppColors.gray300),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.add_rounded,
+                size: 13,
+                color: enabled ? AppColors.purple600 : AppColors.textFaint,
+              ),
+              const SizedBox(width: 3),
+              Text(
+                '新增商品',
+                style: TextStyle(
+                  color: enabled ? AppColors.purple600 : AppColors.textFaint,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

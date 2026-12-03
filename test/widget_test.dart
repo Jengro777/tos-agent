@@ -97,6 +97,19 @@ void main() {
             .onPressed,
         isNull,
       );
+      expect(
+        find.descendant(
+          of: find.byType(AiWorkspacePanel),
+          matching: find.byKey(const Key('publisher-save-draft')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('publisher-save-draft'))).left,
+        greaterThan(
+          tester.getRect(find.byKey(const Key('generated-info-clear'))).right,
+        ),
+      );
       expect(find.byType(Scrollbar), findsOneWidget);
       expect(
         tester.getRect(find.byType(Scrollbar)).right,
@@ -169,6 +182,163 @@ void main() {
     );
     expect(find.byKey(const Key('publisher-publish')), findsNothing);
     expect(find.text('确认发布商品'), findsNothing);
+  });
+
+  testWidgets('places the multi-product list in the desktop left rail', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testPublisherApp());
+    await tester.pumpAndSettle();
+
+    final rail = find.byKey(const Key('publisher-product-rail'));
+    final materialPanel = find.byType(MaterialPanel);
+    expect(rail, findsOneWidget);
+    expect(
+      tester.getRect(rail).right,
+      lessThan(tester.getRect(materialPanel).left),
+    );
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 A')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('publisher-product-add')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 B')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: rail, matching: find.text('2')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('publisher-product-remove-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('remove-product-dialog')), findsOneWidget);
+    expect(find.text('确认移除 商品 A？'), findsOneWidget);
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 A')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('remove-product-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('remove-product-dialog')), findsNothing);
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 A')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('publisher-product-remove-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('remove-product-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 A')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 B')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(const Key('publisher-product-remove-0')),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.byKey(const Key('publisher-product-add')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 C')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('publisher-product-remove-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('remove-product-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('remove-product-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: rail, matching: find.text('商品 C')),
+      findsNothing,
+    );
+    expect(
+      tester
+          .state<MaterialPanelState>(find.byType(MaterialPanel))
+          .activeProductLabel,
+      '商品 B',
+    );
+  });
+
+  testWidgets('shows AI generation status on each product in the left rail', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testPublisherApp());
+    await tester.pumpAndSettle();
+
+    final rail = find.byKey(const Key('publisher-product-rail'));
+    expect(
+      find.descendant(of: rail, matching: find.text('待生成')),
+      findsOneWidget,
+    );
+
+    final materialPanel = tester.state<MaterialPanelState>(
+      find.byType(MaterialPanel),
+    );
+    materialPanel.updateProductGenerationStatus(
+      '商品 A',
+      MaterialProductGenerationStatus.generating,
+    );
+    await tester.pump();
+
+    expect(
+      find.descendant(of: rail, matching: find.text('AI 生成中')),
+      findsOneWidget,
+    );
+
+    materialPanel.updateProductGenerationStatus(
+      '商品 A',
+      MaterialProductGenerationStatus.idle,
+    );
+    await tester.pump();
+
+    await _enterProductMaterial(tester);
+    await tester.tap(find.text('开始生成'));
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: rail, matching: find.text('已生成')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('publisher-product-add')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: rail, matching: find.text('已生成')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: rail, matching: find.text('待生成')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('refreshes the default model picker without closing it', (
@@ -697,6 +867,7 @@ void main() {
         .onPressed!();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(const Key('publisher-save-draft')));
     await tester.tap(find.byKey(const Key('publisher-save-draft')));
     await tester.pumpAndSettle();
 
@@ -1184,6 +1355,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('ai-detail-preview-0')));
     await tester.tap(find.byKey(const Key('ai-detail-preview-0')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('ai-detail-preview-1')));
     await tester.tap(find.byKey(const Key('ai-detail-preview-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai-chat-open')));

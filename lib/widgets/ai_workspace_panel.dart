@@ -270,10 +270,12 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
       ],
     );
 
-    return Row(
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Expanded(child: info),
-        const SizedBox(width: 12),
         AppButton(
           key: const Key('generated-info-clear'),
           label: '清除',
@@ -281,7 +283,39 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
           onPressed: widget.isAnalyzing ? null : _confirmClear,
           small: true,
         ),
+        AppButton(
+          key: const Key('publisher-save-draft'),
+          label: '存草稿',
+          icon: Icons.save_outlined,
+          onPressed: widget.canSaveDraft ? widget.onSaveDraft : null,
+          variant: widget.showPublishAction
+              ? AppButtonVariant.secondary
+              : AppButtonVariant.primary,
+          small: true,
+        ),
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 470) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              info,
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerRight, child: actions),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: info),
+            const SizedBox(width: 12),
+            actions,
+          ],
+        );
+      },
     );
   }
 
@@ -481,14 +515,6 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
       alignment: WrapAlignment.end,
       children: [
         AppButton(label: '取消', onPressed: _confirmClear),
-        AppButton(
-          label: '保存草稿',
-          onPressed: widget.canSaveDraft ? widget.onSaveDraft : null,
-          icon: Icons.save_outlined,
-          variant: widget.showPublishAction
-              ? AppButtonVariant.outline
-              : AppButtonVariant.primary,
-        ),
         if (widget.showPublishAction)
           AppButton(
             label: widget.publishLabel,

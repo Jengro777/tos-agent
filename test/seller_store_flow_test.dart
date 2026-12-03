@@ -230,6 +230,7 @@ void main() {
     await tester.tap(find.byKey(const Key('product-media-add-url')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('publisher-publish')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('publisher-save-draft')));
     await tester.tap(find.byKey(const Key('publisher-save-draft')));
     await tester.pumpAndSettle();
 
