@@ -1892,56 +1892,82 @@ class _DefaultModelSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (options.isEmpty) {
-      final label = loading
+      final statusLabel = loading
           ? '模型加载中...'
           : error == null
           ? '暂无可用模型'
           : '模型加载失败';
+      final label = loading ? statusLabel : '$statusLabel，点击重试';
+      final retry = loading ? null : () => unawaited(onRefresh());
       if (width < 760) {
-        return Tooltip(
-          message: error ?? label,
-          child: SizedBox(
-            width: 28,
-            height: 28,
-            child: Center(
-              child: loading
-                  ? const SizedBox(
-                      width: 13,
-                      height: 13,
-                      child: CircularProgressIndicator(strokeWidth: 1.6),
-                    )
-                  : const Icon(
-                      Icons.cloud_off_outlined,
-                      size: 16,
-                      color: AppColors.textFaint,
-                    ),
+        return Semantics(
+          button: retry != null,
+          label: retry == null ? statusLabel : '重新加载模型',
+          child: Tooltip(
+            message: error ?? label,
+            child: InkWell(
+              key: retry == null ? null : const Key('publisher-model-retry'),
+              onTap: retry,
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: Center(
+                  child: loading
+                      ? const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 1.6),
+                        )
+                      : const Icon(
+                          Icons.cloud_off_outlined,
+                          size: 16,
+                          color: AppColors.textFaint,
+                        ),
+                ),
+              ),
             ),
           ),
         );
       }
-      return Tooltip(
-        message: error ?? label,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (loading)
-              const SizedBox(
-                width: 12,
-                height: 12,
-                child: CircularProgressIndicator(strokeWidth: 1.6),
-              )
-            else
-              const Icon(
-                Icons.cloud_off_outlined,
-                size: 15,
-                color: AppColors.textFaint,
+      return Semantics(
+        button: retry != null,
+        label: retry == null ? statusLabel : '重新加载模型',
+        child: Tooltip(
+          message: error ?? label,
+          child: InkWell(
+            key: retry == null ? null : const Key('publisher-model-retry'),
+            onTap: retry,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (loading)
+                    const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(strokeWidth: 1.6),
+                    )
+                  else
+                    const Icon(
+                      Icons.cloud_off_outlined,
+                      size: 15,
+                      color: AppColors.textFaint,
+                    ),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: AppColors.textFaint,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
               ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: const TextStyle(color: AppColors.textFaint, fontSize: 10),
             ),
-          ],
+          ),
         ),
       );
     }
@@ -2314,17 +2340,6 @@ class _PublisherModelPickerPopoverState
                       ],
                     ),
                   ),
-                  if (hasRecommendations)
-                    TextButton(
-                      key: const Key('publisher-model-show-all'),
-                      onPressed: () => setState(() => _showAll = !_showAll),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        textStyle: const TextStyle(fontSize: 11),
-                      ),
-                      child: Text(_showAll ? '只看推荐' : '查看全部'),
-                    ),
                   IconButton(
                     key: const Key('publisher-model-refresh'),
                     onPressed: _isRefreshing ? null : _refreshModels,
@@ -2342,6 +2357,17 @@ class _PublisherModelPickerPopoverState
                             color: AppColors.textMuted,
                           ),
                   ),
+                  if (hasRecommendations)
+                    TextButton(
+                      key: const Key('publisher-model-show-all'),
+                      onPressed: () => setState(() => _showAll = !_showAll),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        textStyle: const TextStyle(fontSize: 11),
+                      ),
+                      child: Text(_showAll ? '只看推荐' : '查看全部'),
+                    ),
                   IconButton(
                     key: const Key('publisher-model-picker-close'),
                     onPressed: () => Navigator.of(context).pop(),
