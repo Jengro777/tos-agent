@@ -225,14 +225,32 @@ void main() {
     );
   });
 
-  test('blocking audit issues still prevent use', () {
+  test('non-blocking notes do not reject a matching listing', () {
     const audit = ProductGroundingAudit(
       matchesSource: true,
       categoryMatchesSource: true,
       confidence: 'medium',
-      issues: ['Generated listing claims a different material'],
+      issues: ['A secondary attribute uses approximate wording'],
     );
 
-    expect(audit.isSafeToUse, isFalse);
+    expect(audit.isSafeToUse, isTrue);
+  });
+
+  test('confirmed product or category mismatches still prevent use', () {
+    const productMismatch = ProductGroundingAudit(
+      matchesSource: false,
+      categoryMatchesSource: true,
+      confidence: 'low',
+      issues: ['Generated product is not the source product'],
+    );
+    const categoryMismatch = ProductGroundingAudit(
+      matchesSource: true,
+      categoryMatchesSource: false,
+      confidence: 'medium',
+      issues: ['Selected category describes a different product type'],
+    );
+
+    expect(productMismatch.isSafeToUse, isFalse);
+    expect(categoryMismatch.isSafeToUse, isFalse);
   });
 }

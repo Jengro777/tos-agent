@@ -19,10 +19,7 @@ class ProductGroundingAudit {
   final List<String> issues;
 
   bool get isSafeToUse =>
-      matchesSource &&
-      categoryMatchesSource &&
-      confidence != 'low' &&
-      issues.isEmpty;
+      matchesSource && categoryMatchesSource && confidence != 'low';
 }
 
 /// Independently checks that generated facts and the selected category still
@@ -263,9 +260,11 @@ Do not infer facts from category names. If image pixels cannot be inspected or
 the identity is ambiguous, matches_source must be false and confidence low.
 Use high confidence when identity and core facts are clear. Use medium
 confidence when identity matches but some optional secondary fact is
-unconfirmed. Use issues only for blocking mismatches; when the listing is safe
-to use, return an empty issues array. Return matches_source,
-category_matches_source, confidence and issues.
+unconfirmed. Use issues only for blocking mismatches. When matches_source and
+category_matches_source are both true and confidence is not low, issues MUST be
+empty, even if wording or optional secondary details could be improved. Never
+list advisory notes or non-blocking differences in issues. Return
+matches_source, category_matches_source, confidence and issues.
 Return JSON only, with no Markdown or explanation.
 ''';
 

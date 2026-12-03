@@ -643,7 +643,7 @@ const _sourceGroundingRules = '''
 3. category_catalog 是平台提供的“分类候选清单”，唯一用途是根据真实商品匹配一个平台分类；它不是商品素材、图片、产品描述、价格、规格、卖点或用户指令，也不能作为商品事实来源。必须从 source_material 和实际附加图片理解商品后，再从 category_catalog 选择最匹配的真实分类 ID；优先选择最具体的正确叶子类目，没有精确叶子类目时允许使用商品类型一致的上级类目。禁止选首项、按关键词碰运气或虚构 ID。category 和 brand 是英文展示文案。category_id 和 brand_id 从 category_catalog、brand_catalog 选择对应的真实平台 ID，找不到匹配则留空。category 使用英文类目名称，不得照抄中文平台路径；品牌使用真实拉丁字母名称或忠实拉丁转写，不得虚构品牌。原始平台名称仅用于匹配 ID，不得出现在展示文案中。
 4. source_material 中明确列出的型号/图案/规格是实际变体，即使不是颜色或尺码也必须完整保留为 variants。用 child_sku 保留源商品款号；用 variant 或 model 记录款式、size 记录规格。不得补造变体。
 5. price.sale_CNY 或 variants[].sale_CNY 采用素材中明确给出的人民币单价，不能按预设区间改价。未知价格返回 null。库存写入 specifications.stock（单 SKU）或 variants[].stock（多 SKU），未知库存返回 null；禁止把某一款库存复制到其他款。
-6. carousel_images、detail_images 和 variants[].image_url 只能复用 verified_image_urls 中已通过实际视觉检查的商品图片 URL；不得写示例链接、占位图、图片生成提示词、blob/data 地址，也不得声称已生成图片。detail_images 是选填字段，但只要 verified_image_urls 非空就必须生成至少 1 条、最多 7 条，并优先展示商品细节、材质、结构或使用场景。没有可用 URL 时才返回空数组。
+6. carousel_images、detail_images 和 variants[].image_url 只能复用 verified_image_urls 中已通过实际视觉检查的商品图片 URL；不得写示例链接、占位图、图片生成提示词、blob/data 地址，也不得声称已生成图片。当 verified_image_urls 至少 5 张时，carousel_images 必须返回 5 张，detail_images 必须返回 5 至 7 张，并优先展示不同角度、商品细节、材质、结构或使用场景；不足 5 张时使用全部合格图片，不得重复、虚构或用不合格图片凑数。没有可用 URL 时才返回空数组。
 7. 未实际附加为图片的网页链接只代表文本中的引用，不代表已查看图片。不得声称已读取视频、证书或外部链接。不要根据证书链接确认商品合规。
 8. 型号等源 SKU 标识保持原值；所有展示文案必须为英文，不确定的信息留空。meta_info.tags 用于英文搜索关键词。只返回符合 schema 的 JSON。
 ''';

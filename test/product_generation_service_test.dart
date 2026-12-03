@@ -708,6 +708,64 @@ void main() {
     },
   );
 
+  test('accepts a matching audit with non-blocking advisory notes', () async {
+    var listingCalls = 0;
+    var groundingCalls = 0;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final instructions = _instructions(body);
+        if (instructions.contains('PRODUCT_SOURCE_GROUNDING_AUDIT')) {
+          groundingCalls++;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {
+                  'content': jsonEncode({
+                    'matches_source': true,
+                    'category_matches_source': true,
+                    'confidence': 'medium',
+                    'issues': [
+                      'A secondary attribute uses approximate wording',
+                    ],
+                  }),
+                },
+              },
+            ],
+          });
+        }
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        listingCalls++;
+        return _reply({
+          'choices': [
+            {
+              'finish_reason': 'stop',
+              'message': {'content': jsonEncode(_nailListing())},
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+
+    final generated = await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'glm-5.3-flash',
+      userPrompt: '',
+      sourceDescription: _source,
+      uploads: const [],
+      categories: _categories,
+      brands: _brands,
+    );
+
+    expect(listingCalls, 1);
+    expect(groundingCalls, 1);
+    expect(generated.product.productName, contains('Nail Stickers'));
+  });
+
   test('includes UTF-8 CSV rows rather than just the file name', () async {
     late String source;
     final gateway = AiGatewayService(
