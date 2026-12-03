@@ -7,6 +7,7 @@ import 'package:ai_product_publisher/services/upload_types.dart';
 import 'package:ai_product_publisher/theme/app_theme.dart';
 import 'package:ai_product_publisher/widgets/product_info_tab.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -108,5 +109,22 @@ void main() {
       'https://cdn.example.com/source-headphones.jpg',
       'https://cdn.example.com/generated-carousel.png',
     ]);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await tester.ensureVisible(find.byKey(const Key('ai-media-image-1')));
+    await tester.pumpAndSettle();
+    final previewTarget = tester.getCenter(
+      find.byKey(const Key('ai-media-image-1')),
+    );
+    await mouse.moveTo(previewTarget);
+    await tester.pump();
+    await mouse.moveTo(previewTarget + const Offset(1, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-hover-preview')), findsOneWidget);
+    await mouse.moveTo(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-hover-preview')), findsNothing);
   });
 }

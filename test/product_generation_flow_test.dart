@@ -41,6 +41,7 @@ void main() {
     final product = _snapshot(tester);
     expect(product.productName, isEmpty);
     expect(product.title, isEmpty);
+    expect(product.brandName, '无');
     expect(product.skus, isEmpty);
     expect(product.mediaImageUrls, isEmpty);
     expect(product.detailImageUrls, isEmpty);
@@ -253,7 +254,7 @@ void main() {
     final product = _snapshot(tester);
     expect(product.productName, contains('Nail Stickers'));
     expect(product.categoryPath, isEmpty);
-    expect(product.brandName, isEmpty);
+    expect(product.brandName, '无');
     expect(product.skus, hasLength(5));
   });
 

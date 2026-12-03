@@ -12,6 +12,7 @@ void main() {
       );
       expect(defaultPublishProductSystemPrompt, contains('category_catalog'));
       expect(defaultPublishProductSystemPrompt, contains('key_features'));
+      expect(defaultPublishProductSystemPrompt, contains('详情图虽是选填字段'));
       expect(defaultPublishProductSystemPrompt, contains('JSON Schema'));
     },
   );

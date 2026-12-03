@@ -8,6 +8,7 @@ import 'package:ai_product_publisher/services/upload_types.dart';
 import 'package:ai_product_publisher/theme/app_theme.dart';
 import 'package:ai_product_publisher/widgets/product_info_tab.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -127,6 +128,18 @@ void main() {
       state.toPublishSnapshot().skus.first.picture,
       generatedRequestImageUrl,
     );
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(
+      tester.getCenter(find.byKey(const Key('sku-image-upload-0'))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-hover-preview')), findsOneWidget);
+    await mouse.moveTo(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-hover-preview')), findsNothing);
 
     await tester.ensureVisible(find.byKey(const Key('batch-sku-price')));
     await tester.pumpAndSettle();

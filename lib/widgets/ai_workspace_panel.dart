@@ -20,9 +20,14 @@ class AiWorkspacePanel extends StatefulWidget {
     required this.selectedAiTarget,
     required this.selectedAiAssetLabels,
     required this.onAiTargetSelected,
+    this.hasSelectedAiTarget = true,
+    this.aiControlLocked = false,
+    this.onAiTargetCleared,
     required this.selectedOtherAiTarget,
     required this.selectedOtherAiAssetLabels,
     required this.onOtherAiTargetSelected,
+    this.hasSelectedOtherAiTarget = true,
+    this.onOtherAiTargetCleared,
     required this.activeTab,
     required this.onTabChanged,
     this.scrollController,
@@ -37,6 +42,8 @@ class AiWorkspacePanel extends StatefulWidget {
     required this.onSaveDraft,
     this.canSaveDraft = false,
     this.onRequiredFieldsChanged,
+    this.onDraftContentChanged,
+    this.showPublishAction = true,
     required this.onPublish,
     required this.onMessage,
     this.productFormKey,
@@ -58,9 +65,14 @@ class AiWorkspacePanel extends StatefulWidget {
   final AiEditTarget selectedAiTarget;
   final Set<String> selectedAiAssetLabels;
   final AiTargetSelected onAiTargetSelected;
+  final bool hasSelectedAiTarget;
+  final bool aiControlLocked;
+  final VoidCallback? onAiTargetCleared;
   final AiEditTarget selectedOtherAiTarget;
   final Set<String> selectedOtherAiAssetLabels;
   final AiTargetSelected onOtherAiTargetSelected;
+  final bool hasSelectedOtherAiTarget;
+  final VoidCallback? onOtherAiTargetCleared;
   final int activeTab;
   final ValueChanged<int> onTabChanged;
   final ScrollController? scrollController;
@@ -75,6 +87,8 @@ class AiWorkspacePanel extends StatefulWidget {
   final VoidCallback onSaveDraft;
   final bool canSaveDraft;
   final ValueChanged<bool>? onRequiredFieldsChanged;
+  final ValueChanged<bool>? onDraftContentChanged;
+  final bool showPublishAction;
   final VoidCallback onPublish;
   final ValueChanged<String> onMessage;
   final GlobalKey<ProductInfoTabState>? productFormKey;
@@ -134,6 +148,9 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 selectedAiTarget: widget.selectedAiTarget,
                 selectedAiAssetLabels: widget.selectedAiAssetLabels,
                 onAiTargetSelected: widget.onAiTargetSelected,
+                hasSelectedAiTarget: widget.hasSelectedAiTarget,
+                aiControlLocked: widget.aiControlLocked,
+                onAiTargetCleared: widget.onAiTargetCleared,
                 analysisRun: widget.analysisRun,
                 optimizationRevision: widget.optimizationRevision,
                 optimizationKind: widget.optimizationKind,
@@ -150,10 +167,14 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 productVideoAnalyzer: widget.productVideoAnalyzer,
                 tradeForm: widget.tradeForm,
                 onRequiredFieldsChanged: widget.onRequiredFieldsChanged,
+                onDraftContentChanged: widget.onDraftContentChanged,
               ),
               OtherInfoTab(
                 selectedAiTarget: widget.selectedOtherAiTarget,
                 onAiTargetSelected: widget.onOtherAiTargetSelected,
+                hasSelectedAiTarget: widget.hasSelectedOtherAiTarget,
+                aiControlLocked: widget.aiControlLocked,
+                onAiTargetCleared: widget.onOtherAiTargetCleared,
                 resetRun: widget.resetRun,
                 optimizationRevision: widget.optimizationRevision,
                 optimizationKind: widget.optimizationKind,
@@ -463,14 +484,18 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
         AppButton(
           label: '保存草稿',
           onPressed: widget.canSaveDraft ? widget.onSaveDraft : null,
-          variant: AppButtonVariant.outline,
+          icon: Icons.save_outlined,
+          variant: widget.showPublishAction
+              ? AppButtonVariant.outline
+              : AppButtonVariant.primary,
         ),
-        AppButton(
-          label: widget.publishLabel,
-          icon: Icons.check_circle_outline,
-          onPressed: widget.onPublish,
-          variant: AppButtonVariant.primary,
-        ),
+        if (widget.showPublishAction)
+          AppButton(
+            label: widget.publishLabel,
+            icon: Icons.check_circle_outline,
+            onPressed: widget.onPublish,
+            variant: AppButtonVariant.primary,
+          ),
       ],
     );
 

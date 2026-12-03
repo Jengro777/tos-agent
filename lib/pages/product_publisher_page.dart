@@ -41,6 +41,7 @@ class ProductPublisherPage extends StatefulWidget {
     this.activeStore,
     this.onOpenStoreSwitcher,
     this.onEnsureActiveStore,
+    this.onDraftSaved,
     this.merchantApiFactory,
     this.aiGatewayService,
     this.publishProductSystemPrompt = defaultPublishProductSystemPrompt,
@@ -58,6 +59,7 @@ class ProductPublisherPage extends StatefulWidget {
   final SellerSession? activeStore;
   final VoidCallback? onOpenStoreSwitcher;
   final Future<SellerSession> Function()? onEnsureActiveStore;
+  final VoidCallback? onDraftSaved;
   final MerchantApiService Function(SellerSession session)? merchantApiFactory;
 
   @override
@@ -81,6 +83,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   List<PickedUpload> _verifiedSourceUploads = const [];
   bool _isAnalyzing = false;
   bool _isAnalysisComplete = false;
+  bool _isAiSending = false;
   int _analysisRun = 0;
   int _resetRun = 0;
   int _optimizationRevision = 0;
@@ -96,7 +99,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   bool _hasSelectedProductTarget = false;
   bool _hasSelectedOtherTarget = false;
   bool _isSubmitting = false;
-  bool _requiredFieldsComplete = false;
+  bool _hasDraftContent = false;
   MerchantProductDetail? _draftDetail;
   Future<void>? _catalogLoad;
   String? _catalogStoreKey;
@@ -108,6 +111,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     super.initState();
     _defaultModel = widget.defaultModel;
     _aiGateway = widget.aiGatewayService ?? AiGatewayService();
+    _chatController.addListener(_handleAiChatChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadModels());
       unawaited(_loadMerchantCatalog());
@@ -147,6 +151,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   @override
   void dispose() {
     _workspaceScrollController.dispose();
+    _chatController.removeListener(_handleAiChatChanged);
     _chatController.dispose();
     if (widget.aiGatewayService == null) _aiGateway.close();
     super.dispose();
@@ -486,6 +491,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   }
 
   Future<void> _publish() async {
+    if (widget.draftId == null) {
+      _showMessage('请先保存草稿，再前往草稿箱提交发布');
+      return;
+    }
     await _submitProduct(isDraft: false);
   }
 
@@ -523,16 +532,18 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         brands = catalogs[1] as List<MerchantBrand>;
       }
       final category = _findCategory(categories, initialSnapshot.categoryPath);
-      if (category == null) {
+      if (category == null && !isDraft) {
         throw const FormatException('未匹配到真实平台分类，请重新选择商品分类');
       }
-      final services = await service.loadCategoryServices(category.id);
-      final platformAttributes = await service.loadCategoryAttributes(
-        category.id,
-      );
-      final categorySpecification = await service.loadCategorySpecification(
-        category.id,
-      );
+      final services = category == null
+          ? const <Map<String, dynamic>>[]
+          : await service.loadCategoryServices(category.id);
+      final platformAttributes = category == null
+          ? const <Map<String, dynamic>>[]
+          : await service.loadCategoryAttributes(category.id);
+      final categorySpecification = category == null
+          ? null
+          : await service.loadCategorySpecification(category.id);
       // Only originals inspected for English/no text may be added automatically.
       final uploads = _verifiedSourceUploads
           .where((file) => file.isImage && file.bytes != null)
@@ -582,7 +593,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                 : await service.submitDraftForReview(widget.draftId!, payload)
           : await service.submitProduct(payload);
       final message = _merchantMessage(response, isDraft);
-      if (mounted) _showMessage(message);
+      if (mounted) {
+        _showMessage(message);
+        if (isDraft && !isEditingDraft) widget.onDraftSaved?.call();
+      }
     } on Object catch (error) {
       if (mounted) _showMessage(error.toString());
     } finally {
@@ -1112,6 +1126,10 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
         target == AiEditTarget.otherInfo) {
       return;
     }
+    if (_isAiSending) {
+      _showMessage('AI 正在处理当前编辑范围，请完成后再切换');
+      return;
+    }
     setState(() {
       _selectedAiTarget = target;
       _selectedAiAssetLabels = Set.unmodifiable(assetLabels);
@@ -1120,9 +1138,25 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     _chatController.setContext(AiChatContext.product);
   }
 
+  void _clearProductAiTarget() {
+    if (_isAiSending) {
+      _showMessage('AI 正在处理当前编辑范围，请完成后再取消');
+      return;
+    }
+    setState(() {
+      _selectedAiTarget = AiEditTarget.productCategory;
+      _selectedAiAssetLabels = const {};
+      _hasSelectedProductTarget = false;
+    });
+  }
+
   void _selectOtherAiTarget(AiEditTarget target, Set<String> assetLabels) {
     if (target == AiEditTarget.productInfo ||
         target == AiEditTarget.otherInfo) {
+      return;
+    }
+    if (_isAiSending) {
+      _showMessage('AI 正在处理当前编辑范围，请完成后再切换');
       return;
     }
     setState(() {
@@ -1132,6 +1166,18 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       _hasSelectedOtherTarget = true;
     });
     _chatController.setContext(AiChatContext.other);
+  }
+
+  void _clearOtherAiTarget() {
+    if (_isAiSending) {
+      _showMessage('AI 正在处理当前编辑范围，请完成后再取消');
+      return;
+    }
+    setState(() {
+      _selectedOtherAiTarget = AiEditTarget.services;
+      _selectedOtherAiAssetLabels = const {};
+      _hasSelectedOtherTarget = false;
+    });
   }
 
   Widget _buildChatPanel({bool drawer = false}) {
@@ -1161,9 +1207,20 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     setState(() => _hasProductMaterials = available);
   }
 
-  void _setRequiredFieldsComplete(bool complete) {
-    if (_requiredFieldsComplete == complete) return;
-    setState(() => _requiredFieldsComplete = complete);
+  void _setDraftContent(bool hasContent) {
+    if (_hasDraftContent == hasContent) return;
+    setState(() => _hasDraftContent = hasContent);
+  }
+
+  bool get _canSaveDraft =>
+      widget.draftId != null ||
+      _hasDraftContent ||
+      _hasProductMaterials ||
+      _isAnalysisComplete;
+
+  void _handleAiChatChanged() {
+    if (!mounted || _isAiSending == _chatController.isSending) return;
+    setState(() => _isAiSending = _chatController.isSending);
   }
 
   @override
@@ -1209,7 +1266,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                 ? _draftDetail != null
                 : _isAnalysisComplete,
             onSaveDraft: _saveDraft,
-            canSaveDraft: _requiredFieldsComplete,
+            canSaveDraft: _canSaveDraft,
             onPublish: _publish,
             activeStore: widget.activeStore,
             onOpenStoreSwitcher: widget.onOpenStoreSwitcher,
@@ -1271,10 +1328,15 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               selectedAiTarget: _selectedAiTarget,
                               selectedAiAssetLabels: _selectedAiAssetLabels,
                               onAiTargetSelected: _selectProductAiTarget,
+                              hasSelectedAiTarget: _hasSelectedProductTarget,
+                              aiControlLocked: _isAiSending,
+                              onAiTargetCleared: _clearProductAiTarget,
                               selectedOtherAiTarget: _selectedOtherAiTarget,
                               selectedOtherAiAssetLabels:
                                   _selectedOtherAiAssetLabels,
                               onOtherAiTargetSelected: _selectOtherAiTarget,
+                              hasSelectedOtherAiTarget: _hasSelectedOtherTarget,
+                              onOtherAiTargetCleared: _clearOtherAiTarget,
                               activeTab: _activeEditorTab,
                               onTabChanged: (tab) {
                                 setState(() => _activeEditorTab = tab);
@@ -1287,9 +1349,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               optimizationKind: _optimizationKind,
                               onClear: _clearGeneratedInfo,
                               onSaveDraft: _saveDraft,
-                              canSaveDraft: _requiredFieldsComplete,
-                              onRequiredFieldsChanged:
-                                  _setRequiredFieldsComplete,
+                              canSaveDraft: _canSaveDraft,
+                              onDraftContentChanged: _setDraftContent,
+                              showPublishAction: isDraft,
                               onPublish: _publish,
                               onMessage: _showMessage,
                             ),
@@ -1333,9 +1395,14 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   selectedAiTarget: _selectedAiTarget,
                   selectedAiAssetLabels: _selectedAiAssetLabels,
                   onAiTargetSelected: _selectProductAiTarget,
+                  hasSelectedAiTarget: _hasSelectedProductTarget,
+                  aiControlLocked: _isAiSending,
+                  onAiTargetCleared: _clearProductAiTarget,
                   selectedOtherAiTarget: _selectedOtherAiTarget,
                   selectedOtherAiAssetLabels: _selectedOtherAiAssetLabels,
                   onOtherAiTargetSelected: _selectOtherAiTarget,
+                  hasSelectedOtherAiTarget: _hasSelectedOtherTarget,
+                  onOtherAiTargetCleared: _clearOtherAiTarget,
                   activeTab: _activeEditorTab,
                   onTabChanged: (tab) {
                     setState(() => _activeEditorTab = tab);
@@ -1349,8 +1416,9 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                   optimizationKind: _optimizationKind,
                   onClear: _clearGeneratedInfo,
                   onSaveDraft: _saveDraft,
-                  canSaveDraft: _requiredFieldsComplete,
-                  onRequiredFieldsChanged: _setRequiredFieldsComplete,
+                  canSaveDraft: _canSaveDraft,
+                  onDraftContentChanged: _setDraftContent,
+                  showPublishAction: isDraft,
                   onPublish: _publish,
                   onMessage: _showMessage,
                 );
@@ -1578,25 +1646,27 @@ class _TopNavigation extends StatelessWidget {
               AppButton(
                 key: const Key('publisher-save-draft'),
                 label: '存草稿',
+                icon: Icons.save_outlined,
                 onPressed: canSaveDraft ? onSaveDraft : null,
+                variant: isDraft
+                    ? AppButtonVariant.secondary
+                    : AppButtonVariant.primary,
                 small: compact,
               ),
-              const SizedBox(width: 12),
             ],
-            AppButton(
-              key: const Key('publisher-publish'),
-              label: canPublish
-                  ? (isDraft ? '提交审核' : '确认发布商品')
-                  : isDraft
-                  ? '加载草稿中'
-                  : '等待分析完成',
-              icon: canPublish
-                  ? Icons.check_circle_outline
-                  : Icons.lock_outline,
-              onPressed: canPublish ? onPublish : null,
-              variant: AppButtonVariant.primary,
-              small: compact,
-            ),
+            if (isDraft) ...[
+              const SizedBox(width: 12),
+              AppButton(
+                key: const Key('publisher-publish'),
+                label: canPublish ? '提交审核' : '加载草稿中',
+                icon: canPublish
+                    ? Icons.check_circle_outline
+                    : Icons.lock_outline,
+                onPressed: canPublish ? onPublish : null,
+                variant: AppButtonVariant.primary,
+                small: compact,
+              ),
+            ],
           ],
         ),
       ),

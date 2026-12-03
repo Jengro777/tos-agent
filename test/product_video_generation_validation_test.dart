@@ -68,7 +68,7 @@ void main() {
     state.applyGeneratedProduct(
       const ProductFormSnapshot(
         productName: 'SoundMax Headphones',
-        title: 'SoundMax Wireless Bluetooth Headphones',
+        title: '',
         deliveryType: 2,
         categoryPath: 'Electronics > Headphones > Wireless Headphones',
         brandName: 'SoundMax',
@@ -95,7 +95,7 @@ void main() {
     expect(
       tester.widget<AppButton>(generateButton).onPressed,
       isNull,
-      reason: '销售单位未填写时不能生成视频',
+      reason: '销售标题未填写时不能生成视频',
     );
     expect(
       find.byKey(const Key('product-video-required-fields')),
@@ -104,16 +104,24 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('product-video-required-fields')),
-        matching: find.textContaining('销售单位'),
+        matching: find.textContaining('销售标题'),
       ),
       findsOneWidget,
     );
 
-    tester
-        .widget<AppSelect<String>>(
-          find.byKey(const Key('product-sales-unit-select')),
-        )
-        .onChanged!('件');
+    final salesUnit = tester.widget<AppSelect<String>>(
+      find.byKey(const Key('product-sales-unit-select')),
+    );
+    expect(salesUnit.value, 'PCS');
+    expect(salesUnit.items, hasLength(1));
+    expect(salesUnit.items.single.value, 'PCS');
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('product-title-input')),
+        matching: find.byType(TextField),
+      ),
+      'SoundMax Wireless Bluetooth Headphones',
+    );
     await tester.pumpAndSettle();
 
     expect(tester.widget<AppButton>(generateButton).onPressed, isNotNull);

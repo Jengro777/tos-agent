@@ -164,6 +164,7 @@ class _AppShellPageState extends State<AppShellPage> {
         activeStore: _activeStore,
         onOpenStoreSwitcher: _openStoreSwitcher,
         onEnsureActiveStore: _ensureActiveStore,
+        onDraftSaved: () => _selectDestination(1),
         merchantApiFactory: _createMerchantApi,
         aiGatewayService: _aiGatewayService,
         publishProductSystemPrompt: _publishProductSystemPrompt,

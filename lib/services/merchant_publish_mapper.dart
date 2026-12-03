@@ -13,56 +13,78 @@ class MerchantPublishMapper {
     required List<Map<String, dynamic>> platformAttributes,
     required bool isDraft,
   }) {
-    if (product.productName.isEmpty) {
-      throw const FormatException('产品名称不能为空');
-    }
-    if (product.title.isEmpty) {
-      throw const FormatException('销售标题不能为空');
-    }
-    if (product.specName.trim().isEmpty) {
-      throw const FormatException('规格名称1不能为空');
-    }
-    if (product.specificationCount == 2 &&
-        product.secondarySpecName.trim().isEmpty) {
-      throw const FormatException('规格名称2不能为空');
+    final displayName = product.productName.trim().isEmpty
+        ? '未命名草稿'
+        : product.productName.trim();
+    final displayTitle = product.title.trim().isEmpty
+        ? displayName
+        : product.title.trim();
+    if (!isDraft) {
+      if (product.productName.isEmpty) {
+        throw const FormatException('产品名称不能为空');
+      }
+      if (product.title.isEmpty) {
+        throw const FormatException('销售标题不能为空');
+      }
+      if (product.specName.trim().isEmpty) {
+        throw const FormatException('规格名称1不能为空');
+      }
+      if (product.specificationCount == 2 &&
+          product.secondarySpecName.trim().isEmpty) {
+        throw const FormatException('规格名称2不能为空');
+      }
     }
     final category = _matchCategory(categories, product.categoryPath);
-    if (category == null) {
+    if (category == null && !isDraft) {
       throw const FormatException('请选择真实的平台商品分类');
     }
     final brand = _matchBrand(brands, product.brandName);
-    if (brand == null && product.brandName != '无品牌') {
+    if (brand == null &&
+        product.brandName != '无品牌' &&
+        product.brandName != '无' &&
+        !isDraft) {
       throw const FormatException('请选择真实的平台品牌');
     }
-    if (carouselImages.isEmpty) {
+    if (carouselImages.isEmpty && !isDraft) {
       throw const FormatException('至少需要一张可上传的商品图片');
     }
-    if (product.skus.isEmpty) {
+    if (product.skus.isEmpty && !isDraft) {
       throw const FormatException('至少需要填写一个 SKU');
     }
-    for (final sku in product.skus) {
-      if (sku.price <= 0) {
-        throw FormatException(
-          'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」价格必须大于 0',
-        );
-      }
-      final parts = _skuSpecParts(sku);
-      if (parts.length != product.specificationCount) {
-        throw FormatException(
-          product.specificationCount == 2
-              ? 'SKU「${sku.combination}」必须填写两个对应的规格值，格式为“规格值1 / 规格值2”'
-              : 'SKU「${sku.combination}」必须填写一个规格值',
-        );
-      }
-      if (product.specImageRequired && sku.picture.trim().isEmpty) {
-        throw FormatException(
-          '分类要求规格「${product.specName}」上传图片，'
-          'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」尚未上传规格图',
-        );
+    if (!isDraft) {
+      for (final sku in product.skus) {
+        if (sku.price <= 0) {
+          throw FormatException(
+            'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」价格必须大于 0',
+          );
+        }
+        final parts = _skuSpecParts(sku);
+        if (parts.length != product.specificationCount) {
+          throw FormatException(
+            product.specificationCount == 2
+                ? 'SKU「${sku.combination}」必须填写两个对应的规格值，格式为“规格值1 / 规格值2”'
+                : 'SKU「${sku.combination}」必须填写一个规格值',
+          );
+        }
+        if (product.specImageRequired && sku.picture.trim().isEmpty) {
+          throw FormatException(
+            '分类要求规格「${product.specName}」上传图片，'
+            'SKU「${sku.combination.isEmpty ? '默认规格' : sku.combination}」尚未上传规格图',
+          );
+        }
       }
     }
 
-    final skuDrafts = product.skus;
+    final skuDrafts = product.skus.isEmpty && isDraft
+        ? const [
+            MerchantSkuDraft(
+              combination: 'Default',
+              price: 0,
+              stock: 0,
+              code: '',
+            ),
+          ]
+        : product.skus;
     final specParts = [for (final sku in skuDrafts) _skuSpecParts(sku)];
     final dimensionCount = product.specificationCount;
     final specNames = [
@@ -125,7 +147,7 @@ class MerchantPublishMapper {
           _truthy(platformAttr['isRequired']) ||
           _text(platformAttr['isRequired']) == '1';
       final value = _attributeValue(product.attributes, title);
-      if (required && value.isEmpty) {
+      if (required && value.isEmpty && !isDraft) {
         throw FormatException('缺少平台必填属性：$title');
       }
       if (value.isEmpty) continue;
@@ -167,18 +189,18 @@ class MerchantPublishMapper {
     }
 
     final goodCode = skuDrafts.first.code.trim().isEmpty
-        ? product.productName
+        ? displayName
         : skuDrafts.first.code.trim();
     return {
       'id': '',
-      'categoryId': _idValue(category.id),
-      'goodTitle': product.title,
-      'shortTitle': _truncate(product.productName, 30),
+      'categoryId': category == null ? '' : _idValue(category.id),
+      'goodTitle': displayTitle,
+      'shortTitle': _truncate(displayName, 30),
       'goodCode': goodCode,
       'brandId': brand == null ? '' : _idValue(brand.id),
       'videoUrl': product.videoUrl,
       'carouselMapUrls': carouselImages,
-      'mainPictureUrl': carouselImages.first,
+      'mainPictureUrl': carouselImages.firstOrNull ?? '',
       'specs': specs,
       'skus': skus,
       'description': _descriptionHtml(product.bullets),
@@ -239,7 +261,7 @@ class MerchantPublishMapper {
       'sendWeight': 0,
       'sendWeightUnit': 'kg',
       'skuCode': _truncate(sku.code, 30),
-      'stockNum': sku.stock.toInt().toString(),
+      'stockNum': sku.stock.isFinite ? sku.stock.toInt().toString() : '0',
       'type': 1,
       'goodsSkuSaleAttrValue': [
         for (var index = 0; index < parts.length; index++)

@@ -120,6 +120,31 @@ void main() {
           ],
         });
       }
+      if (path.endsWith('/product/goods/seller/add')) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        return _jsonResponse({
+          'code': 0,
+          'msg': body['isDraft'] == 1 ? '草稿保存成功' : '商品发布成功',
+        });
+      }
+      if (path.endsWith('/product/goods/seller/draft/query')) {
+        return _jsonResponse({
+          'code': 0,
+          'data': {
+            'records': [
+              {
+                'id': 'draft-store-b',
+                'goodTitle': 'SoundMax Wireless Bluetooth',
+                'shortTitle': 'SoundMax Wireless Bluetooth',
+                'sku': 'SM-BLK',
+                'price': '299',
+                'stock': 500,
+              },
+            ],
+            'total': 1,
+          },
+        });
+      }
       return _jsonResponse({'code': 0, 'msg': '商品发布成功'});
     });
 
@@ -204,11 +229,12 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('product-media-add-url')));
     await tester.tap(find.byKey(const Key('product-media-add-url')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('publisher-publish')));
+    expect(find.byKey(const Key('publisher-publish')), findsNothing);
+    await tester.tap(find.byKey(const Key('publisher-save-draft')));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('商品发布成功'),
+      find.text('草稿保存成功'),
       findsOneWidget,
       reason: tester
           .widgetList<Text>(find.byType(Text))

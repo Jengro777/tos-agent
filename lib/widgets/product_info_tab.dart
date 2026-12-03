@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -51,6 +53,9 @@ class ProductInfoTab extends StatefulWidget {
     required this.selectedAiTarget,
     required this.selectedAiAssetLabels,
     required this.onAiTargetSelected,
+    this.hasSelectedAiTarget = true,
+    this.aiControlLocked = false,
+    this.onAiTargetCleared,
     required this.analysisRun,
     required this.isAnalysisComplete,
     required this.resetRun,
@@ -67,6 +72,7 @@ class ProductInfoTab extends StatefulWidget {
     this.productVideoAnalyzer,
     this.tradeForm,
     this.onRequiredFieldsChanged,
+    this.onDraftContentChanged,
   });
 
   final String? initialProductName;
@@ -74,6 +80,9 @@ class ProductInfoTab extends StatefulWidget {
   final AiEditTarget selectedAiTarget;
   final Set<String> selectedAiAssetLabels;
   final AiTargetSelected onAiTargetSelected;
+  final bool hasSelectedAiTarget;
+  final bool aiControlLocked;
+  final VoidCallback? onAiTargetCleared;
   final int analysisRun;
   final bool isAnalysisComplete;
   final int resetRun;
@@ -95,6 +104,7 @@ class ProductInfoTab extends StatefulWidget {
   final Future<String> Function(String videoUrl)? productVideoAnalyzer;
   final int? tradeForm;
   final ValueChanged<bool>? onRequiredFieldsChanged;
+  final ValueChanged<bool>? onDraftContentChanged;
 
   @override
   State<ProductInfoTab> createState() => ProductInfoTabState();
@@ -128,9 +138,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   int _categorySpecificationRequest = 0;
   bool _specName1Bound = false;
   bool _specName2Bound = false;
-  String? _brand;
+  String? _brand = '无';
   String? _origin;
-  String? _salesUnit;
+  String? _salesUnit = 'PCS';
   int _deliveryType = 2;
   int _specMode = 1;
   int _nameLength = 0;
@@ -184,14 +194,14 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       _specName2Bound = false;
     }
     if (_brand != null && !_availableBrandOptions.contains(_brand)) {
-      _brand = null;
+      _brand = '无';
     }
     final detail = widget.initialProductDetail;
     if (detail != null &&
         (!identical(detail, oldWidget.initialProductDetail) ||
             ((widget.categories != oldWidget.categories ||
                     widget.brands != oldWidget.brands) &&
-                (_category == null || _brand == null)))) {
+                (_category == null || _brand == null || _brand == '无')))) {
       _applyProductDetail(detail);
     }
     _scheduleCategoryRateLoad();
@@ -259,9 +269,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     _categorySpecificationRequest++;
     _specName1Bound = false;
     _specName2Bound = false;
-    _brand = null;
+    _brand = '无';
     _origin = null;
-    _salesUnit = null;
+    _salesUnit = 'PCS';
     _deliveryType = 2;
     _video = null;
     _specMode = 1;
@@ -600,6 +610,43 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   bool get _requiredFieldsComplete =>
       _missingRequiredFields(fields: _draftRequiredFields).isEmpty;
 
+  bool get _hasDraftContent {
+    final hasTextField = [
+      _nameController,
+      _titleController,
+      _shelfLifeController,
+      _spuController,
+      _tsinController,
+      _fnskuController,
+      _barcodeController,
+      _spec1Controller,
+      _spec2Controller,
+      _keywordsController,
+      _bulletsController,
+      _videoUrlController,
+    ].any((controller) => controller.text.trim().isNotEmpty);
+    return hasTextField ||
+        _category != null ||
+        (_brand != null && _brand != '无') ||
+        _origin != null ||
+        _video != null ||
+        _mediaImages.isNotEmpty ||
+        _detailImages.isNotEmpty ||
+        _attributes.any(
+          (row) =>
+              row.nameController.text.trim().isNotEmpty ||
+              row.valueController.text.trim().isNotEmpty,
+        ) ||
+        _activeSkuRows.any(
+          (row) =>
+              row.combination.trim().isNotEmpty ||
+              row.priceController.text.trim().isNotEmpty ||
+              row.stockController.text.trim().isNotEmpty ||
+              row.codeController.text.trim().isNotEmpty ||
+              row.picture != null,
+        );
+  }
+
   List<String> get _videoGenerationMissingFields => _missingRequiredFields();
 
   List<String> _missingRequiredFields({
@@ -637,7 +684,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               final price = double.tryParse(row.priceController.text.trim());
               return price != null && price.isFinite && price > 0;
             }),
-      _RequiredProductField.salesUnit => _salesUnit != null,
+      _RequiredProductField.salesUnit => _salesUnit == 'PCS',
       _RequiredProductField.specName =>
         _spec1Controller.text.trim().isNotEmpty &&
             (_specMode == 1 || _spec2Controller.text.trim().isNotEmpty),
@@ -671,6 +718,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
   void _notifyRequiredFields() {
     if (!mounted) return;
     widget.onRequiredFieldsChanged?.call(_requiredFieldsComplete);
+    widget.onDraftContentChanged?.call(_hasDraftContent);
   }
 
   void _scheduleRequiredFieldsNotification() {
@@ -1108,9 +1156,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   key: const Key('ai-target-menu'),
                   tooltip: '选择 AI 编辑范围',
                   initialValue: target,
-                  onSelected: (target) {
-                    widget.onAiTargetSelected(target, const {});
-                  },
+                  onSelected: _selectAiTarget,
                   color: Colors.white,
                   surfaceTintColor: Colors.white,
                   itemBuilder: (context) => [
@@ -1168,8 +1214,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               _TargetShortcut(
                 label: '所有图片',
                 selected: target == AiEditTarget.allImages,
-                onTap: () =>
-                    widget.onAiTargetSelected(AiEditTarget.allImages, const {}),
+                onTap: () => _selectAiTarget(AiEditTarget.allImages),
               ),
             ],
           );
@@ -1191,19 +1236,32 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     );
   }
 
-  bool _isAiTarget(AiEditTarget target) => widget.selectedAiTarget == target;
+  bool _isAiTarget(AiEditTarget target) =>
+      widget.hasSelectedAiTarget && widget.selectedAiTarget == target;
 
   bool _isAiAssetSelected(AiEditTarget target, String assetLabel) {
-    return widget.selectedAiTarget == target &&
+    return _isAiTarget(target) &&
         widget.selectedAiAssetLabels.contains(assetLabel);
   }
 
   void _selectAiTarget(AiEditTarget target, [Set<String>? assetLabels]) {
+    if (widget.aiControlLocked) {
+      widget.onMessage('AI 正在处理当前编辑范围，请完成后再切换或取消');
+      return;
+    }
+    if (_isAiTarget(target)) {
+      widget.onAiTargetCleared?.call();
+      return;
+    }
     widget.onAiTargetSelected(target, assetLabels ?? const {});
   }
 
   void _toggleAiAsset(AiEditTarget target, String assetLabel) {
-    final labels = widget.selectedAiTarget == target
+    if (widget.aiControlLocked) {
+      widget.onMessage('AI 正在处理当前编辑范围，请完成后再调整图片范围');
+      return;
+    }
+    final labels = _isAiTarget(target)
         ? {...widget.selectedAiAssetLabels}
         : <String>{};
     if (!labels.add(assetLabel)) labels.remove(assetLabel);
@@ -1386,6 +1444,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               _labeledField(
                 '品牌',
                 AppSelect<String>(
+                  key: const Key('product-brand-select'),
                   value: _brand,
                   hint: '请选择品牌',
                   items: [
@@ -1423,16 +1482,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 AppSelect<String>(
                   key: const Key('product-sales-unit-select'),
                   value: _salesUnit,
-                  hint: '请选择',
+                  enabled: false,
                   items: const [
-                    DropdownMenuItem(value: '个', child: Text('个')),
-                    DropdownMenuItem(value: '件', child: Text('件')),
-                    DropdownMenuItem(value: '套', child: Text('套')),
+                    DropdownMenuItem(value: 'PCS', child: Text('PCS')),
                   ],
-                  onChanged: (value) {
-                    setState(() => _salesUnit = value);
-                    _notifyRequiredFields();
-                  },
+                  onChanged: null,
                 ),
                 requiredField: _RequiredProductField.salesUnit,
               ),
@@ -2547,8 +2601,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
     }
   }
 
-  List<String> get _availableBrandOptions =>
-      widget.brands.map((brand) => brand.name).toSet().toList();
+  List<String> get _availableBrandOptions => [
+    '无',
+    ...widget.brands.map((brand) => brand.name).toSet(),
+  ];
 }
 
 class _CategorySelectionField extends StatelessWidget {
@@ -3136,52 +3192,57 @@ class _SkuImageCell extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: InkWell(
-                  key: Key('sku-image-upload-$rowIndex'),
-                  onTap: enabled ? onUpload : null,
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    height: 38,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: AppColors.gray50,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: image == null && required
-                            ? AppColors.amber200
-                            : AppColors.border,
+                child: _HoverImageEnlargement(
+                  image: image,
+                  child: InkWell(
+                    key: Key('sku-image-upload-$rowIndex'),
+                    onTap: enabled ? onUpload : null,
+                    borderRadius: BorderRadius.circular(4),
+                    child: Container(
+                      height: 38,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: AppColors.gray50,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: image == null && required
+                              ? AppColors.amber200
+                              : AppColors.border,
+                        ),
                       ),
-                    ),
-                    child: image == null
-                        ? Icon(
-                            Icons.add_photo_alternate_outlined,
-                            size: 16,
-                            color: required
-                                ? AppColors.amber700
-                                : AppColors.textFaint,
-                          )
-                        : Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              _ImageSurface(image: image, small: true),
-                              Positioned(
-                                right: 0,
-                                top: 0,
-                                child: InkWell(
-                                  onTap: enabled ? onClear : null,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(1),
-                                    color: Colors.black.withValues(alpha: 0.58),
-                                    child: const Icon(
-                                      Icons.close_rounded,
-                                      size: 11,
-                                      color: Colors.white,
+                      child: image == null
+                          ? Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 16,
+                              color: required
+                                  ? AppColors.amber700
+                                  : AppColors.textFaint,
+                            )
+                          : Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _ImageSurface(image: image, small: true),
+                                Positioned(
+                                  right: 0,
+                                  top: 0,
+                                  child: InkWell(
+                                    onTap: enabled ? onClear : null,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(1),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.58,
+                                      ),
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        size: 11,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -3637,8 +3698,8 @@ class _MediaThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
+    return _HoverImageEnlargement(
+      image: image,
       child: GestureDetector(
         onTap: onSelect,
         child: AnimatedContainer(
@@ -3707,6 +3768,93 @@ class _MediaThumbnail extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _HoverImageEnlargement extends StatefulWidget {
+  const _HoverImageEnlargement({required this.image, required this.child});
+
+  final PickedUpload? image;
+  final Widget child;
+
+  @override
+  State<_HoverImageEnlargement> createState() => _HoverImageEnlargementState();
+}
+
+class _HoverImageEnlargementState extends State<_HoverImageEnlargement> {
+  OverlayEntry? _entry;
+  bool _hovering = false;
+
+  @override
+  void dispose() {
+    _removePreview();
+    super.dispose();
+  }
+
+  void _showPreview() {
+    final image = widget.image;
+    if (image == null || _hovering) return;
+    _hovering = true;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final target = context.findRenderObject() as RenderBox?;
+    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+    if (target == null || !target.hasSize || overlayBox == null) {
+      _hovering = false;
+      return;
+    }
+    final previewSize = math
+        .min(
+          360.0,
+          math.min(overlayBox.size.width, overlayBox.size.height) - 24,
+        )
+        .clamp(120.0, 360.0)
+        .toDouble();
+    final origin = target.localToGlobal(Offset.zero, ancestor: overlayBox);
+    var left = origin.dx + target.size.width + 12;
+    if (left + previewSize > overlayBox.size.width - 12) {
+      left = origin.dx - previewSize - 12;
+    }
+    left = left.clamp(12.0, overlayBox.size.width - previewSize - 12);
+    final top = (origin.dy + target.size.height / 2 - previewSize / 2).clamp(
+      12.0,
+      overlayBox.size.height - previewSize - 12,
+    );
+    _entry = OverlayEntry(
+      builder: (context) => Positioned(
+        key: const Key('image-hover-preview'),
+        left: left,
+        top: top,
+        width: previewSize,
+        height: previewSize,
+        child: IgnorePointer(
+          child: Material(
+            color: Colors.white,
+            elevation: 12,
+            shadowColor: Colors.black.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: _ImageSurface(image: image, small: false),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_entry!);
+  }
+
+  void _removePreview() {
+    _hovering = false;
+    _entry?.remove();
+    _entry = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => _showPreview(),
+      onExit: (_) => _removePreview(),
+      child: widget.child,
     );
   }
 }

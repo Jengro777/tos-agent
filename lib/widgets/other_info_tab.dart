@@ -23,6 +23,9 @@ class OtherInfoTab extends StatefulWidget {
     super.key,
     required this.selectedAiTarget,
     required this.onAiTargetSelected,
+    this.hasSelectedAiTarget = true,
+    this.aiControlLocked = false,
+    this.onAiTargetCleared,
     required this.resetRun,
     required this.optimizationRevision,
     required this.optimizationKind,
@@ -31,6 +34,9 @@ class OtherInfoTab extends StatefulWidget {
 
   final AiEditTarget selectedAiTarget;
   final AiTargetSelected onAiTargetSelected;
+  final bool hasSelectedAiTarget;
+  final bool aiControlLocked;
+  final VoidCallback? onAiTargetCleared;
   final int resetRun;
   final int optimizationRevision;
   final AiOptimizationKind? optimizationKind;
@@ -274,7 +280,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                   tooltip: '选择 AI 编辑范围',
                   initialValue: target,
                   onSelected: (target) {
-                    widget.onAiTargetSelected(target, const {});
+                    _selectAiTarget(target);
                   },
                   color: Colors.white,
                   surfaceTintColor: Colors.white,
@@ -330,9 +336,18 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
     );
   }
 
-  bool _isAiTarget(AiEditTarget target) => widget.selectedAiTarget == target;
+  bool _isAiTarget(AiEditTarget target) =>
+      widget.hasSelectedAiTarget && widget.selectedAiTarget == target;
 
   void _selectAiTarget(AiEditTarget target) {
+    if (widget.aiControlLocked) {
+      widget.onMessage('AI 正在处理当前编辑范围，请完成后再切换或取消');
+      return;
+    }
+    if (_isAiTarget(target)) {
+      widget.onAiTargetCleared?.call();
+      return;
+    }
     widget.onAiTargetSelected(target, const {});
   }
 

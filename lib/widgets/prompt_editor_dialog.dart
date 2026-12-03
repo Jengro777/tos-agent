@@ -37,7 +37,7 @@ const defaultPublishProductSystemPrompt = '''
 3. category_id 和 brand_id 只能引用 category_catalog、brand_catalog 中的真实匹配项；category 和 brand 使用英文展示名，无匹配时留空。
 4. 所有展示文案、动态字段名、规格名、属性和图片说明使用自然英文；SKU、型号、目录 ID 和 URL 保持原值。
 5. 图片只能引用 verified_image_urls 中经视觉检查的素材。原图必须无文字或仅有英文，包括品牌、LOGO、标签、水印和背景文字；无法确认时排除。
-6. 轮播图最多 5 张，详情图最多 7 张；优先不同角度和真实细节，不重复凑数。
+6. 轮播图最多 5 张；详情图虽是选填字段，但只要存在合格商品图就必须生成至少 1 张，最多 7 张，优先不同角度、材质、结构和使用场景，不重复凑数。
 7. key_features 必须恰好 5 条且每条 10-25 字符；seo_title 55-60 字符；short_description 50-80 字符；full_description 150-250 字符。
 8. 文案应具体、准确、信息密度高，不得使用空泛营销套话。
 9. 未知价格为 null，未知库存为 null，未知文案为空字符串，无合格图片为空数组。
@@ -378,6 +378,7 @@ carousel_images[].alt_text、focus_keyword 及 detail_images[].title、descripti
 * 不允许为了凑数生成重复角度或低价值图片
 * 不允许 carousel_images 超过 5 条
 * 不允许 detail_images 超过 7 条
+* 只要 verified_image_urls 非空，detail_images 必须至少包含 1 条
 
 ---
 

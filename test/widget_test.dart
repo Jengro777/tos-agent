@@ -132,6 +132,29 @@ void main() {
     }
   });
 
+  testWidgets('enables draft saving as soon as product content exists', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(testPublisherApp());
+    await tester.pumpAndSettle();
+    await _enterProductMaterial(tester);
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(const Key('publisher-save-draft')))
+          .onPressed,
+      isNotNull,
+    );
+    expect(find.byKey(const Key('publisher-publish')), findsNothing);
+    expect(find.text('确认发布商品'), findsNothing);
+  });
+
   testWidgets(
     'keeps the current OpenAI default when model discovery omits its provider',
     (tester) async {
@@ -416,14 +439,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('AI 分析已完成'), findsOneWidget);
-    expect(find.text('确认发布商品'), findsWidgets);
-    await _selectSalesUnit(tester);
+    expect(find.text('确认发布商品'), findsNothing);
+    expect(find.byKey(const Key('publisher-publish')), findsNothing);
     expect(
       tester
           .widget<AppButton>(find.byKey(const Key('publisher-save-draft')))
           .onPressed,
       isNotNull,
     );
+    final salesUnit = tester.widget<AppSelect<String>>(
+      find.byKey(const Key('product-sales-unit-select')),
+    );
+    expect(salesUnit.value, 'PCS');
+    expect(salesUnit.items, hasLength(1));
+    expect(salesUnit.items.single.value, 'PCS');
     expect(find.textContaining('SoundMax'), findsWidgets);
 
     await tester.ensureVisible(find.byKey(const Key('ai-media-image-1')));
@@ -522,7 +551,6 @@ void main() {
         .onPressed!();
     await tester.pumpAndSettle();
 
-    await _selectSalesUnit(tester);
     await tester.tap(find.byKey(const Key('publisher-save-draft')));
     await tester.pumpAndSettle();
 
@@ -545,9 +573,6 @@ void main() {
       'https://cdn.example.com/soundmax-main.jpg',
     );
     expect(find.text('草稿保存成功'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('sidebar-nav-1')));
-    await tester.pumpAndSettle();
 
     expect(find.text('全部草稿'), findsOneWidget);
     expect(find.text(savedBody['goodTitle'] as String), findsOneWidget);
@@ -604,7 +629,7 @@ void main() {
     await _loginTestStore(tester);
     await tester.tap(find.byKey(const Key('sidebar-nav-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('继续编辑').first);
+    await tester.tap(find.text('编辑并发布').first);
     await tester.pumpAndSettle();
 
     expect(find.text('编辑草稿'), findsOneWidget);
@@ -1101,9 +1126,9 @@ void main() {
       reason: queueErrorText,
     );
     expect(find.text('SoundMax 无线降噪耳机'), findsOneWidget);
-    expect(find.text('继续编辑'), findsWidgets);
+    expect(find.text('编辑并发布'), findsWidgets);
 
-    await tester.tap(find.text('继续编辑').first);
+    await tester.tap(find.text('编辑并发布').first);
     await tester.pumpAndSettle();
 
     expect(find.text('编辑草稿'), findsOneWidget);
@@ -1596,15 +1621,6 @@ http.Response _jsonHttpResponse(Map<String, dynamic> payload) {
     200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
-}
-
-Future<void> _selectSalesUnit(WidgetTester tester) async {
-  final select = find.byKey(const Key('product-sales-unit-select'));
-  await tester.ensureVisible(select);
-  await tester.tap(select);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('个').last);
-  await tester.pumpAndSettle();
 }
 
 Future<void> _selectOpenAiModel(WidgetTester tester) async {

@@ -294,6 +294,78 @@ void main() {
     expect(payload['isCashDelivery'], 1);
   });
 
+  test('allows an incomplete draft to be saved for later completion', () {
+    final payload = MerchantPublishMapper.build(
+      product: const ProductFormSnapshot(
+        productName: '',
+        title: '',
+        deliveryType: 2,
+        categoryPath: '',
+        brandName: '',
+        videoUrl: '',
+        keywords: '',
+        bullets: '',
+        skus: [],
+        attributes: {},
+        mediaImageUrls: [],
+        detailImageUrls: [],
+      ),
+      categories: const [],
+      brands: const [],
+      carouselImages: const [],
+      detailImages: const [],
+      services: const [],
+      platformAttributes: const [],
+      isDraft: true,
+    );
+
+    expect(payload['isDraft'], 1);
+    expect(payload['goodTitle'], '未命名草稿');
+    expect(payload['shortTitle'], '未命名草稿');
+    expect(payload['categoryId'], '');
+    expect(payload['brandId'], '');
+    expect(payload['mainPictureUrl'], '');
+    expect(payload['skus'], hasLength(1));
+    expect((payload['skus'] as List).single['price'], '0');
+    expect((payload['skus'] as List).single['stockNum'], '0');
+  });
+
+  test('maps the no-brand default without selecting a platform brand', () {
+    final payload = MerchantPublishMapper.build(
+      product: const ProductFormSnapshot(
+        productName: 'Unbranded Product',
+        title: 'Unbranded Product for Daily Use',
+        deliveryType: 2,
+        categoryPath: 'Home > Storage',
+        brandName: '无',
+        videoUrl: '',
+        keywords: '',
+        bullets: '',
+        skus: [
+          MerchantSkuDraft(
+            combination: 'Default',
+            price: 10,
+            stock: 1,
+            code: 'UNBRANDED-1',
+          ),
+        ],
+        attributes: {},
+        mediaImageUrls: [],
+        detailImageUrls: [],
+        specName: '规格',
+      ),
+      categories: const [MerchantCategory(id: '88', path: 'Home > Storage')],
+      brands: const [MerchantBrand(id: '7', name: 'SoundMax')],
+      carouselImages: const ['https://cdn.example.com/main.jpg'],
+      detailImages: const [],
+      services: const [],
+      platformAttributes: const [],
+      isDraft: false,
+    );
+
+    expect(payload['brandId'], '');
+  });
+
   test('maps two dimensions and their first-dimension images', () {
     final payload = MerchantPublishMapper.build(
       product: const ProductFormSnapshot(

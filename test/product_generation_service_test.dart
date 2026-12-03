@@ -163,6 +163,12 @@ void main() {
       expect(generated.product.skus.last.stock.isNaN, isTrue);
       expect(generated.product.mediaImageUrls, [_imageUrl]);
       expect(generated.json['carousel_images'], hasLength(1));
+      expect(generated.json['detail_images'], hasLength(1));
+      expect(
+        (generated.json['detail_images'] as List).single['url'],
+        _imageUrl,
+      );
+      expect(generated.product.detailImageUrls, [_imageUrl]);
       expect(generated.product.attributes['material'], 'Ink and adhesive');
       expect(generated.product.keywords, contains('Christmas'));
       expect(generated.product.bullets, contains('Silver foil finish'));
