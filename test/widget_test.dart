@@ -1348,10 +1348,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       var openAiAvailable = false;
+      var balanceRequests = 0;
+      var modelRequests = 0;
       final gateway = AiGatewayService(
         endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
         client: MockClient((request) async {
           if (request.url.path.endsWith('/api/ai/balance')) {
+            balanceRequests++;
             return http.Response(
               jsonEncode({'balances': <String, Object>{}}),
               200,
@@ -1359,6 +1362,7 @@ void main() {
             );
           }
           if (request.url.path.endsWith('/api/ai/models')) {
+            modelRequests++;
             return http.Response(
               jsonEncode({
                 'providers': {
@@ -1433,16 +1437,17 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('系统托管'), findsNWidgets(3));
+      expect(find.text('同步模型'), findsOneWidget);
+      expect(balanceRequests, 1);
+      expect(modelRequests, 1);
 
       openAiAvailable = true;
-      await tester.ensureVisible(
-        find.byKey(const Key('refresh-unavailable-model-provider-openai')),
-      );
-      await tester.tap(
-        find.byKey(const Key('refresh-unavailable-model-provider-openai')),
-      );
+      await tester.ensureVisible(find.byKey(const Key('sync-model-catalog')));
+      await tester.tap(find.byKey(const Key('sync-model-catalog')));
       await tester.pumpAndSettle();
 
+      expect(balanceRequests, 2);
+      expect(modelRequests, 2);
       expect(
         find.byKey(const Key('unavailable-model-provider-openai')),
         findsNothing,

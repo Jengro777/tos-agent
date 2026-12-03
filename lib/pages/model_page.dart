@@ -87,6 +87,13 @@ class _ModelPageState extends State<ModelPage> {
     }
   }
 
+  Future<void> _syncModelCatalog() async {
+    if (_isLoadingModels) return;
+    await Future.wait([_loadModels(), _loadBalances()]);
+    if (!mounted) return;
+    _showMessage(_modelCatalogError == null ? '模型列表与账户状态已同步' : '模型同步失败，请稍后重试');
+  }
+
   void _applyModelCatalog(AiModelCatalog catalog) {
     final providers = [
       ('openai', _ModelSupplier.openAi),
@@ -583,30 +590,17 @@ class _ModelPageState extends State<ModelPage> {
                 ),
               ),
             ),
-            IconButton(
-              key: const Key('refresh-model-catalog'),
-              tooltip: '刷新模型列表',
-              onPressed: _isLoadingModels ? null : _loadModels,
-              visualDensity: VisualDensity.compact,
-              icon: _isLoadingModels
-                  ? const SizedBox(
-                      width: 13,
-                      height: 13,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.6,
-                        color: AppColors.textFaint,
-                      ),
-                    )
-                  : const Icon(
-                      Icons.sync_rounded,
-                      size: 16,
-                      color: AppColors.textFaint,
-                    ),
-            ),
-            const SizedBox(width: 4),
             Text(
               '${_models.length} 个模型',
               style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
+            ),
+            const SizedBox(width: 10),
+            AppButton(
+              key: const Key('sync-model-catalog'),
+              label: _isLoadingModels ? '同步中...' : '同步模型',
+              icon: Icons.sync_rounded,
+              onPressed: _isLoadingModels ? null : _syncModelCatalog,
+              variant: AppButtonVariant.outline,
             ),
           ],
         ),
