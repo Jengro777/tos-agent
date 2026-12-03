@@ -22,54 +22,40 @@ const _logo = 'https://cdn.example.com/logo.jpg';
 const _uncertain = 'https://cdn.example.com/uncertain.jpg';
 
 void main() {
-  test(
-    'rewrites non-English copy once and preserves platform IDs separately',
-    () async {
-      var listingCalls = 0;
-      var languageCalls = 0;
-      late Map retryInput;
-      final gateway = _gateway((request) async {
-        final body = _body(request);
-        if (_isCopyAudit(body)) {
-          languageCalls++;
-          return testAiAuditReply(request)!;
-        }
-        if (_isVision(body)) return testAiAuditReply(request)!;
-        if (_isGrounding(body)) return testAiAuditReply(request)!;
-        listingCalls++;
-        if (listingCalls == 1) {
-          final listing = _listing()..['product_name'] = '圣诞雪花美甲贴纸';
-          listing['attributes'] = {'color': '银色'};
-          return _reply(body, listing);
-        }
-        retryInput = _listingInput(body);
-        return _reply(body, _listing());
-      });
-      addTearDown(gateway.close);
+  test('non-English copy is returned with a warning and platform IDs are preserved', () async {
+    var listingCalls = 0;
+    var languageCalls = 0;
+    final gateway = _gateway((request) async {
+      final body = _body(request);
+      if (_isCopyAudit(body)) {
+        languageCalls++;
+        return testAiAuditReply(request)!;
+      }
+      if (_isVision(body)) return testAiAuditReply(request)!;
+      if (_isGrounding(body)) return testAiAuditReply(request)!;
+      listingCalls++;
+      final listing = _listing()..['product_name'] = '圣诞雪花美甲贴纸';
+      listing['attributes'] = {'color': '银色'};
+      return _reply(body, listing);
+    });
+    addTearDown(gateway.close);
 
-      final generated = await _generate(gateway);
+    final generated = await _generate(gateway);
 
-      expect(listingCalls, 2);
-      expect(languageCalls, 1);
-      expect(
-        retryInput['required_english_corrections']['invalid_paths'],
-        contains(r'$.product_name'),
-      );
-      expect(
-        retryInput['required_english_corrections']['invalid_paths'],
-        contains(r'$.attributes.color'),
-      );
-      expect(generated.json['product_name'], 'Christmas Nail Stickers');
-      expect(generated.json['category'], 'Beauty > Nail Art > Nail Stickers');
-      expect(generated.json['brand'], 'Zhengxiang');
-      expect(generated.product.categoryPath, _category.path);
-      expect(generated.product.brandName, _brand.name);
-      expect(ProductOutputPolicy.violations(generated.json), isEmpty);
-    },
-  );
+    expect(listingCalls, 1);
+    expect(languageCalls, 0);
+    expect(generated.json['product_name'], '圣诞雪花美甲贴纸');
+    expect(generated.product.categoryPath, _category.path);
+    expect(generated.product.brandName, _brand.name);
+    expect(generated.warnings.join('\n'), contains('可能不是英文'));
+    expect(
+      ProductOutputPolicy.violations(generated.json),
+      contains(r'$.product_name'),
+    );
+  });
 
   test(
-    'persistent non-English output is blocked after the bounded retry',
+    'persistent non-English output is returned with an advisory warning',
     () async {
       var listingCalls = 0;
       var copyCalls = 0;
@@ -86,49 +72,55 @@ void main() {
       });
       addTearDown(gateway.close);
 
-      await expectLater(
-        _generate(gateway),
-        throwsA(
-          isA<AiGatewayException>().having(
-            (error) => error.message,
-            'message',
-            contains('阻止回填'),
-          ),
-        ),
-      );
-      expect(listingCalls, 2);
+      final generated = await _generate(gateway);
+
+      expect(generated.json['product_name'], '美甲贴纸');
+      expect(generated.warnings.join('\n'), contains('可能不是英文'));
+      expect(listingCalls, 1);
       expect(copyCalls, 0);
     },
   );
 
   test(
-    'actual language audit rejects Spanish Latin-script copy before retry',
+    'actual language audit reports Spanish copy without blocking filling',
     () async {
       var listingCalls = 0;
       var copyCalls = 0;
-      late Map retryInput;
       final gateway = _gateway((request) async {
         final body = _body(request);
         if (_isCopyAudit(body)) {
           copyCalls++;
-          if (copyCalls == 1) {
-            return _reply(body, {
-              'english_only': false,
-              'invalid_paths': [r'$.product_name'],
-            });
-          }
-          return testAiAuditReply(request)!;
+          return _reply(body, {
+            'english_only': false,
+            'invalid_paths': [r'$.product_name'],
+          });
         }
         if (_isVision(body)) return testAiAuditReply(request)!;
         if (_isGrounding(body)) return testAiAuditReply(request)!;
         listingCalls++;
-        if (listingCalls == 1) {
-          return _reply(
-            body,
-            _listing()..['product_name'] = 'Pegatinas de uñas',
-          );
+        return _reply(body, _listing()..['product_name'] = 'Pegatinas de uñas');
+      });
+      addTearDown(gateway.close);
+
+      final generated = await _generate(gateway);
+
+      expect(generated.json['product_name'], 'Pegatinas de uñas');
+      expect(generated.warnings.join('\n'), contains(r'$.product_name'));
+      expect(listingCalls, 1);
+      expect(copyCalls, 1);
+    },
+  );
+
+  test(
+    'uncertain copy audit preserves the generated listing with a warning',
+    () async {
+      final gateway = _gateway((request) async {
+        final body = _body(request);
+        if (_isVision(body)) return testAiAuditReply(request)!;
+        if (_isGrounding(body)) return testAiAuditReply(request)!;
+        if (_isCopyAudit(body)) {
+          return _reply(body, {'english_only': 'unknown', 'invalid_paths': []});
         }
-        retryInput = _listingInput(body);
         return _reply(body, _listing());
       });
       addTearDown(gateway.close);
@@ -136,35 +128,9 @@ void main() {
       final generated = await _generate(gateway);
 
       expect(generated.json['product_name'], 'Christmas Nail Stickers');
-      expect(listingCalls, 2);
-      expect(copyCalls, 2);
-      expect(retryInput['required_english_corrections']['invalid_paths'], [
-        r'$.product_name',
-      ]);
+      expect(generated.warnings.join('\n'), contains('英文语义复核暂时未完成'));
     },
   );
-
-  test('uncertain copy audit cannot approve a listing', () async {
-    final gateway = _gateway((request) async {
-      final body = _body(request);
-      if (_isVision(body)) return testAiAuditReply(request)!;
-      return _isCopyAudit(body)
-          ? _reply(body, {'english_only': 'unknown', 'invalid_paths': []})
-          : _reply(body, _listing());
-    });
-    addTearDown(gateway.close);
-
-    await expectLater(
-      _generate(gateway),
-      throwsA(
-        isA<AiGatewayException>().having(
-          (error) => error.message,
-          'message',
-          contains('无法确认'),
-        ),
-      ),
-    );
-  });
 
   test(
     'returned JSON and form exclude Chinese labels, logos and unknown images',

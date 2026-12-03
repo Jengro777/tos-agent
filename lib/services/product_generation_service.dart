@@ -327,44 +327,85 @@ class ProductGenerationService {
         listingWithDetails,
         textOnlyGeneration ? const {} : verifiedUrls,
       );
+      String? languageWarning;
       invalidPaths = ProductOutputPolicy.violations(sanitized);
       if (invalidPaths.isEmpty) {
-        invalidPaths = await ProductCopyLanguageService(gateway: gateway)
-            .violations(
-              session: session,
-              model: model,
-              provider: providerName,
-              listing: sanitized,
-            );
+        try {
+          invalidPaths = await ProductCopyLanguageService(gateway: gateway)
+              .violations(
+                session: session,
+                model: model,
+                provider: providerName,
+                listing: sanitized,
+              );
+        } on Object {
+          languageWarning = '英文语义复核暂时未完成，已保留本次生成结果；发布前请人工确认商品文案。';
+          invalidPaths = const [];
+        }
       }
       if (invalidPaths.isNotEmpty) {
-        previous = sanitized;
-        continue;
+        languageWarning =
+            '部分商品文案可能不是英文，已保留本次生成结果；'
+            '发布前请人工确认以下字段：${invalidPaths.join(', ')}';
       }
-      final grounding = await ProductGroundingService(gateway: gateway).audit(
-        session: session,
-        model: model,
-        provider: providerName,
-        sourceMaterial: material,
-        images: visualInputs,
-        listing: sanitized,
-      );
-      if (!grounding.isSafeToUse) {
-        groundingIssues = <String>{
-          ...grounding.issues,
-          if (!grounding.matchesSource) '生成内容与源商品不一致',
-          if (!grounding.categoryMatchesSource) '所选类目与源商品不匹配',
-          if (grounding.confidence == 'low') '无法高置信度确认商品身份',
-        }.toList(growable: false);
-        previous = sanitized;
-        continue;
+      var acceptedListing = sanitized;
+      var partialResult = false;
+      String? groundingWarning;
+      final blockedGroundingPaths = <String>{};
+      try {
+        final grounding = await ProductGroundingService(gateway: gateway).audit(
+          session: session,
+          model: model,
+          provider: providerName,
+          sourceMaterial: material,
+          images: visualInputs,
+          listing: sanitized,
+        );
+        if (!grounding.isSafeToUse) {
+          groundingIssues = <String>{
+            ...grounding.issues,
+            if (!grounding.matchesSource) '生成内容与源商品不一致',
+            if (!grounding.categoryMatchesSource) '所选类目与源商品不匹配',
+            if (grounding.confidence == 'low') '无法高置信度确认商品身份',
+          }.toList(growable: false);
+          if (attempt == 0) {
+            previous = sanitized;
+            continue;
+          }
+          blockedGroundingPaths.addAll(grounding.invalidPaths);
+          if (!grounding.categoryMatchesSource) {
+            blockedGroundingPaths.addAll(const [
+              r'$.category',
+              r'$.category_id',
+            ]);
+          }
+          if (blockedGroundingPaths.isNotEmpty) {
+            acceptedListing = _withoutJsonPaths(
+              sanitized,
+              blockedGroundingPaths,
+            );
+            partialResult = true;
+          }
+          groundingWarning =
+              '${groundingIssues.join('；')}。'
+              '${blockedGroundingPaths.isEmpty ? '请人工确认生成内容' : '以下字段未回填：${blockedGroundingPaths.join(', ')}'}；'
+              '其他可确认字段已正常回填。';
+        }
+      } on Object {
+        blockedGroundingPaths.addAll(const [r'$.category', r'$.category_id']);
+        acceptedListing = _withoutJsonPaths(sanitized, blockedGroundingPaths);
+        partialResult = true;
+        groundingWarning = '商品一致性复核暂时未完成，类目未回填；其他生成字段已正常回填，请人工确认。';
       }
       try {
+        if (languageWarning != null) warnings.add(languageWarning);
+        if (groundingWarning != null) warnings.add(groundingWarning);
         final parsed = GeneratedProduct.fromJson(
-          sanitized,
+          acceptedListing,
           categories: categories,
           brands: brands,
           sourceImageUrls: verifiedUrls,
+          allowPartial: partialResult,
         );
         return GeneratedProduct(
           product: parsed.product,
@@ -377,15 +418,75 @@ class ProductGenerationService {
         throw AiGatewayException(error.message);
       }
     }
-    if (groundingIssues.isNotEmpty) {
-      throw AiGatewayException(
-        '商品身份或类目审核未通过，已阻止回填。请检查素材后重试'
-        '（${groundingIssues.join('；')}）',
-      );
+    throw const AiGatewayException('商品信息生成失败，请重试');
+  }
+}
+
+Map<String, dynamic> _withoutJsonPaths(
+  Map<String, dynamic> listing,
+  Set<String> paths,
+) {
+  final result = _copyJsonObject(listing);
+  for (final path in paths) {
+    final segments = _jsonPathSegments(path);
+    if (segments != null) _removeJsonPath(result, segments);
+  }
+  return result;
+}
+
+Map<String, dynamic> _copyJsonObject(Map<String, dynamic> value) {
+  return {
+    for (final entry in value.entries) entry.key: _copyJsonValue(entry.value),
+  };
+}
+
+Object? _copyJsonValue(Object? value) {
+  return switch (value) {
+    Map() => {
+      for (final entry in value.entries)
+        entry.key.toString(): _copyJsonValue(entry.value),
+    },
+    List() => [for (final item in value) _copyJsonValue(item)],
+    _ => value,
+  };
+}
+
+List<Object>? _jsonPathSegments(String path) {
+  if (!path.startsWith(r'$.')) return null;
+  final segments = <Object>[];
+  var offset = 1;
+  final segmentPattern = RegExp(r'\.([^.\[\]]+)|\[(\d+)\]');
+  while (offset < path.length) {
+    final match = segmentPattern.matchAsPrefix(path, offset);
+    if (match == null) return null;
+    final name = match.group(1);
+    if (name != null) {
+      segments.add(name);
+    } else {
+      segments.add(int.parse(match.group(2)!));
     }
-    throw AiGatewayException(
-      '商品文案英文校验未通过，已阻止回填。请重试（${invalidPaths.join(', ')}）',
-    );
+    offset = match.end;
+  }
+  return segments.isEmpty ? null : segments;
+}
+
+void _removeJsonPath(Object? current, List<Object> segments) {
+  if (current is Map) {
+    final key = segments.first;
+    if (key is! String || !current.containsKey(key)) return;
+    if (segments.length == 1) {
+      current.remove(key);
+      return;
+    }
+    _removeJsonPath(current[key], segments.sublist(1));
+  } else if (current is List) {
+    final index = segments.first;
+    if (index is! int || index < 0 || index >= current.length) return;
+    if (segments.length == 1) {
+      current[index] = null;
+      return;
+    }
+    _removeJsonPath(current[index], segments.sublist(1));
   }
 }
 

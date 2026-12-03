@@ -649,6 +649,9 @@ void main() {
                       'issues': passed
                           ? <String>[]
                           : ['Generated product is not nail stickers'],
+                      'invalid_paths': passed
+                          ? <String>[]
+                          : [r'$.product_name', r'$.category'],
                     }),
                   },
                 },
@@ -730,6 +733,7 @@ void main() {
                     'issues': [
                       'A secondary attribute uses approximate wording',
                     ],
+                    'invalid_paths': <String>[],
                   }),
                 },
               },
@@ -764,6 +768,139 @@ void main() {
     expect(listingCalls, 1);
     expect(groundingCalls, 1);
     expect(generated.product.productName, contains('Nail Stickers'));
+  });
+
+  test(
+    'persistent category and attribute mismatches only suppress those fields',
+    () async {
+      var listingCalls = 0;
+      var groundingCalls = 0;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final instructions = _instructions(body);
+          if (instructions.contains('PRODUCT_SOURCE_GROUNDING_AUDIT')) {
+            groundingCalls++;
+            return _reply({
+              'choices': [
+                {
+                  'finish_reason': 'stop',
+                  'message': {
+                    'content': jsonEncode({
+                      'matches_source': false,
+                      'category_matches_source': false,
+                      'confidence': 'medium',
+                      'issues': [
+                        'The selected category and foil technique are unsupported',
+                      ],
+                      'invalid_paths': [
+                        r'$.category',
+                        r'$.category_id',
+                        r'$.attributes.technique',
+                      ],
+                    }),
+                  },
+                },
+              ],
+            });
+          }
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          listingCalls++;
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {'content': jsonEncode(_nailListing())},
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'glm-5.3-flash',
+            userPrompt: '',
+            sourceDescription: _source,
+            uploads: const [],
+            categories: _categories,
+            brands: _brands,
+          );
+
+      expect(listingCalls, 2);
+      expect(groundingCalls, 2);
+      expect(
+        generated.product.productName,
+        'Christmas Silver Foil Snowflake Nail Stickers',
+      );
+      expect(generated.product.categoryPath, isEmpty);
+      expect(generated.product.attributes, isNot(contains('technique')));
+      expect(generated.product.attributes['material'], 'Ink and adhesive');
+      expect(generated.product.skus, hasLength(5));
+      expect(generated.warnings.join('\n'), contains('其他可确认字段已正常回填'));
+    },
+  );
+
+  test('a rejected product name does not block other form fields', () async {
+    var listingCalls = 0;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final instructions = _instructions(body);
+        if (instructions.contains('PRODUCT_SOURCE_GROUNDING_AUDIT')) {
+          return _reply({
+            'choices': [
+              {
+                'finish_reason': 'stop',
+                'message': {
+                  'content': jsonEncode({
+                    'matches_source': false,
+                    'category_matches_source': true,
+                    'confidence': 'medium',
+                    'issues': ['The generated product name is unsupported'],
+                    'invalid_paths': [r'$.product_name'],
+                  }),
+                },
+              },
+            ],
+          });
+        }
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        listingCalls++;
+        return _reply({
+          'choices': [
+            {
+              'finish_reason': 'stop',
+              'message': {'content': jsonEncode(_nailListing())},
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+
+    final generated = await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'glm-5.3-flash',
+      userPrompt: '',
+      sourceDescription: _source,
+      uploads: const [],
+      categories: _categories,
+      brands: _brands,
+    );
+
+    expect(listingCalls, 2);
+    expect(generated.product.productName, isEmpty);
+    expect(generated.product.title, contains('Nail Art Stickers'));
+    expect(generated.product.categoryPath, _categories.last.path);
+    expect(generated.product.skus, hasLength(5));
+    expect(generated.warnings.join('\n'), contains(r'$.product_name'));
   });
 
   test('includes UTF-8 CSV rows rather than just the file name', () async {

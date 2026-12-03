@@ -18,23 +18,33 @@ class GeneratedProduct {
     required List<MerchantCategory> categories,
     required List<MerchantBrand> brands,
     Set<String> sourceImageUrls = const {},
+    bool allowPartial = false,
   }) {
     final type = _text(values['product_type']);
     final name = _text(values['product_name']);
-    if (!const ['single', 'multi'].contains(type) || name.isEmpty) {
+    if (!const ['single', 'multi'].contains(type) ||
+        (!allowPartial && name.isEmpty)) {
       throw const FormatException('AI 未返回有效的商品类型和产品名称');
     }
     final description = _map(values['description']);
-    if (description.isEmpty) {
+    if (!allowPartial && description.isEmpty) {
       throw const FormatException('AI 未返回有效的商品描述');
     }
-    final features = description['key_features'];
-    if (features is! List ||
-        features.length != 5 ||
-        features.any((item) => item is! String || item.trim().isEmpty)) {
+    final rawFeatures = description['key_features'];
+    final features = rawFeatures is List
+        ? rawFeatures
+              .whereType<String>()
+              .map((item) => item.trim())
+              .where((item) => item.isNotEmpty)
+              .toList(growable: false)
+        : const <String>[];
+    if (!allowPartial &&
+        (rawFeatures is! List ||
+            rawFeatures.length != 5 ||
+            features.length != 5)) {
       throw const FormatException('AI 返回的商品卖点格式不正确');
     }
-    if (description['seo_title'] is! String) {
+    if (!allowPartial && description['seo_title'] is! String) {
       throw const FormatException('AI 返回的商品标题格式不正确');
     }
 
@@ -63,45 +73,51 @@ class GeneratedProduct {
     } else {
       final variants = values['variants'];
       if (variants is! List || variants.isEmpty) {
-        throw const FormatException('AI 未返回多规格商品的 SKU');
-      }
-      for (final raw in variants) {
-        if (raw is! Map) {
-          throw const FormatException('AI 返回的 SKU 格式不正确');
+        if (!allowPartial) {
+          throw const FormatException('AI 未返回多规格商品的 SKU');
         }
-        final variant = raw.cast<String, dynamic>();
-        skus.add(
-          MerchantSkuDraft(
-            combination: _combination(variant),
-            price: _number(
-              _firstValue(variant, const [
-                'sale_CNY',
-                'sale_price',
-                'salePrice',
-                'price',
+      } else {
+        for (final raw in variants) {
+          if (raw is! Map) {
+            if (!allowPartial) {
+              throw const FormatException('AI 返回的 SKU 格式不正确');
+            }
+            continue;
+          }
+          final variant = raw.cast<String, dynamic>();
+          skus.add(
+            MerchantSkuDraft(
+              combination: _combination(variant),
+              price: _number(
+                _firstValue(variant, const [
+                  'sale_CNY',
+                  'sale_price',
+                  'salePrice',
+                  'price',
+                ]),
+              ),
+              stock: _number(_firstValue(variant, const ['stock', 'quantity'])),
+              code: _firstReference(variant, const [
+                'child_sku',
+                'sku',
+                'sku_code',
+                'skuCode',
+                'style_code',
+                'styleCode',
+                'code',
               ]),
+              picture: _verifiedImageUrl(
+                _firstValue(variant, const [
+                  'image_url',
+                  'imageUrl',
+                  'picture',
+                  'image',
+                ]),
+                sourceImageUrls,
+              ),
             ),
-            stock: _number(_firstValue(variant, const ['stock', 'quantity'])),
-            code: _firstReference(variant, const [
-              'child_sku',
-              'sku',
-              'sku_code',
-              'skuCode',
-              'style_code',
-              'styleCode',
-              'code',
-            ]),
-            picture: _verifiedImageUrl(
-              _firstValue(variant, const [
-                'image_url',
-                'imageUrl',
-                'picture',
-                'image',
-              ]),
-              sourceImageUrls,
-            ),
-          ),
-        );
+          );
+        }
       }
       final counts = <String, int>{};
       for (final sku in skus) {
@@ -164,12 +180,7 @@ class GeneratedProduct {
         brandName: brand.isEmpty ? '' : brand.first.name,
         videoUrl: '',
         keywords: keywords,
-        bullets: features
-            .cast<String>()
-            .map((value) => value.trim())
-            .where((value) => value.isNotEmpty)
-            .map((value) => '• $value')
-            .join('\n'),
+        bullets: features.map((value) => '• $value').join('\n'),
         skus: List.unmodifiable(skus),
         attributes: Map.unmodifiable(attributes),
         mediaImageUrls: _imageUrls(values['carousel_images'], sourceImageUrls),

@@ -438,6 +438,7 @@ http.Response? testAiAuditReply(http.Request request) {
       'category_matches_source': true,
       'confidence': 'high',
       'issues': <String>[],
+      'invalid_paths': <String>[],
     };
   } else if (instructions.contains('PRODUCT_COPY_LANGUAGE_AUDIT')) {
     result = {'english_only': true, 'invalid_paths': <String>[]};

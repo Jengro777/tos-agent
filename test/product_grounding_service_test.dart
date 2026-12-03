@@ -22,7 +22,7 @@ void main() {
                   'message': {
                     'content':
                         '```json\n'
-                        '${jsonEncode({'matches_source': true, 'category_matches_source': true, 'confidence': 'medium', 'issues': <String>[]})}\n'
+                        '${jsonEncode({'matches_source': true, 'category_matches_source': true, 'confidence': 'medium', 'issues': <String>[], 'invalid_paths': <String>[]})}\n'
                         '```',
                   },
                 },
@@ -67,6 +67,7 @@ void main() {
                         'category_matches_source': true,
                         'confidence': 'high',
                         'issues': <String>[],
+                        'invalid_paths': <String>[],
                       }),
                     },
                   },
@@ -116,6 +117,7 @@ void main() {
                         'category_matches_source': true,
                         'confidence': 'high',
                         'issues': <String>[],
+                        'invalid_paths': <String>[],
                       }),
                     },
                   ],
@@ -231,6 +233,7 @@ void main() {
       categoryMatchesSource: true,
       confidence: 'medium',
       issues: ['A secondary attribute uses approximate wording'],
+      invalidPaths: [],
     );
 
     expect(audit.isSafeToUse, isTrue);
@@ -242,12 +245,14 @@ void main() {
       categoryMatchesSource: true,
       confidence: 'low',
       issues: ['Generated product is not the source product'],
+      invalidPaths: [r'$.product_name'],
     );
     const categoryMismatch = ProductGroundingAudit(
       matchesSource: true,
       categoryMatchesSource: false,
       confidence: 'medium',
       issues: ['Selected category describes a different product type'],
+      invalidPaths: [r'$.category', r'$.category_id'],
     );
 
     expect(productMismatch.isSafeToUse, isFalse);
