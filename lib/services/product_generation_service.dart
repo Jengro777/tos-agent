@@ -82,6 +82,24 @@ class ProductGenerationService {
     final rawMaterial = textMaterials
         .where((part) => part.trim().isNotEmpty)
         .join('\n\n');
+    final sourceVideoUrls = productMaterialVideoUrls(rawMaterial);
+    final knownVideoUrls = {
+      for (final video in videoUploads)
+        if (video.previewUrl?.trim().isNotEmpty == true)
+          video.previewUrl!.trim(),
+    };
+    for (final url in sourceVideoUrls) {
+      if (!knownVideoUrls.add(url)) continue;
+      final parsed = Uri.tryParse(url);
+      videoUploads.add(
+        PickedUpload(
+          name: parsed?.pathSegments.lastOrNull ?? 'source-video.mp4',
+          size: 0,
+          kind: UploadKind.video,
+          previewUrl: url,
+        ),
+      );
+    }
     if (!hasProductImageMaterial(
       sourceDescription: rawMaterial,
       uploads: uploads,
@@ -159,7 +177,9 @@ class ProductGenerationService {
           verifiedUploads.length < analyzedUploads.length)
         '部分素材图片含非英文文字或无法确认文字语言，已排除；未通过检查的原图不会自动发布。',
       if (videoUploads.isNotEmpty)
-        '已保留 ${videoUploads.length} 个视频素材，商品文案生成不会读取视频；可在后续视频生成或视频理解时继续使用。',
+        '已保留 ${videoUploads.length} 个视频素材'
+            '${sourceVideoUrls.isNotEmpty ? '（含 ${sourceVideoUrls.length} 个自动识别的链接）' : ''}，'
+            '不会作为图片发送；可在后续视频生成或视频理解时继续使用。',
       if (preparedMaterial.compacted)
         '原始素材较长，已清理 HTML、脚本和重复页面结构后继续生成'
             '（${preparedMaterial.originalCharacters} → ${material.length} 字符）。',
@@ -196,6 +216,8 @@ class ProductGenerationService {
       'brand_catalog': brandCatalog,
       'source_image_urls': verifiedUrls.toList(),
       'verified_image_urls': verifiedUrls.toList(),
+      if (sourceVideoUrls.isNotEmpty)
+        'source_video_urls': sourceVideoUrls.toList(growable: false),
     };
     List<String> invalidPaths = const [];
     Map<String, dynamic>? previous;
@@ -244,6 +266,12 @@ class ProductGenerationService {
         payload: payload,
         maxOutputTokens: 12000,
       );
+      if (reply.filteredImageCount > 0) {
+        final warning =
+            '已自动排除 ${reply.filteredImageCount} 张无法读取或格式不受支持的图片，'
+            '继续使用可识别的素材生成。';
+        if (!warnings.contains(warning)) warnings.add(warning);
+      }
       final content = _responseText(reply.result, resolvedProvider);
       final Object? decoded;
       try {

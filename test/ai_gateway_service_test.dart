@@ -21,6 +21,7 @@ void main() {
               'provider': 'deepseek',
               'model': 'deepseek-flash',
               'requestId': 'request-123',
+              'filteredImageCount': 2,
               'result': {
                 'choices': [
                   {
@@ -46,6 +47,7 @@ void main() {
       expect(captured.headers['Authorization'], 'Bearer test-access');
       expect(captured.body, isNot(contains('sk-')));
       expect(reply.requestId, 'request-123');
+      expect(reply.filteredImageCount, 2);
       expect(reply.result['choices'], isA<List<dynamic>>());
     },
   );

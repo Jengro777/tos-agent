@@ -39,9 +39,19 @@ function openAiRequest(input, maxOutputTokens = 12000) {
   };
 }
 
+const pngBytes = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+
 function mockUpstream() {
   const calls = [];
   globalThis.fetch = async (url, init) => {
+    if (init.headers?.Accept === 'image/*') {
+      return new Response(pngBytes, {
+        headers: { 'Content-Type': 'image/png' },
+      });
+    }
     calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
     return Response.json({ output: [] }, { headers: { 'x-request-id': 'req-1' } });
   };
@@ -50,7 +60,7 @@ function mockUpstream() {
 
 test('forwards text and supplied product images with a 12000 token budget', async () => {
   const calls = mockUpstream();
-  const imageUrl = 'data:image/png;base64,aW1hZ2U=';
+  const imageUrl = 'data:image/png;base64,iVBORw0KGgo=';
   const input = [{
     role: 'user',
     content: [
@@ -153,6 +163,52 @@ test('routes Bailian through the supported Responses endpoint', async () => {
   assert.equal(calls[0].body.temperature, 0.4);
   assert.equal(calls[0].body.instructions, undefined);
   assert.equal(calls[0].body.text.format.type, 'json_schema');
+});
+
+test('filters unreadable images before sending a Qwen request', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    if (init.headers?.Accept === 'image/*') {
+      return new Response(
+        url.includes('broken') ? gifBytes : pngBytes,
+        { headers: { 'Content-Type': 'image/gif' } },
+      );
+    }
+    calls.push({ url, body: JSON.parse(init.body) });
+    return Response.json({ output: [] });
+  };
+  const response = await onRequestPost(context({
+    provider: 'qwen',
+    model: 'qwen4-max',
+    maxOutputTokens: 12000,
+    payload: {
+      input: [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: 'Inspect the supplied product images.' },
+          {
+            type: 'input_image',
+            image_url: 'https://cdn.example.com/broken.jpg',
+          },
+          {
+            type: 'input_image',
+            image_url: 'https://cdn.example.com/valid.jpg',
+          },
+          {
+            type: 'input_image',
+            image_url: 'data:image/gif;base64,R0lGODlh',
+          },
+        ],
+      }],
+    },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+  const content = calls[0].body.input[0].content;
+  assert.equal(content.length, 2);
+  assert.equal(content[1].image_url, 'https://cdn.example.com/valid.jpg');
+  assert.equal((await response.json()).filteredImageCount, 2);
 });
 
 test('rejects malformed image payloads without calling the provider', async () => {
@@ -259,7 +315,7 @@ test('uses model-specific image limits and trims excess media defensively', asyn
 
 test('accepts image bytes above the former text-only request limit', async () => {
   const calls = mockUpstream();
-  const imageUrl = `data:image/jpeg;base64,${'YWFh'.repeat(200000)}`;
+  const imageUrl = `data:image/jpeg;base64,/9j/${'YWFh'.repeat(200000)}`;
   const response = await onRequestPost(context(openAiRequest([{
     role: 'user', content: [{ type: 'input_image', image_url: imageUrl }],
   }])));

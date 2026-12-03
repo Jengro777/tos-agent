@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/file_upload.dart';
 import '../services/material_ingest.dart';
+import '../services/product_material_validation.dart';
 import '../services/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
@@ -44,9 +45,7 @@ class MaterialPanelState extends State<MaterialPanel> {
     super.initState();
     _dropSubscription = watchMaterialDropOrPaste().listen((files) {
       if (!mounted || files.isEmpty) return;
-      setState(() => _uploads.addAll(files));
-      _syncMaterialAvailability();
-      widget.onMessage('已添加 ${files.length} 个素材');
+      _addUploads(files);
     });
   }
 
@@ -62,14 +61,24 @@ class MaterialPanelState extends State<MaterialPanel> {
     setState(() => _isPicking = true);
     final files = await pickUploadFiles(allowTables: true);
     if (!mounted) return;
-    setState(() {
-      _isPicking = false;
-      _uploads.addAll(files);
-    });
-    _syncMaterialAvailability();
-    if (files.isNotEmpty) {
-      widget.onMessage('已添加 ${files.length} 个素材');
+    setState(() => _isPicking = false);
+    _addUploads(files);
+  }
+
+  void _addUploads(List<PickedUpload> files) {
+    if (files.isEmpty) return;
+    final sanitized = sanitizeProductMaterialUploads(files);
+    if (sanitized.uploads.isNotEmpty) {
+      setState(() => _uploads.addAll(sanitized.uploads));
     }
+    _syncMaterialAvailability();
+    final messages = <String>[
+      if (sanitized.uploads.isNotEmpty) '已添加 ${sanitized.uploads.length} 个素材',
+      if (sanitized.removedImages.isNotEmpty)
+        '已自动移除 ${sanitized.removedImages.length} 个不支持的图片'
+            '（${sanitized.removedImages.map((item) => item.name).take(3).join('、')}）',
+    ];
+    if (messages.isNotEmpty) widget.onMessage(messages.join('；'));
   }
 
   void _removeUpload(PickedUpload upload) {

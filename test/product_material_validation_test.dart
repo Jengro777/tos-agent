@@ -10,9 +10,9 @@ void main() {
     () {
       final upload = PickedUpload(
         name: 'nail.png',
-        size: 4,
+        size: 8,
         kind: UploadKind.image,
-        bytes: Uint8List.fromList([137, 80, 78, 71]),
+        bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
       );
       expect(
         hasProductImageMaterial(sourceDescription: '', uploads: [upload]),
@@ -129,5 +129,60 @@ void main() {
   test('deduplicates repeated gallery and description image references', () {
     const url = 'https://cdn.example.com/nail.webp';
     expect(productMaterialImageUrls('<img src="$url"> $url'), [url]);
+  });
+
+  test('removes unsupported or mislabeled local images before upload', () {
+    final sanitized = sanitizeProductMaterialUploads([
+      PickedUpload(
+        name: 'valid.png',
+        size: 8,
+        kind: UploadKind.image,
+        bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
+      ),
+      PickedUpload(
+        name: 'animation.gif',
+        size: 6,
+        kind: UploadKind.image,
+        bytes: Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
+      ),
+      PickedUpload(
+        name: 'mislabeled.jpg',
+        size: 8,
+        kind: UploadKind.image,
+        bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
+      ),
+    ]);
+
+    expect(sanitized.uploads.map((item) => item.name), ['valid.png']);
+    expect(sanitized.removedImages.map((item) => item.name), [
+      'animation.gif',
+      'mislabeled.jpg',
+    ]);
+  });
+
+  test('does not treat unsupported image links or video links as images', () {
+    const source = '''
+<img src="https://cdn.example.com/nail.gif">
+<img src="https://cdn.example.com/nail.avif">
+<video src="https://cdn.example.com/demo.mp4"></video>
+<img src="https://cdn.example.com/valid.webp">
+''';
+    expect(productMaterialImageUrls(source), [
+      'https://cdn.example.com/valid.webp',
+    ]);
+  });
+
+  test('extracts video links from HTML, plain text and structured data', () {
+    const source = '''
+<video src="https://cdn.example.com/demo.mp4?token=1"></video>
+https://cdn.example.com/review.webm
+{"video_url":"https://cdn.example.com/product.mov"}
+''';
+    expect(productMaterialVideoUrls(source).toSet(), {
+      'https://cdn.example.com/demo.mp4?token=1',
+      'https://cdn.example.com/review.webm',
+      'https://cdn.example.com/product.mov',
+    });
+    expect(productMaterialImageUrls(source), isEmpty);
   });
 }

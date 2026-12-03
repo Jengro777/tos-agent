@@ -26,12 +26,14 @@ class AiGatewayReply {
     required this.model,
     required this.result,
     this.requestId,
+    this.filteredImageCount = 0,
   });
 
   final String provider;
   final String model;
   final Map<String, dynamic> result;
   final String? requestId;
+  final int filteredImageCount;
 }
 
 class AiGeneratedImage {
@@ -493,6 +495,7 @@ class AiGatewayService {
       provider: body['provider'] as String? ?? provider,
       model: body['model'] as String? ?? model,
       requestId: body['requestId'] as String?,
+      filteredImageCount: (body['filteredImageCount'] as num?)?.toInt() ?? 0,
       result: result,
     );
   }

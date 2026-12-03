@@ -295,15 +295,15 @@ void main() {
     () async {
       final safe = PickedUpload(
         name: 'plain.png',
-        size: 4,
+        size: 9,
         kind: UploadKind.image,
-        bytes: Uint8List.fromList([137, 80, 78, 71]),
+        bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 1]),
       );
       final unsafe = PickedUpload(
         name: 'label.png',
-        size: 4,
+        size: 9,
         kind: UploadKind.image,
-        bytes: Uint8List.fromList([137, 80, 78, 72]),
+        bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 2]),
       );
       var visionCalls = 0;
       final gateway = _gateway((request) async {

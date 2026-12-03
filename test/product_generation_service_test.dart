@@ -402,6 +402,53 @@ void main() {
     },
   );
 
+  test('automatically retains video links found in source material', () async {
+    late Map<String, dynamic> captured;
+    const videoUrl = 'https://cdn.example.com/source-demo.mp4?token=1';
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        final auditReply = testAiAuditReply(request);
+        if (auditReply != null) return auditReply;
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return _reply({
+          'status': 'completed',
+          'output': [
+            {
+              'type': 'message',
+              'content': [
+                {'type': 'output_text', 'text': jsonEncode(_nailListing())},
+              ],
+            },
+          ],
+        });
+      }),
+    );
+    addTearDown(gateway.close);
+
+    final generated = await ProductGenerationService(gateway: gateway).generate(
+      session: authenticatedTestStore,
+      model: 'gpt-5.1',
+      userPrompt: 'Generate from the product material',
+      sourceDescription: '$_source\n<video src="$videoUrl"></video>',
+      uploads: const [],
+      categories: _categories,
+      brands: _brands,
+    );
+
+    final payload = captured['payload'] as Map;
+    final input = jsonDecode(
+      ((payload['input'] as List).single['content'] as List).first['text']
+          as String,
+    ) as Map;
+    expect(input['source_video_urls'], [videoUrl]);
+    expect(generated.sourceVideoUploads.map((video) => video.previewUrl), [
+      videoUrl,
+    ]);
+    expect(generated.warnings.join('\n'), contains('1 个自动识别的链接'));
+    expect(generated.warnings.join('\n'), contains('不会作为图片发送'));
+  });
+
   test('compacts oversized page HTML before generating', () async {
     late Map<String, dynamic> captured;
     final gateway = AiGatewayService(

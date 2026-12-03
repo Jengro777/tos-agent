@@ -283,6 +283,116 @@ function openAiPayload(payload, model, maxOutputTokens, limits) {
   return result;
 }
 
+function imageFormatFromBytes(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 4) return '';
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
+    return 'jpeg';
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'webp';
+  }
+  return '';
+}
+
+function supportedResponseImageFormat(format) {
+  return ['jpeg', 'png', 'webp'].includes(format);
+}
+
+function dataUrlImageIsSupported(value) {
+  const match = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+    value,
+  );
+  if (!match) return false;
+  try {
+    const prefix = match[1].slice(0, 16);
+    const bytes = Uint8Array.from(atob(prefix), (character) =>
+      character.charCodeAt(0),
+    );
+    return supportedResponseImageFormat(imageFormatFromBytes(bytes));
+  } catch {
+    return false;
+  }
+}
+
+async function remoteImageIsSupported(value) {
+  try {
+    const response = await fetch(value, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: { Accept: 'image/*' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok || !response.body) return false;
+    const reader = response.body.getReader();
+    const first = await reader.read();
+    await reader.cancel();
+    return supportedResponseImageFormat(imageFormatFromBytes(first.value));
+  } catch {
+    return false;
+  }
+}
+
+async function removeUnsupportedResponseImages(input) {
+  if (!Array.isArray(input)) return { input, filteredImageCount: 0 };
+  const inspected = new Map();
+  let filteredImageCount = 0;
+  const messages = [];
+  for (const message of input) {
+    const content = [];
+    for (const part of message.content) {
+      if (part.type !== 'input_image') {
+        content.push(part);
+        continue;
+      }
+      const value = part.image_url;
+      let supported;
+      if (value.startsWith('data:')) {
+        supported = dataUrlImageIsSupported(value);
+      } else {
+        if (!inspected.has(value)) {
+          inspected.set(value, remoteImageIsSupported(value));
+        }
+        supported = await inspected.get(value);
+      }
+      if (supported) {
+        content.push(part);
+      } else {
+        filteredImageCount += 1;
+      }
+    }
+    if (content.length > 0) messages.push({ ...message, content });
+  }
+  return { input: messages, filteredImageCount };
+}
+
 function geminiContentPart(part, counters, limits) {
   if (!isPlainObject(part)) throw new Error('Invalid Gemini content part');
   if (typeof part.text === 'string') {
@@ -700,6 +810,7 @@ async function chat({ request, env }) {
   );
   const limits = inputLimits(provider);
   let upstreamPayload;
+  let filteredImageCount = 0;
   try {
     upstreamPayload =
       provider === 'openai' || provider === 'qwen'
@@ -709,6 +820,13 @@ async function chat({ request, env }) {
         : provider === 'zhipu'
           ? zhipuPayload(body.payload, model, maxOutputTokens, limits)
           : deepSeekPayload(body.payload, model, maxOutputTokens, limits);
+    if (provider === 'openai' || provider === 'qwen') {
+      const filtered = await removeUnsupportedResponseImages(
+        upstreamPayload.input,
+      );
+      upstreamPayload.input = filtered.input;
+      filteredImageCount = filtered.filteredImageCount;
+    }
   } catch (error) {
     return jsonResponse({ error: error.message }, 400);
   }
@@ -764,6 +882,7 @@ async function chat({ request, env }) {
     requestId:
       upstream.headers.get('x-request-id') ??
       upstream.headers.get('x-goog-request-id'),
+    filteredImageCount,
     result,
   });
 }
