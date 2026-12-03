@@ -418,6 +418,7 @@ class AiGatewayService {
 
   final http.Client _client;
   final Uri? _endpoint;
+  final Map<String, Future<AiModelCatalog>> _modelCatalogRequests = {};
   bool _closed = false;
 
   Future<AiGatewayReply> chat({
@@ -932,10 +933,34 @@ class AiGatewayService {
     };
   }
 
-  Future<AiModelCatalog> fetchModelCatalog({
-    required SellerSession session,
-  }) async {
+  Future<AiModelCatalog> fetchModelCatalog({required SellerSession session}) {
     final endpoint = _modelsEndpoint();
+    final requestKey = [
+      endpoint?.toString() ?? '',
+      session.key,
+      session.token.accessToken,
+    ].join('|');
+    final inFlight = _modelCatalogRequests[requestKey];
+    if (inFlight != null) return inFlight;
+
+    late final Future<AiModelCatalog> request;
+    request = () async {
+      try {
+        return await _fetchModelCatalog(session: session, endpoint: endpoint);
+      } finally {
+        if (identical(_modelCatalogRequests[requestKey], request)) {
+          _modelCatalogRequests.remove(requestKey);
+        }
+      }
+    }();
+    _modelCatalogRequests[requestKey] = request;
+    return request;
+  }
+
+  Future<AiModelCatalog> _fetchModelCatalog({
+    required SellerSession session,
+    required Uri? endpoint,
+  }) async {
     if (endpoint == null) {
       throw const AiGatewayException('当前安装包尚未配置 AI 服务地址，无法获取模型列表。');
     }

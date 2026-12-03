@@ -134,7 +134,9 @@ CF_BILLING_API_TOKEN
 ```
 
 `CF_BILLING_API_TOKEN` 仅用于查询 Cloudflare AI Gateway 信用余额；未单独配置时会复用
-`CF_AIG_AUTHORIZATION`。Token 需要具备 AI Gateway Read 权限。
+`CF_AIG_AUTHORIZATION`。Token 需要具备 AI Gateway Read 权限。如果余额显示
+“Cloudflare API 鉴权失败”，应单独配置该 Token；网关调用凭据本身不保证拥有账户级
+余额读取权限。
 
 ## 动态模型目录
 

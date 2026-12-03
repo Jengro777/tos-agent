@@ -82,6 +82,29 @@ test('reports missing balance credentials without failing the endpoint', async (
   assert.match(body.balances.deepseek.message, /DEEPSEEK_API_KEY/);
 });
 
+test('explains Cloudflare API authentication failures', async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('api.cloudflare.com')) {
+      return Response.json({ error: 'Authentication error' }, { status: 401 });
+    }
+    return Response.json({
+      is_available: true,
+      balance_infos: [],
+    });
+  };
+
+  const response = await onRequestGet(context({
+    CF_AIG_ACCOUNT_ID: 'account-id',
+    CF_AIG_AUTHORIZATION: 'gateway-token',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.balances.openai.available, false);
+  assert.match(body.balances.openai.message, /CF_BILLING_API_TOKEN/);
+  assert.match(body.balances.openai.message, /AI Gateway Read/);
+});
+
 test('requires an authenticated seller session', async () => {
   const response = await onRequestGet(context({}, { Authorization: '' }));
   assert.equal(response.status, 401);

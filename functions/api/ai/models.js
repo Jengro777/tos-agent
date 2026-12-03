@@ -502,8 +502,10 @@ async function providerCatalog(env, provider) {
         ...(result.message ? { message: result.message } : {}),
       };
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : `${candidate.source} 查询失败`;
       failures.push(
-        error instanceof Error ? error.message : `${candidate.source} 查询失败`,
+        candidates.length > 1 ? `${candidate.source}：${message}` : message,
       );
     }
   }

@@ -4,6 +4,7 @@ import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/app_version.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
 import 'package:ai_product_publisher/pages/model_page.dart';
+import 'package:ai_product_publisher/pages/product_publisher_page.dart';
 import 'package:ai_product_publisher/services/ai_gateway_service.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/seller_auth_service.dart';
@@ -58,12 +59,11 @@ void main() {
       expect(find.text('AI 智能商品生成'), findsOneWidget);
       expect(find.text('默认模型'), findsOneWidget);
       expect(
-        tester
-            .widget<AppSelect<String>>(
-              find.byKey(const Key('publisher-default-model-select')),
-            )
-            .value,
-        'gpt-5.1',
+        find.descendant(
+          of: find.byKey(const Key('publisher-default-model-select')),
+          matching: find.text('gpt-5.1'),
+        ),
+        findsOneWidget,
       );
       expect(find.text('产品素材'), findsOneWidget);
       expect(
@@ -100,10 +100,6 @@ void main() {
       expect(find.text('OPENAI_API_KEY · 系统默认'), findsWidgets);
       await tester.tap(find.text('gpt-5-mini · OpenAI'));
       await tester.pumpAndSettle();
-      final modelSelector = tester.widget<AppSelect<String>>(
-        find.byKey(const Key('publisher-default-model-select')),
-      );
-      expect(modelSelector.value, 'gpt-5-mini');
       expect(
         find.descendant(
           of: find.byKey(const Key('publisher-default-model-select')),
@@ -121,6 +117,90 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets(
+    'keeps the current OpenAI default when model discovery omits its provider',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final changedModels = <String>[];
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/api/ai/models')) {
+            return http.Response(
+              jsonEncode({
+                'providers': {
+                  'deepseek': {
+                    'provider': 'deepseek',
+                    'available': true,
+                    'source': 'DeepSeek',
+                    'models': [
+                      {
+                        'id': 'deepseek-flash',
+                        'displayName': 'DeepSeek Flash',
+                        'ownedBy': 'deepseek',
+                        'inputModalities': ['text'],
+                        'outputModalities': ['text'],
+                      },
+                    ],
+                  },
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+      addTearDown(gateway.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProductPublisherPage(
+            activeStore: authenticatedTestStore,
+            aiGatewayService: gateway,
+            defaultModel: 'gpt-6.1-sol',
+            onDefaultModelChanged: changedModels.add,
+            merchantApiFactory: (session) => MerchantApiService(
+              session: session,
+              client: MockClient(
+                (request) async =>
+                    _jsonHttpResponse({'code': 0, 'data': <Object>[]}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('publisher-default-model-select')),
+          matching: find.text('gpt-6.1-sol'),
+        ),
+        findsOneWidget,
+      );
+      expect(changedModels, isEmpty);
+
+      await tester.tap(find.byKey(const Key('publisher-default-model-select')));
+      await tester.pumpAndSettle();
+      expect(find.text('gpt-6.1-sol · OpenAI'), findsOneWidget);
+      expect(
+        find.byKey(const Key('publisher-model-provider-tab-0')),
+        findsOneWidget,
+      );
+      expect(find.text('deepseek-flash · 深度求索'), findsNothing);
+      await tester.tap(find.byKey(const Key('publisher-model-provider-tab-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('deepseek-flash · 深度求索'), findsOneWidget);
+    },
+  );
 
   testWidgets('shows required copy on product fields but not login', (
     tester,
@@ -1052,12 +1132,11 @@ void main() {
     await tester.tap(find.byKey(const Key('sidebar-nav-0')));
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<AppSelect<String>>(
-            find.byKey(const Key('publisher-default-model-select')),
-          )
-          .value,
-      'gpt-5-mini',
+      find.descendant(
+        of: find.byKey(const Key('publisher-default-model-select')),
+        matching: find.text('gpt-5-mini'),
+      ),
+      findsOneWidget,
     );
 
     await tester.tap(find.byKey(const Key('sidebar-nav-2')));
@@ -1251,12 +1330,17 @@ void main() {
           home: ModelPage(
             activeStore: authenticatedTestStore,
             aiGatewayService: gateway,
-            defaultModel: '',
+            defaultModel: 'gpt-6.1-sol',
           ),
         ),
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('gpt-6.1-sol'), findsOneWidget);
+      expect(
+        find.byKey(const Key('refresh-model-balance-managed-fallback')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('unavailable-model-provider-openai')),
         findsOneWidget,
@@ -1266,9 +1350,12 @@ void main() {
         find.text('Country, region, or territory not supported'),
         findsOneWidget,
       );
-      expect(find.text('系统托管'), findsNWidgets(2));
+      expect(find.text('系统托管'), findsNWidgets(3));
 
       openAiAvailable = true;
+      await tester.ensureVisible(
+        find.byKey(const Key('refresh-unavailable-model-provider-openai')),
+      );
       await tester.tap(
         find.byKey(const Key('refresh-unavailable-model-provider-openai')),
       );

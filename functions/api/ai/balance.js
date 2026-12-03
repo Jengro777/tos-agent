@@ -101,10 +101,14 @@ async function cloudflareBalance(env) {
       balances: [{ currency: 'USD', amount: cents / 100 }],
     };
   } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Cloudflare 余额查询失败';
     return unavailable(
       provider,
       source,
-      error instanceof Error ? error.message : 'Cloudflare 余额查询失败',
+      /authentication|unauthorized|forbidden/i.test(message)
+        ? 'Cloudflare API 鉴权失败；请配置具备 AI Gateway Read 权限的 CF_BILLING_API_TOKEN'
+        : message,
     );
   }
 }

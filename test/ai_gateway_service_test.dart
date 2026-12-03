@@ -180,6 +180,48 @@ void main() {
     expect(catalog.providerForModel('deepseek-flash'), 'deepseek');
   });
 
+  test('shares one model catalog request across pages', () async {
+    var requestCount = 0;
+    final service = AiGatewayService(
+      endpoint: Uri.parse('https://tos-agent.pages.dev/api/ai/chat'),
+      client: MockClient((_) async {
+        requestCount++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return http.Response(
+          jsonEncode({
+            'providers': {
+              'openai': {
+                'available': true,
+                'source': 'AI Gateway BYOK',
+                'models': [
+                  {
+                    'id': 'gpt-6.1-sol',
+                    'displayName': 'GPT-6.1 Sol',
+                    'ownedBy': 'openai',
+                    'inputModalities': ['text'],
+                    'outputModalities': ['text'],
+                  },
+                ],
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    final catalogs = await Future.wait([
+      service.fetchModelCatalog(session: authenticatedTestStore),
+      service.fetchModelCatalog(session: authenticatedTestStore),
+    ]);
+
+    expect(requestCount, 1);
+    expect(catalogs[0].modelsFor('openai').single.id, 'gpt-6.1-sol');
+    expect(identical(catalogs[0], catalogs[1]), isTrue);
+  });
+
   test('loads Qwen models with a caller-supplied Bailian key', () async {
     late http.Request captured;
     final service = AiGatewayService(

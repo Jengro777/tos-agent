@@ -99,9 +99,11 @@ class _ModelPageState extends State<ModelPage> {
         .where((model) => !model.managed)
         .toList(growable: false);
     final managedModels = <_ModelConfig>[];
+    final availableModelNames = <String>{};
     for (final (provider, supplier) in providers) {
       final available = catalog.modelsFor(provider);
       if (available.isEmpty) continue;
+      availableModelNames.addAll(available.map((model) => model.id));
       final preferred = widget.defaultModel.trim();
       final modelName = available.any((model) => model.id == preferred)
           ? preferred
@@ -121,6 +123,33 @@ class _ModelPageState extends State<ModelPage> {
         ),
       );
     }
+    final preferred = widget.defaultModel.trim();
+    final hasUserDefault = userModels.any(
+      (model) => model.modelName == preferred,
+    );
+    if (preferred.isNotEmpty &&
+        !availableModelNames.contains(preferred) &&
+        !hasUserDefault) {
+      final supplier = _managedSupplierForModel(preferred);
+      final providerState = supplier.providerKey == null
+          ? null
+          : catalog.providers[supplier.providerKey];
+      if (providerState?.available != true) {
+        managedModels.insert(
+          0,
+          _ModelConfig(
+            id: 'managed-fallback',
+            supplier: supplier,
+            modelName: preferred,
+            availableModels: [preferred],
+            apiKey: '',
+            managed: true,
+            credentialLabel: '系统默认',
+            isDefault: false,
+          ),
+        );
+      }
+    }
     String? matchedDefault;
     for (final model in managedModels) {
       if (model.modelName == widget.defaultModel.trim()) {
@@ -130,7 +159,9 @@ class _ModelPageState extends State<ModelPage> {
     }
     final selectedDefault =
         matchedDefault ??
-        (managedModels.isEmpty
+        (hasUserDefault
+            ? preferred
+            : managedModels.isEmpty
             ? widget.defaultModel
             : managedModels.first.modelName);
     final nextModels = [
@@ -2114,6 +2145,19 @@ enum _ModelSupplier {
 }
 
 List<_ModelSupplier> get _selectableSuppliers => _ModelSupplier.values;
+
+_ModelSupplier _managedSupplierForModel(String modelName) {
+  final normalized = modelName.trim().toLowerCase();
+  if (normalized.startsWith('deepseek')) return _ModelSupplier.deepSeek;
+  if (normalized.startsWith('qwen') || normalized.startsWith('qvq')) {
+    return _ModelSupplier.qwen;
+  }
+  if (normalized.startsWith('glm-') || normalized.startsWith('cogview')) {
+    return _ModelSupplier.zhipu;
+  }
+  if (normalized.startsWith('gemini-')) return _ModelSupplier.gemini;
+  return _ModelSupplier.openAi;
+}
 
 List<_ModelCapability> _modelCapabilities(
   _ModelSupplier supplier,

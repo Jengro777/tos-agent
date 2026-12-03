@@ -114,9 +114,13 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
   @override
   void didUpdateWidget(covariant ProductPublisherPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.defaultModel != oldWidget.defaultModel &&
-        _modelOptions.any((option) => option.model == widget.defaultModel)) {
-      _defaultModel = widget.defaultModel;
+    if (widget.defaultModel != oldWidget.defaultModel) {
+      final selected = widget.defaultModel.trim();
+      _defaultModel = selected;
+      if (selected.isNotEmpty &&
+          !_modelOptions.any((option) => option.model == selected)) {
+        _modelOptions = [_fallbackModelOption(selected), ..._modelOptions];
+      }
     }
     if (widget.activeStore?.key != oldWidget.activeStore?.key ||
         widget.activeStore?.token.accessToken !=
@@ -155,7 +159,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     try {
       final catalog = await _aiGateway.fetchModelCatalog(session: store);
       if (!mounted || run != _modelCatalogRun) return;
-      final options = [
+      final options = <_PublisherModelOption>[
         for (final model in catalog.models)
           _PublisherModelOption(
             model: model.id,
@@ -177,20 +181,26 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
             },
           ),
       ];
-      if (options.isEmpty && widget.defaultModel.trim().isNotEmpty) {
-        options.add(_fallbackModelOption(widget.defaultModel.trim()));
+      final selected = _defaultModel.trim();
+      if (selected.isNotEmpty &&
+          !options.any((option) => option.model == selected)) {
+        // A provider can be temporarily absent from model discovery even while
+        // its configured default model is still callable. Never silently
+        // replace the user's default with the first model from another provider.
+        options.insert(0, _fallbackModelOption(selected));
       }
-      var selected = _defaultModel;
-      if (!options.any((option) => option.model == selected)) {
-        selected = options.isEmpty ? '' : options.first.model;
-      }
+      final nextDefault = selected.isNotEmpty
+          ? selected
+          : options.isEmpty
+          ? ''
+          : options.first.model;
       setState(() {
         _modelOptions = options;
-        _defaultModel = selected;
+        _defaultModel = nextDefault;
         _isLoadingModels = false;
       });
-      if (selected.isNotEmpty && selected != widget.defaultModel) {
-        widget.onDefaultModelChanged?.call(selected);
+      if (nextDefault.isNotEmpty && nextDefault != widget.defaultModel) {
+        widget.onDefaultModelChanged?.call(nextDefault);
       }
     } on Object catch (error) {
       if (!mounted || run != _modelCatalogRun) return;
@@ -1522,25 +1532,10 @@ class _DefaultModelSelector extends StatelessWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: 190,
-            child: AppSelect<String>(
-              key: const Key('publisher-default-model-select'),
+            child: _ModelPickerTrigger(
+              options: options,
               value: value,
-              small: true,
-              items: [
-                for (var index = 0; index < options.length; index++)
-                  DropdownMenuItem(
-                    key: Key('publisher-default-model-option-$index'),
-                    value: options[index].model,
-                    child: _PublisherModelOptionLabel(option: options[index]),
-                  ),
-              ],
-              selectedItemBuilder: (context) => [
-                for (final option in options)
-                  _PublisherSelectedModelLabel(option: option),
-              ],
-              onChanged: (model) {
-                if (model != null) onChanged(model);
-              },
+              onChanged: onChanged,
             ),
           ),
         ],
@@ -1549,48 +1544,450 @@ class _DefaultModelSelector extends StatelessWidget {
     if (width >= 760) {
       return SizedBox(
         width: 180,
-        child: AppSelect<String>(
-          key: const Key('publisher-default-model-select'),
+        child: _ModelPickerTrigger(
+          options: options,
           value: value,
-          small: true,
-          items: [
-            for (final option in options)
-              DropdownMenuItem(
-                value: option.model,
-                child: _PublisherModelOptionLabel(option: option),
-              ),
-          ],
-          selectedItemBuilder: (context) => [
-            for (final option in options)
-              _PublisherSelectedModelLabel(option: option),
-          ],
-          onChanged: (model) {
-            if (model != null) onChanged(model);
-          },
+          onChanged: onChanged,
         ),
       );
     }
-    return PopupMenuButton<String>(
-      key: const Key('publisher-default-model-menu'),
+    return IconButton(
+      key: const Key('publisher-default-model-select'),
       tooltip: '选择默认模型',
-      initialValue: value,
-      onSelected: onChanged,
-      color: Colors.white,
-      surfaceTintColor: Colors.white,
+      onPressed: () => _openPublisherModelPicker(
+        context,
+        options: options,
+        value: value,
+        onChanged: onChanged,
+      ),
       icon: const Icon(
         Icons.memory_outlined,
         size: 19,
         color: AppColors.textSecondary,
       ),
-      itemBuilder: (context) => [
-        for (final option in options)
-          PopupMenuItem(
-            value: option.model,
-            child: _PublisherModelOptionLabel(option: option),
-          ),
-      ],
     );
   }
+}
+
+class _ModelPickerTrigger extends StatelessWidget {
+  const _ModelPickerTrigger({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<_PublisherModelOption> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = options.firstWhere(
+      (option) => option.model == value,
+      orElse: () => options.first,
+    );
+    return Tooltip(
+      message: '${selected.provider} · ${selected.credential}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('publisher-default-model-select'),
+          onTap: () => _openPublisherModelPicker(
+            context,
+            options: options,
+            value: value,
+            onChanged: onChanged,
+          ),
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.lock_outline_rounded,
+                  size: 12,
+                  color: AppColors.green600,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    selected.model,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textStrong,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: AppColors.textFaint,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _openPublisherModelPicker(
+  BuildContext context, {
+  required List<_PublisherModelOption> options,
+  required String value,
+  required ValueChanged<String> onChanged,
+}) async {
+  final selected = await showDialog<String>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.36),
+    builder: (context) =>
+        _PublisherModelPickerDialog(options: options, initialValue: value),
+  );
+  if (selected != null) onChanged(selected);
+}
+
+class _PublisherModelPickerDialog extends StatefulWidget {
+  const _PublisherModelPickerDialog({
+    required this.options,
+    required this.initialValue,
+  });
+
+  final List<_PublisherModelOption> options;
+  final String initialValue;
+
+  @override
+  State<_PublisherModelPickerDialog> createState() =>
+      _PublisherModelPickerDialogState();
+}
+
+class _PublisherModelPickerDialogState
+    extends State<_PublisherModelPickerDialog> {
+  late final List<_PublisherModelProviderGroup> _groups;
+  late int _selectedGroupIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _groups = [];
+    for (final option in widget.options) {
+      final index = _groups.indexWhere(
+        (group) => group.provider == option.provider,
+      );
+      if (index < 0) {
+        _groups.add(
+          _PublisherModelProviderGroup(
+            provider: option.provider,
+            options: [option],
+          ),
+        );
+      } else {
+        _groups[index].options.add(option);
+      }
+    }
+    _selectedGroupIndex = _groups.indexWhere(
+      (group) =>
+          group.options.any((option) => option.model == widget.initialValue),
+    );
+    if (_selectedGroupIndex < 0) _selectedGroupIndex = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final dialogWidth = (size.width - 32).clamp(280.0, 560.0).toDouble();
+    final dialogHeight = (size.height - 72).clamp(360.0, 620.0).toDouble();
+    final selectedGroup = _groups[_selectedGroupIndex];
+    return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 36),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 14, 12),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '选择默认模型',
+                          style: TextStyle(
+                            color: AppColors.gray800,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 3),
+                        Text(
+                          '按服务商切换，选择用于商品生成的模型',
+                          style: TextStyle(
+                            color: AppColors.textFaint,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('publisher-model-picker-close'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: '关闭',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 19,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.gray100),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Row(
+                children: [
+                  for (var index = 0; index < _groups.length; index++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        right: index == _groups.length - 1 ? 0 : 8,
+                      ),
+                      child: _PublisherModelProviderTab(
+                        key: Key('publisher-model-provider-tab-$index'),
+                        group: _groups[index],
+                        selected: index == _selectedGroupIndex,
+                        onTap: () {
+                          setState(() => _selectedGroupIndex = index);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.separated(
+                key: ValueKey(selectedGroup.provider),
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+                itemCount: selectedGroup.options.length,
+                separatorBuilder: (context, index) => const SizedBox(height: 6),
+                itemBuilder: (context, index) {
+                  final option = selectedGroup.options[index];
+                  return _PublisherModelChoice(
+                    key: Key('publisher-default-model-option-$index'),
+                    option: option,
+                    selected: option.model == widget.initialValue,
+                    onTap: () => Navigator.of(context).pop(option.model),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PublisherModelProviderGroup {
+  _PublisherModelProviderGroup({required this.provider, required this.options});
+
+  final String provider;
+  final List<_PublisherModelOption> options;
+}
+
+class _PublisherModelProviderTab extends StatelessWidget {
+  const _PublisherModelProviderTab({
+    super.key,
+    required this.group,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _PublisherModelProviderGroup group;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.purple50 : AppColors.gray50,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? AppColors.purple100 : AppColors.gray100,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                group.provider,
+                style: TextStyle(
+                  color: selected
+                      ? AppColors.purple700
+                      : AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: selected ? Colors.white : AppColors.gray100,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${group.options.length}',
+                  style: TextStyle(
+                    color: selected ? AppColors.purple600 : AppColors.textFaint,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PublisherModelChoice extends StatelessWidget {
+  const _PublisherModelChoice({
+    super.key,
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _PublisherModelOption option;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.purple50 : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? AppColors.purple100 : AppColors.gray100,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: selected ? Colors.white : AppColors.gray50,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? AppColors.purple100 : AppColors.gray100,
+                  ),
+                ),
+                child: Icon(
+                  _providerIcon(option.provider),
+                  size: 16,
+                  color: selected
+                      ? AppColors.purple600
+                      : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${option.model} · ${option.provider}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textStrong,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      option.credential,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textFaint,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (selected)
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: AppColors.purple600,
+                )
+              else
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: AppColors.textFaint,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData _providerIcon(String provider) {
+  return switch (provider) {
+    'OpenAI' => Icons.blur_circular_rounded,
+    '千问' => Icons.auto_awesome_rounded,
+    '深度求索' => Icons.psychology_alt_outlined,
+    '智谱' => Icons.auto_awesome_motion_rounded,
+    'Gemini' => Icons.auto_awesome_rounded,
+    _ => Icons.hub_outlined,
+  };
 }
 
 class _PublisherModelOption {
@@ -1603,75 +2000,6 @@ class _PublisherModelOption {
   final String model;
   final String provider;
   final String credential;
-}
-
-class _PublisherModelOptionLabel extends StatelessWidget {
-  const _PublisherModelOptionLabel({required this.option});
-
-  final _PublisherModelOption option;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${option.model} · ${option.provider}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.textStrong,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 1),
-        Text(
-          option.credential,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: AppColors.textFaint, fontSize: 9),
-        ),
-      ],
-    );
-  }
-}
-
-class _PublisherSelectedModelLabel extends StatelessWidget {
-  const _PublisherSelectedModelLabel({required this.option});
-
-  final _PublisherModelOption option;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: '${option.provider} · ${option.credential}',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              option.model,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textStrong,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          const SizedBox(width: 5),
-          const Icon(
-            Icons.lock_outline_rounded,
-            size: 12,
-            color: AppColors.green600,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _GenerationCapabilityDialog extends StatelessWidget {
