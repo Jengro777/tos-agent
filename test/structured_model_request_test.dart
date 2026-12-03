@@ -16,7 +16,29 @@ void main() {
     expect(request.payload['response_format'], {'type': 'json_object'});
     final messages = request.payload['messages'] as List;
     expect(messages.first['content'], contains('JSON Schema'));
-    expect(messages.first['content'], contains('"oneOf"'));
+    expect(messages.first['content'], contains('"anyOf"'));
+  });
+
+  test('publish schema keeps its root a plain object', () {
+    expect(publishProductResponseJsonSchema['type'], 'object');
+    for (final forbidden in const [
+      'oneOf',
+      'anyOf',
+      'allOf',
+      'enum',
+      'const',
+      'not',
+    ]) {
+      expect(
+        publishProductResponseJsonSchema,
+        isNot(contains(forbidden)),
+        reason: '$forbidden is not allowed at the response schema root',
+      );
+    }
+    final properties =
+        publishProductResponseJsonSchema['properties'] as Map<String, dynamic>;
+    final listing = properties['listing'] as Map<String, dynamic>;
+    expect(listing['anyOf'], isA<List>());
   });
 
   test('OpenAI request locks Responses text.format to json_schema', () {

@@ -463,7 +463,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     } on Object catch (error) {
       if (!isCurrent()) return;
       setState(() => _isAnalyzing = false);
-      _showMessage('商品生成失败：$error');
+      _showGenerationError(error);
     }
   }
 
@@ -922,6 +922,35 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
           ),
         ),
       );
+  }
+
+  void _showGenerationError(Object error) {
+    final message = error.toString();
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        barrierColor: Colors.black.withValues(alpha: 0.44),
+        builder: (dialogContext) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            key: const Key('product-generation-error-dialog'),
+            title: const Text('商品生成失败'),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SingleChildScrollView(child: SelectableText(message)),
+            ),
+            actions: [
+              TextButton(
+                key: const Key('product-generation-error-close'),
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadMerchantCatalog() {

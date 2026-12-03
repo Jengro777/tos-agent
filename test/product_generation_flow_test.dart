@@ -306,13 +306,31 @@ void main() {
       expect(_snapshot(tester).productName, 'Saved nail product');
       expect(_snapshot(tester).title, 'My saved nail title');
       expect(_snapshot(tester).skus, isEmpty);
-      expect(find.textContaining('商品生成失败：'), findsOneWidget);
+      expect(
+        find.byKey(const Key('product-generation-error-dialog')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('publisher-message')), findsNothing);
+      expect(find.text('商品生成失败'), findsOneWidget);
+      expect(find.textContaining('Upstream unavailable'), findsOneWidget);
       expect(find.text('AI 分析已完成'), findsNothing);
       expect(
         tester
             .widget<AiWorkspacePanel>(find.byType(AiWorkspacePanel))
             .isAnalysisComplete,
         isFalse,
+      );
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('product-generation-error-dialog')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('product-generation-error-close')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('product-generation-error-dialog')),
+        findsNothing,
       );
     },
   );
@@ -493,7 +511,10 @@ http.Response _modelReply(Map<String, dynamic> listing) => _jsonResponse({
       {
         'type': 'message',
         'content': [
-          {'type': 'output_text', 'text': jsonEncode(listing)},
+          {
+            'type': 'output_text',
+            'text': jsonEncode({'listing': listing}),
+          },
         ],
       },
     ],

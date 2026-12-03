@@ -254,7 +254,8 @@ class ProductGenerationService {
       if (decoded is! Map<String, dynamic>) {
         throw const AiGatewayException('AI 返回的商品信息必须是 JSON 对象');
       }
-      final sanitized = _verifiedImagesOnly(decoded, verifiedUrls);
+      final listing = _unwrapProductResponse(decoded);
+      final sanitized = _verifiedImagesOnly(listing, verifiedUrls);
       invalidPaths = ProductOutputPolicy.violations(sanitized);
       if (invalidPaths.isEmpty) {
         invalidPaths = await ProductCopyLanguageService(gateway: gateway)
@@ -315,6 +316,13 @@ class ProductGenerationService {
       '商品文案英文校验未通过，已阻止回填。请重试（${invalidPaths.join(', ')}）',
     );
   }
+}
+
+Map<String, dynamic> _unwrapProductResponse(Map<String, dynamic> response) {
+  if (response['product_type'] != null) return response;
+  final listing = response['listing'];
+  if (listing is Map) return listing.cast<String, dynamic>();
+  return response;
 }
 
 StructuredModelProvider _provider(String model, {String? provider}) {

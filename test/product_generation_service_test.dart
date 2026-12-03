@@ -176,60 +176,69 @@ void main() {
     },
   );
 
-  test('OpenAI receives actual image bytes and parses output text', () async {
-    late Map<String, dynamic> captured;
-    final gateway = AiGatewayService(
-      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
-      client: MockClient((request) async {
-        final auditReply = testAiAuditReply(request);
-        if (auditReply != null) return auditReply;
-        captured = jsonDecode(request.body) as Map<String, dynamic>;
-        return _reply({
-          'status': 'completed',
-          'output': [
-            {
-              'type': 'message',
-              'content': [
-                {'type': 'output_text', 'text': jsonEncode(_nailListing())},
-              ],
-            },
-          ],
-        });
-      }),
-    );
-    addTearDown(gateway.close);
-    final imageBytes = Uint8List.fromList([137, 80, 78, 71]);
+  test(
+    'OpenAI parses the object-wrapped listing and receives image bytes',
+    () async {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          final auditReply = testAiAuditReply(request);
+          if (auditReply != null) return auditReply;
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return _reply({
+            'status': 'completed',
+            'output': [
+              {
+                'type': 'message',
+                'content': [
+                  {
+                    'type': 'output_text',
+                    'text': jsonEncode({'listing': _nailListing()}),
+                  },
+                ],
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(gateway.close);
+      final imageBytes = Uint8List.fromList([137, 80, 78, 71]);
 
-    final generated = await ProductGenerationService(gateway: gateway).generate(
-      session: authenticatedTestStore,
-      model: 'gpt-5.1',
-      userPrompt: 'Use the reference image',
-      sourceDescription: _source,
-      uploads: [
-        PickedUpload(
-          name: 'nail.png',
-          size: imageBytes.length,
-          kind: UploadKind.image,
-          bytes: imageBytes,
-          previewUrl: 'blob:browser-local',
-        ),
-      ],
-      categories: _categories,
-      brands: _brands,
-    );
+      final generated = await ProductGenerationService(gateway: gateway)
+          .generate(
+            session: authenticatedTestStore,
+            model: 'gpt-5.1',
+            userPrompt: 'Use the reference image',
+            sourceDescription: _source,
+            uploads: [
+              PickedUpload(
+                name: 'nail.png',
+                size: imageBytes.length,
+                kind: UploadKind.image,
+                bytes: imageBytes,
+                previewUrl: 'blob:browser-local',
+              ),
+            ],
+            categories: _categories,
+            brands: _brands,
+          );
 
-    expect(captured['provider'], 'openai');
-    final payload = captured['payload'] as Map;
-    final input = payload['input'] as List;
-    final parts = input.single['content'] as List;
-    final imageUrls = parts
-        .where((part) => part['type'] == 'input_image')
-        .map((part) => part['image_url']);
-    expect(parts.first['type'], 'input_text');
-    expect(imageUrls, contains('data:image/png;base64,iVBORw=='));
-    expect(imageUrls, contains(_imageUrl));
-    expect(generated.product.skus, hasLength(5));
-  });
+      expect(captured['provider'], 'openai');
+      final payload = captured['payload'] as Map;
+      final input = payload['input'] as List;
+      final parts = input.single['content'] as List;
+      final imageUrls = parts
+          .where((part) => part['type'] == 'input_image')
+          .map((part) => part['image_url']);
+      expect(parts.first['type'], 'input_text');
+      expect(imageUrls, contains('data:image/png;base64,iVBORw=='));
+      expect(imageUrls, contains(_imageUrl));
+      expect(generated.product.skus, hasLength(5));
+      expect(generated.json['product_type'], 'multi');
+      expect(generated.json.containsKey('listing'), isFalse);
+    },
+  );
 
   test(
     'uses the OpenAI image capacity instead of a global 20-image cap',

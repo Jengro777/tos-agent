@@ -83,7 +83,7 @@ void main() {
     await tester.tap(find.byKey(const Key('prompt-response-json-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('prompt-response-json')), findsOneWidget);
-    expect(find.textContaining('"oneOf"'), findsOneWidget);
+    expect(find.textContaining('"anyOf"'), findsOneWidget);
     await tester.tap(find.byKey(const Key('prompt-response-json-toggle')));
     await tester.pumpAndSettle();
 
