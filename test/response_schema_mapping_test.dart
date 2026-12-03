@@ -164,4 +164,62 @@ void main() {
     expect(product.mediaImageUrls, ['https://cdn.example.com/main.jpg']);
     expect(product.detailImageUrls, ['https://cdn.example.com/detail.jpg']);
   });
+
+  test('design variants map aliases into visible SKU values and codes', () {
+    final generated = GeneratedProduct.fromJson(
+      {
+        'product_type': 'multi',
+        'product_name': 'Christmas Snowflake Nail Stickers',
+        'parent_sku': 'TH-SERIES',
+        'brand': 'SoundMax',
+        'brand_id': '7',
+        'category': 'Wireless Headphones',
+        'category_id': '44',
+        'variant_type': 'design_only',
+        'variant_dimensions': {
+          'designs': ['Christmas mix', 'Silver snowflake'],
+        },
+        'base_specifications': {'size': '85 x 100 mm'},
+        'attributes': <String, dynamic>{},
+        'price_range': {'sale_CNY_min': 0.95, 'sale_CNY_max': 0.95},
+        'variants': [
+          {
+            'sku_code': 'TH-1678',
+            'design_name': 'Christmas mix',
+            'size': '85 x 100 mm',
+            'price': 0.95,
+            'stock': 12,
+            'picture': 'https://cdn.example.com/main.jpg',
+          },
+          {
+            'style_code': 'TH-1679',
+            'style': 'Silver snowflake',
+            'size': '85 x 100 mm',
+            'price': 0.95,
+            'image': 'https://cdn.example.com/detail.jpg',
+          },
+        ],
+        'description': _description(),
+        'carousel_images': <Object>[],
+        'detail_images': <Object>[],
+        'meta_info': {'tags': <Object>[]},
+      },
+      categories: _categories,
+      brands: _brands,
+      sourceImageUrls: _imageUrls,
+    );
+
+    expect(generated.product.skus.map((sku) => sku.code), [
+      'TH-1678',
+      'TH-1679',
+    ]);
+    expect(generated.product.skus.map((sku) => sku.combination), [
+      'Christmas mix / 85 x 100 mm',
+      'Silver snowflake / 85 x 100 mm',
+    ]);
+    expect(generated.product.skus.first.price, 0.95);
+    expect(generated.product.skus.first.stock, 12);
+    expect(generated.product.skus.first.picture, _imageUrls.first);
+    expect(generated.product.skus.last.picture, _imageUrls.last);
+  });
 }

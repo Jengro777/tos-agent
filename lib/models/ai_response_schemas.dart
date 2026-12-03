@@ -103,13 +103,24 @@ const publishProductResponseJsonSchema = <String, dynamic>{
             },
             'variant_type': {
               'type': 'string',
-              'enum': ['color_only', 'size_only', 'color_and_size'],
+              'enum': [
+                'design_only',
+                'color_only',
+                'size_only',
+                'design_and_size',
+                'color_and_size',
+                'design_color_and_size',
+              ],
             },
             'variant_dimensions': _englishObjectSchema,
             'base_specifications': _englishObjectSchema,
             'attributes': _englishObjectSchema,
             'price_range': _englishObjectSchema,
-            'variants': {'type': 'array', 'items': _englishObjectSchema},
+            'variants': {
+              'type': 'array',
+              'minItems': 1,
+              'items': _publishVariantSchema,
+            },
             'description': _publishDescriptionSchema,
             'carousel_images': _publishImageArraySchema,
             'detail_images': _publishDetailImageArraySchema,
@@ -161,6 +172,44 @@ const _englishCopySchema = <String, dynamic>{
 const _englishObjectSchema = <String, dynamic>{
   'type': 'object',
   'description': 'All generated field names and textual values must be in English; retain factual identifiers only as identifiers.',
+};
+
+const _publishVariantSchema = <String, dynamic>{
+  'type': 'object',
+  'additionalProperties': false,
+  'required': [
+    'child_sku',
+    'variant',
+    'color',
+    'size',
+    'sale_CNY',
+    'stock',
+    'image_url',
+  ],
+  'properties': {
+    'child_sku': {
+      'type': 'string',
+      'description': 'The exact source SKU code, style code, or model code.',
+    },
+    'variant': {
+      'type': 'string',
+      'description': 'The visible design, style, pattern, color, or size value that distinguishes this SKU, in English. Empty only when another variant field carries the value.',
+    },
+    'color': _englishCopySchema,
+    'size': _englishCopySchema,
+    'sale_CNY': {
+      'type': ['number', 'null'],
+      'description': 'Verified CNY sale price, or null when unknown.',
+    },
+    'stock': {
+      'type': ['number', 'null'],
+      'description': 'Verified stock for this SKU, or null when unknown.',
+    },
+    'image_url': {
+      'type': 'string',
+      'description': 'A verified source image URL for this SKU, or an empty string when none is known.',
+    },
+  },
 };
 
 const _publishDescriptionSchema = <String, dynamic>{

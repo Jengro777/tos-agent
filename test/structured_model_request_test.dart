@@ -41,6 +41,29 @@ void main() {
     expect(listing['anyOf'], isA<List>());
   });
 
+  test('publish schema requires canonical fields for design variants', () {
+    final properties =
+        publishProductResponseJsonSchema['properties'] as Map<String, dynamic>;
+    final listing = properties['listing'] as Map<String, dynamic>;
+    final branches = listing['anyOf'] as List;
+    final multi = branches.last as Map<String, dynamic>;
+    final multiProperties = multi['properties'] as Map<String, dynamic>;
+    final variantType = multiProperties['variant_type'] as Map<String, dynamic>;
+    final variants = multiProperties['variants'] as Map<String, dynamic>;
+    final item = variants['items'] as Map<String, dynamic>;
+
+    expect(variantType['enum'], contains('design_only'));
+    expect(item['required'], [
+      'child_sku',
+      'variant',
+      'color',
+      'size',
+      'sale_CNY',
+      'stock',
+      'image_url',
+    ]);
+  });
+
   test('OpenAI request locks Responses text.format to json_schema', () {
     final request = StructuredModelRequestBuilder.build(
       provider: StructuredModelProvider.openAi,

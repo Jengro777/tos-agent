@@ -313,6 +313,40 @@ void main() {
     expect(product.skus, hasLength(5));
   });
 
+  testWidgets('design variant aliases fill visible SKU specification rows', (
+    tester,
+  ) async {
+    _setView(tester);
+    final listing = _nailListing();
+    listing['variant_type'] = 'design_only';
+    listing['variants'] = [
+      for (var index = 0; index < _styles.length; index++)
+        {
+          'sku_code': _styles[index],
+          'design_name': 'Snowflake design ${index + 1}',
+          'size': '85*100mm',
+          'price': 0.95,
+          'stock': index == 0 ? 29871 : null,
+        },
+    ];
+    final gateway = _gateway((_) async => _modelReply(listing));
+    addTearDown(gateway.close);
+    await tester.pumpWidget(_host(gateway));
+    await tester.pumpAndSettle();
+
+    await _startGeneration(tester);
+    await tester.pumpAndSettle();
+
+    final product = _snapshot(tester);
+    expect(product.skus.map((sku) => sku.code), _styles);
+    expect(
+      product.skus.map((sku) => sku.combination),
+      everyElement(contains('Snowflake design')),
+    );
+    expect(product.skus.map((sku) => sku.price), everyElement(0.95));
+    expect(find.text('Snowflake design 1'), findsOneWidget);
+  });
+
   testWidgets('refreshes platform categories before every generation', (
     tester,
   ) async {

@@ -561,7 +561,7 @@ full_description：
 "brand_id": "string",
 "category": "string",
 "category_id": "string",
-"variant_type": "color_only|size_only|color_and_size",
+"variant_type": "design_only|color_only|size_only|design_and_size|color_and_size|design_color_and_size",
 "variant_dimensions": {
 "colors": [
 {
@@ -607,19 +607,12 @@ full_description：
 "variants": [
 {
 "child_sku": "string",
+"variant": "string",
 "color": "string",
-"color_hex": "#000000",
 "size": "string",
-"dimension": {
-"length_cm": 0,
-"width_cm": 0,
-"height_cm": 0
-},
-"weight_kg": 0.0,
-"original_CNY": 0,
 "sale_CNY": 0,
-"image_url": "string",
-"upc": "string"
+"stock": 0,
+"image_url": "string"
 }
 ],
 "description": {

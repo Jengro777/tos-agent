@@ -73,10 +73,33 @@ class GeneratedProduct {
         skus.add(
           MerchantSkuDraft(
             combination: _combination(variant),
-            price: _number(variant['sale_CNY']),
-            stock: _number(variant['stock']),
-            code: _text(variant['child_sku']),
-            picture: _verifiedImageUrl(variant['image_url'], sourceImageUrls),
+            price: _number(
+              _firstValue(variant, const [
+                'sale_CNY',
+                'sale_price',
+                'salePrice',
+                'price',
+              ]),
+            ),
+            stock: _number(_firstValue(variant, const ['stock', 'quantity'])),
+            code: _firstReference(variant, const [
+              'child_sku',
+              'sku',
+              'sku_code',
+              'skuCode',
+              'style_code',
+              'styleCode',
+              'code',
+            ]),
+            picture: _verifiedImageUrl(
+              _firstValue(variant, const [
+                'image_url',
+                'imageUrl',
+                'picture',
+                'image',
+              ]),
+              sourceImageUrls,
+            ),
           ),
         );
       }
@@ -174,6 +197,24 @@ String _referenceId(Object? value) =>
 String _normalize(String value) =>
     value.trim().toLowerCase().replaceAll(RegExp(r'\s*>\s*'), '>');
 
+Object? _firstValue(Map<String, dynamic> values, List<String> keys) {
+  for (final key in keys) {
+    final value = values[key];
+    if (value is String ? value.trim().isNotEmpty : value != null) {
+      return value;
+    }
+  }
+  return null;
+}
+
+String _firstReference(Map<String, dynamic> values, List<String> keys) {
+  for (final key in keys) {
+    final value = _referenceId(values[key]);
+    if (value.isNotEmpty) return value;
+  }
+  return '';
+}
+
 /// Missing numbers remain blank in the form rather than becoming invented zeroes.
 double _number(Object? value) {
   final number = value is num
@@ -183,14 +224,36 @@ double _number(Object? value) {
 }
 
 String _combination(Map<String, dynamic> values) {
-  final explicit = _text(values['variant']);
+  final explicit = _text(_firstValue(values, const ['variant', 'combination']));
   if (explicit.isNotEmpty) return explicit;
   final parts = [
-    _text(values['model']),
+    _text(
+      _firstValue(values, const [
+        'model',
+        'design_name',
+        'design',
+        'style',
+        'pattern',
+        'name',
+        'label',
+        'spec_value',
+        'value',
+      ]),
+    ),
     _text(values['color']),
     _text(values['size']),
   ].where((part) => part.isNotEmpty).toList();
-  return parts.isEmpty ? _text(values['child_sku']) : parts.join(' / ');
+  return parts.isEmpty
+      ? _firstReference(values, const [
+          'child_sku',
+          'sku',
+          'sku_code',
+          'skuCode',
+          'style_code',
+          'styleCode',
+          'code',
+        ])
+      : parts.join(' / ');
 }
 
 void _flattenAttributes(
