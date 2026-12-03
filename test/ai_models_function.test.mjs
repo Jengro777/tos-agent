@@ -201,6 +201,10 @@ test('loads actual text-generation models from each provider', async () => {
     'gpt-5-pro',
     'gpt-5-mini',
   ]);
+  assert.deepEqual(
+    body.providers.openai.models[0].inputModalities,
+    ['text', 'image', 'video'],
+  );
   assert.equal(
     body.providers.openai.models.some((model) =>
       ['gpt-4.1', 'gpt-4o-2024-08-06', 'o3', 'gpt-5.6-preview'].includes(

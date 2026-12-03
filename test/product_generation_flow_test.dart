@@ -47,11 +47,11 @@ void main() {
     expect(product.detailImageUrls, isEmpty);
     expect(find.textContaining('SoundMax'), findsNothing);
     expect(find.textContaining('Bluetooth Earbuds'), findsNothing);
-    expect(find.text('输入：文本 · 图片'), findsOneWidget);
+    expect(find.textContaining('输入：'), findsNothing);
     expect(find.byKey(const Key('material-character-count')), findsOneWidget);
   });
 
-  testWidgets('shows the selected model input modalities', (tester) async {
+  testWidgets('does not show model input modality copy', (tester) async {
     _setView(tester);
     final gateway = _gateway((_) async => _modelReply(_nailListing()));
     addTearDown(gateway.close);
@@ -59,12 +59,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.descendant(
-        of: find.byKey(const Key('publisher-model-input-summary')),
-        matching: find.text('输入：文本 · 图片'),
-      ),
-      findsOneWidget,
+      find.byKey(const Key('publisher-model-input-summary')),
+      findsNothing,
     );
+    expect(find.textContaining('输入：'), findsNothing);
   });
 
   testWidgets('blocks over-limit material characters before requesting AI', (
@@ -110,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('deepseek-v4-pro'), findsOneWidget);
-    expect(find.text('输入：文本'), findsOneWidget);
+    expect(find.textContaining('输入：'), findsNothing);
 
     await _startGeneration(tester);
     await tester.pumpAndSettle();

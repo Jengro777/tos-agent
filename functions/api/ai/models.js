@@ -280,7 +280,9 @@ function normalizeModel(provider, model) {
   }
   const bailianMetadata = model?.inference_metadata;
   const inputModalities =
-    provider === 'gemini'
+    provider === 'openai'
+      ? ['text', 'image', 'video']
+      : provider === 'gemini'
       ? ['text', 'image']
       : textStrings(
           bailianMetadata?.request_modality ?? model?.input_modalities,

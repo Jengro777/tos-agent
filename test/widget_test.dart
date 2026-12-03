@@ -311,6 +311,7 @@ void main() {
       await tester.tap(find.byKey(const Key('publisher-default-model-select')));
       await tester.pumpAndSettle();
       expect(find.text('gpt-6.1-sol · OpenAI'), findsOneWidget);
+      expect(find.textContaining('输入：'), findsNothing);
       expect(
         find.byKey(const Key('publisher-model-provider-tab-0')),
         findsOneWidget,

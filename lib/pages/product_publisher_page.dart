@@ -211,7 +211,6 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
               recommendedRank: state.recommendedModelIds.contains(model.id)
                   ? state.recommendedModelIds.indexOf(model.id)
                   : null,
-              inputModalities: model.inputModalities,
             ),
           );
         }
@@ -1968,46 +1967,24 @@ class _DefaultModelSelector extends StatelessWidget {
               onChanged: onChanged,
             ),
           ),
-          const SizedBox(width: 8),
-          _ModelInputSummary(
-            modalities: options
-                .firstWhere(
-                  (option) => option.model == value,
-                  orElse: () => options.first,
-                )
-                .inputModalities,
-          ),
         ],
       );
     }
     if (width >= 760) {
-      final selected = options.firstWhere(
-        (option) => option.model == value,
-        orElse: () => options.first,
-      );
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 180,
-            child: _ModelPickerTrigger(
-              options: options,
-              value: value,
-              onRefresh: onRefresh,
-              onChanged: onChanged,
-            ),
-          ),
-          const SizedBox(width: 8),
-          _ModelInputSummary(modalities: selected.inputModalities),
-        ],
+      return SizedBox(
+        width: 180,
+        child: _ModelPickerTrigger(
+          options: options,
+          value: value,
+          onRefresh: onRefresh,
+          onChanged: onChanged,
+        ),
       );
     }
     return Builder(
       builder: (buttonContext) => IconButton(
         key: const Key('publisher-default-model-select'),
-        tooltip:
-            '选择默认模型\n输入：'
-            '${_formatInputModalities(options.firstWhere((option) => option.model == value, orElse: () => options.first).inputModalities)}',
+        tooltip: '选择默认模型',
         onPressed: () => _openPublisherModelPicker(
           buttonContext,
           options: options,
@@ -2045,9 +2022,7 @@ class _ModelPickerTrigger extends StatelessWidget {
       orElse: () => options.first,
     );
     return Tooltip(
-      message:
-          '${selected.provider} · ${selected.credential}\n'
-          '输入：${_formatInputModalities(selected.inputModalities)}',
+      message: '${selected.provider} · ${selected.credential}',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -2101,56 +2076,6 @@ class _ModelPickerTrigger extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ModelInputSummary extends StatelessWidget {
-  const _ModelInputSummary({required this.modalities});
-
-  final List<String> modalities;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = _formatInputModalities(modalities);
-    return Tooltip(
-      message: '当前模型支持的输入类型',
-      child: Container(
-        key: const Key('publisher-model-input-summary'),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppColors.purple50,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.purple100),
-        ),
-        child: Text(
-          '输入：$label',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.purple700,
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String _formatInputModalities(List<String> modalities) {
-  final labels = <String>[];
-  for (final modality in modalities) {
-    final label = switch (modality.trim().toLowerCase()) {
-      'text' => '文本',
-      'image' || 'vision' => '图片',
-      'audio' => '音频',
-      'video' => '视频',
-      'file' || 'document' => '文件',
-      final value when value.isNotEmpty => value,
-      _ => null,
-    };
-    if (label != null && !labels.contains(label)) labels.add(label);
-  }
-  return labels.isEmpty ? '文本' : labels.join(' · ');
 }
 
 String _formatCharacterCount(int value) {
@@ -2633,17 +2558,6 @@ class _PublisherModelChoice extends StatelessWidget {
                         fontSize: 10,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '输入：${_formatInputModalities(option.inputModalities)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.purple700,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -2685,14 +2599,12 @@ class _PublisherModelOption {
     required this.provider,
     required this.credential,
     this.recommendedRank,
-    this.inputModalities = const ['text'],
   });
 
   final String model;
   final String provider;
   final String credential;
   final int? recommendedRank;
-  final List<String> inputModalities;
 
   bool get isRecommended => recommendedRank != null;
 }
