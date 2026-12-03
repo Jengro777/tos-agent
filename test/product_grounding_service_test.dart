@@ -48,6 +48,183 @@ void main() {
     expect(audit.isSafeToUse, isTrue);
   });
 
+  test('gives DeepSeek enough output budget for the audit', () async {
+    for (final model in ['deepseek-flash', 'deepseek-v4-pro']) {
+      late Map<String, dynamic> captured;
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((request) async {
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'result': {
+                'choices': [
+                  {
+                    'finish_reason': 'stop',
+                    'message': {
+                      'content': jsonEncode({
+                        'matches_source': true,
+                        'category_matches_source': true,
+                        'confidence': 'high',
+                        'issues': <String>[],
+                      }),
+                    },
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(gateway.close);
+
+      await ProductGroundingService(gateway: gateway).audit(
+        session: authenticatedTestStore,
+        model: model,
+        provider: 'deepseek',
+        sourceMaterial: 'A silver snowflake nail sticker.',
+        images: const [],
+        listing: const {'product_name': 'Silver Snowflake Nail Sticker'},
+      );
+
+      expect(captured['model'], model);
+      expect(captured['maxOutputTokens'], 6000);
+    }
+  });
+
+  test('gives Qwen enough output budget for the audit', () async {
+    late Map<String, dynamic> captured;
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((request) async {
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'result': {
+              'status': 'completed',
+              'output': [
+                {
+                  'type': 'message',
+                  'status': 'completed',
+                  'content': [
+                    {
+                      'type': 'output_text',
+                      'text': jsonEncode({
+                        'matches_source': true,
+                        'category_matches_source': true,
+                        'confidence': 'high',
+                        'issues': <String>[],
+                      }),
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(gateway.close);
+
+    await ProductGroundingService(gateway: gateway).audit(
+      session: authenticatedTestStore,
+      model: 'qwen4-max',
+      provider: 'qwen',
+      sourceMaterial: 'A silver snowflake nail sticker.',
+      images: const [],
+      listing: const {'product_name': 'Silver Snowflake Nail Sticker'},
+    );
+
+    expect(captured['maxOutputTokens'], 6000);
+  });
+
+  test('reports when DeepSeek exhausts its reasoning budget', () async {
+    for (final model in ['deepseek-flash', 'deepseek-v4-pro']) {
+      final gateway = AiGatewayService(
+        endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+        client: MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'result': {
+                'choices': [
+                  {
+                    'finish_reason': 'length',
+                    'message': {'content': ''},
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(gateway.close);
+
+      await expectLater(
+        ProductGroundingService(gateway: gateway).audit(
+          session: authenticatedTestStore,
+          model: model,
+          provider: 'deepseek',
+          sourceMaterial: 'A silver snowflake nail sticker.',
+          images: const [],
+          listing: const {'product_name': 'Silver Snowflake Nail Sticker'},
+        ),
+        throwsA(
+          isA<AiGatewayException>().having(
+            (error) => error.message,
+            'message',
+            contains('输出达到上限'),
+          ),
+        ),
+      );
+    }
+  });
+
+  test('reports when Qwen exhausts its reasoning budget', () async {
+    final gateway = AiGatewayService(
+      endpoint: Uri.parse('https://ai.example.com/api/ai/chat'),
+      client: MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'result': {
+              'status': 'incomplete',
+              'incomplete_details': {'reason': 'max_output_tokens'},
+              'output': [
+                {'type': 'reasoning'},
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(gateway.close);
+
+    await expectLater(
+      ProductGroundingService(gateway: gateway).audit(
+        session: authenticatedTestStore,
+        model: 'qwen4-max',
+        provider: 'qwen',
+        sourceMaterial: 'A silver snowflake nail sticker.',
+        images: const [],
+        listing: const {'product_name': 'Silver Snowflake Nail Sticker'},
+      ),
+      throwsA(
+        isA<AiGatewayException>().having(
+          (error) => error.message,
+          'message',
+          contains('输出达到上限'),
+        ),
+      ),
+    );
+  });
+
   test('blocking audit issues still prevent use', () {
     const audit = ProductGroundingAudit(
       matchesSource: true,

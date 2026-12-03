@@ -98,13 +98,17 @@ class ProductGroundingService {
       provider: provider,
       model: model,
       payload: payload,
-      maxOutputTokens: 1200,
+      maxOutputTokens: _auditMaxOutputTokens,
     );
     final Object? decoded;
     try {
       decoded = _decodeAuditResponse(_responseText(reply.result, provider));
-    } on Object {
+    } on AiGatewayException {
+      rethrow;
+    } on FormatException {
       throw const AiGatewayException('无法确认生成结果与商品素材一致，请重试');
+    } on Object {
+      throw const AiGatewayException('商品一致性审核返回了无法读取的结果，请重试');
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['matches_source'] is! bool ||
@@ -175,6 +179,9 @@ String _responseText(Map<String, dynamic> result, String provider) {
   }
   if (provider == 'gemini') {
     final finishReason = geminiFinishReason(result);
+    if (finishReason == 'MAX_TOKENS') {
+      throw const AiGatewayException('商品一致性审核输出达到上限，请重试');
+    }
     if (finishReason != null && finishReason != 'STOP') {
       throw const AiGatewayException('商品一致性审核未完成，请重试');
     }
@@ -184,6 +191,9 @@ String _responseText(Map<String, dynamic> result, String provider) {
     final choices = result['choices'];
     if (choices is List && choices.length == 1 && choices.single is Map) {
       final choice = choices.single as Map;
+      if (choice['finish_reason'] == 'length') {
+        throw const AiGatewayException('商品一致性审核输出达到上限，请重试');
+      }
       final message = choice['message'];
       if (choice['finish_reason'] == 'stop' &&
           message is Map &&
@@ -194,6 +204,13 @@ String _responseText(Map<String, dynamic> result, String provider) {
       }
     }
   } else {
+    if (result['status'] == 'incomplete') {
+      final details = result['incomplete_details'];
+      if (details is Map && details['reason'] == 'max_output_tokens') {
+        throw const AiGatewayException('商品一致性审核输出达到上限，请重试');
+      }
+      throw const AiGatewayException('商品一致性审核未完成，请重试');
+    }
     if (result['status'] == 'completed') {
       final output = result['output'];
       final text = StringBuffer();
@@ -217,6 +234,8 @@ String _responseText(Map<String, dynamic> result, String provider) {
   }
   throw const AiGatewayException('商品一致性审核未返回有效结果，请重试');
 }
+
+const _auditMaxOutputTokens = 6000;
 
 const _instructions = '''
 PRODUCT_SOURCE_GROUNDING_AUDIT
