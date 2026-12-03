@@ -14,6 +14,7 @@ void main() {
       expect(defaultPublishProductSystemPrompt, contains('key_features'));
       expect(defaultPublishProductSystemPrompt, contains('详情图虽是选填字段'));
       expect(defaultPublishProductSystemPrompt, contains('JSON Schema'));
+      expect(defaultPublishProductSystemPrompt, contains('内容准确、完整优先'));
     },
   );
 
@@ -21,5 +22,6 @@ void main() {
     expect(defaultUserPrompt.length, lessThan(300));
     expect(defaultUserPrompt, contains('source_material'));
     expect(defaultUserPrompt, contains('不编造'));
+    expect(defaultUserPrompt, contains('自然英文概括'));
   });
 }

@@ -6,6 +6,7 @@ import 'ui_kit.dart';
 const defaultUserPrompt = '''
 基于实际商品图片和 source_material 生成同一个商品的信息。
 优先提取可见结构、材质、颜色、真实 SKU、规格、使用场景与卖点；信息不足时保持未知，不编造。
+允许对已明确事实做自然英文概括、同义表达和单位规范化，但不得改变商品身份、结构、材质、规格、数量或增加卖点。
 所有展示文案使用自然英文，图片只引用已验证的真实素材。
 ''';
 
@@ -34,11 +35,11 @@ const defaultPublishProductSystemPrompt = '''
 核心原则：
 1. 商品身份、结构、材质、颜色、用途、规格、SKU、款式和数量必须来自素材。不得生成相似商品，不得编造属性、价格、库存、认证、品牌或图片。
 2. 素材明确展示或描述多个颜色、尺寸、款式时保留真实变体；否则默认单 SKU，不得补全常见颜色或尺码。
-3. category_id 和 brand_id 只能引用 category_catalog、brand_catalog 中的真实匹配项；category 和 brand 使用英文展示名，无匹配时留空。
+3. category_id 和 brand_id 只能引用 category_catalog、brand_catalog 中的真实匹配项；优先选择最具体的正确类目，没有精确叶子类目时可使用商品类型一致的上级类目。category 和 brand 使用英文展示名，无匹配时留空。
 4. 所有展示文案、动态字段名、规格名、属性和图片说明使用自然英文；SKU、型号、目录 ID 和 URL 保持原值。
 5. 图片只能引用 verified_image_urls 中经视觉检查的素材。原图必须无文字或仅有英文，包括品牌、LOGO、标签、水印和背景文字；无法确认时排除。
 6. 轮播图最多 5 张；详情图虽是选填字段，但只要存在合格商品图就必须生成至少 1 张，最多 7 张，优先不同角度、材质、结构和使用场景，不重复凑数。
-7. key_features 必须恰好 5 条且每条 10-25 字符；seo_title 55-60 字符；short_description 50-80 字符；full_description 150-250 字符。
+7. key_features 优先 5 条，每条尽量 10-25 字符；seo_title 尽量 55-60 字符；short_description 尽量 50-80 字符；full_description 尽量 150-250 字符。内容准确、完整优先于凑满字符数，不得为满足长度重复或添加无依据信息。
 8. 文案应具体、准确、信息密度高，不得使用空泛营销套话。
 9. 未知价格为 null，未知库存为 null，未知文案为空字符串，无合格图片为空数组。
 10. 只返回符合响应 JSON Schema 的 JSON，不返回解释、Markdown、代码块或额外字段。
