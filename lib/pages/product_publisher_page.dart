@@ -211,6 +211,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
               recommendedRank: state.recommendedModelIds.contains(model.id)
                   ? state.recommendedModelIds.indexOf(model.id)
                   : null,
+              inputModalities: model.inputModalities,
             ),
           );
         }
@@ -323,8 +324,35 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
     );
   }
 
+  _PublisherModelOption get _selectedModelOption {
+    return _modelOptions.firstWhere(
+      (option) => option.model == _defaultModel,
+      orElse: () => _fallbackModelOption(_defaultModel),
+    );
+  }
+
+  int get _activeInputCharacterLimit {
+    final option = _selectedModelOption;
+    return ModelCapabilities.resolve(
+      provider: option.provider,
+      model: option.model,
+    ).productPromptCharacterLimit;
+  }
+
   Future<void> _startAnalysis() async {
     if (_isAnalyzing) return;
+    final materials = _materialPanelKey.currentState;
+    final materialCharacters = materials?.sourceMaterialCharacters ?? 0;
+    final inputCharacterLimit = _activeInputCharacterLimit;
+    if (materialCharacters > inputCharacterLimit) {
+      _showMessage(
+        '当前文本素材共 ${_formatCharacterCount(materialCharacters)} 字符，'
+        '超过 ${_defaultModel.trim()} 的输入上限 '
+        '${_formatCharacterCount(inputCharacterLimit)} 字符。'
+        '请精简素材或切换支持更长输入的模型。',
+      );
+      return;
+    }
     var textOnlyGeneration = false;
     if (isDeepSeekModel(_defaultModel)) {
       final confirmed = await showDialog<bool>(
@@ -335,7 +363,6 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
       if (confirmed != true || !mounted) return;
       textOnlyGeneration = true;
     }
-    final materials = _materialPanelKey.currentState;
     if (!textOnlyGeneration &&
         !hasProductImageMaterial(
           sourceDescription: materials?.sourceDescription ?? '',
@@ -1455,6 +1482,7 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                               onOpenPrompt: _openPromptDialog,
                               onMaterialAvailabilityChanged:
                                   _setMaterialAvailability,
+                              inputCharacterLimit: _activeInputCharacterLimit,
                             ),
                           ),
                           const SizedBox(height: 20),
@@ -1617,6 +1645,8 @@ class _ProductPublisherPageState extends State<ProductPublisherPage> {
                                   onOpenPrompt: _openPromptDialog,
                                   onMaterialAvailabilityChanged:
                                       _setMaterialAvailability,
+                                  inputCharacterLimit:
+                                      _activeInputCharacterLimit,
                                 ),
                               ),
                               const SizedBox(width: 24),
@@ -1938,24 +1968,46 @@ class _DefaultModelSelector extends StatelessWidget {
               onChanged: onChanged,
             ),
           ),
+          const SizedBox(width: 8),
+          _ModelInputSummary(
+            modalities: options
+                .firstWhere(
+                  (option) => option.model == value,
+                  orElse: () => options.first,
+                )
+                .inputModalities,
+          ),
         ],
       );
     }
     if (width >= 760) {
-      return SizedBox(
-        width: 180,
-        child: _ModelPickerTrigger(
-          options: options,
-          value: value,
-          onRefresh: onRefresh,
-          onChanged: onChanged,
-        ),
+      final selected = options.firstWhere(
+        (option) => option.model == value,
+        orElse: () => options.first,
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 180,
+            child: _ModelPickerTrigger(
+              options: options,
+              value: value,
+              onRefresh: onRefresh,
+              onChanged: onChanged,
+            ),
+          ),
+          const SizedBox(width: 8),
+          _ModelInputSummary(modalities: selected.inputModalities),
+        ],
       );
     }
     return Builder(
       builder: (buttonContext) => IconButton(
         key: const Key('publisher-default-model-select'),
-        tooltip: '选择默认模型',
+        tooltip:
+            '选择默认模型\n输入：'
+            '${_formatInputModalities(options.firstWhere((option) => option.model == value, orElse: () => options.first).inputModalities)}',
         onPressed: () => _openPublisherModelPicker(
           buttonContext,
           options: options,
@@ -1993,7 +2045,9 @@ class _ModelPickerTrigger extends StatelessWidget {
       orElse: () => options.first,
     );
     return Tooltip(
-      message: '${selected.provider} · ${selected.credential}',
+      message:
+          '${selected.provider} · ${selected.credential}\n'
+          '输入：${_formatInputModalities(selected.inputModalities)}',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -2047,6 +2101,66 @@ class _ModelPickerTrigger extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ModelInputSummary extends StatelessWidget {
+  const _ModelInputSummary({required this.modalities});
+
+  final List<String> modalities;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = _formatInputModalities(modalities);
+    return Tooltip(
+      message: '当前模型支持的输入类型',
+      child: Container(
+        key: const Key('publisher-model-input-summary'),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.purple50,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AppColors.purple100),
+        ),
+        child: Text(
+          '输入：$label',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.purple700,
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatInputModalities(List<String> modalities) {
+  final labels = <String>[];
+  for (final modality in modalities) {
+    final label = switch (modality.trim().toLowerCase()) {
+      'text' => '文本',
+      'image' || 'vision' => '图片',
+      'audio' => '音频',
+      'video' => '视频',
+      'file' || 'document' => '文件',
+      final value when value.isNotEmpty => value,
+      _ => null,
+    };
+    if (label != null && !labels.contains(label)) labels.add(label);
+  }
+  return labels.isEmpty ? '文本' : labels.join(' · ');
+}
+
+String _formatCharacterCount(int value) {
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var index = 0; index < digits.length; index++) {
+    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write(',');
+    buffer.write(digits[index]);
+  }
+  return buffer.toString();
 }
 
 Future<void> _openPublisherModelPicker(
@@ -2519,6 +2633,17 @@ class _PublisherModelChoice extends StatelessWidget {
                         fontSize: 10,
                       ),
                     ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '输入：${_formatInputModalities(option.inputModalities)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.purple700,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -2560,12 +2685,14 @@ class _PublisherModelOption {
     required this.provider,
     required this.credential,
     this.recommendedRank,
+    this.inputModalities = const ['text'],
   });
 
   final String model;
   final String provider;
   final String credential;
   final int? recommendedRank;
+  final List<String> inputModalities;
 
   bool get isRecommended => recommendedRank != null;
 }

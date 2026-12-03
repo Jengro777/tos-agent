@@ -1,3 +1,6 @@
+const deepSeekProductPromptCharacterLimit = 180000;
+const defaultProductPromptCharacterLimit = 900000;
+
 class ModelCapabilities {
   const ModelCapabilities({
     required this.provider,
@@ -18,6 +21,10 @@ class ModelCapabilities {
   final bool videoGeneration;
 
   bool get supportsGeneration => imageGeneration && videoGeneration;
+
+  int get productPromptCharacterLimit => provider == '深度求索'
+      ? deepSeekProductPromptCharacterLimit
+      : defaultProductPromptCharacterLimit;
 
   List<String> get unsupportedGenerationCapabilities {
     return [if (!imageGeneration) '图片生成', if (!videoGeneration) '视频生成'];

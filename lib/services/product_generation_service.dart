@@ -75,7 +75,9 @@ class ProductGenerationService {
       systemPromptCharacters: fullSystemPrompt.length + 7000,
       userPromptCharacters: userPrompt.length,
       catalogCharacters: catalogCharacters,
-      combinedPromptBudget: textOnlyGeneration ? 180000 : 900000,
+      combinedPromptBudget: textOnlyGeneration
+          ? deepSeekProductPromptCharacterLimit
+          : defaultProductPromptCharacterLimit,
       minimumSourceCharacters: textOnlyGeneration ? 8000 : 40000,
       maximumSourceCharacters: textOnlyGeneration ? 40000 : 800000,
     );

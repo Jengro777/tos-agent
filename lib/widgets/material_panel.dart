@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,7 @@ class MaterialPanel extends StatefulWidget {
     required this.onAnalyze,
     required this.onOpenPrompt,
     required this.onMaterialAvailabilityChanged,
+    required this.inputCharacterLimit,
   });
 
   final bool desktop;
@@ -28,6 +30,7 @@ class MaterialPanel extends StatefulWidget {
   final VoidCallback onAnalyze;
   final VoidCallback onOpenPrompt;
   final ValueChanged<bool> onMaterialAvailabilityChanged;
+  final int inputCharacterLimit;
 
   @override
   State<MaterialPanel> createState() => MaterialPanelState();
@@ -106,6 +109,18 @@ class MaterialPanelState extends State<MaterialPanel> {
   List<PickedUpload> get sourceUploads => List.unmodifiable(_uploads);
 
   String get sourceDescription => _productInfoController.text.trim();
+
+  int get sourceMaterialCharacters {
+    var characters = _productInfoController.text.length;
+    for (final upload in _uploads) {
+      final bytes = upload.bytes;
+      if (bytes == null || !_isTextUpload(upload)) continue;
+      characters +=
+          '文件：${upload.name}\n'.length +
+          utf8.decode(bytes, allowMalformed: true).length;
+    }
+    return characters;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +316,10 @@ class MaterialPanelState extends State<MaterialPanel> {
                     maxLines: null,
                     textAlignVertical: TextAlignVertical.top,
                     cursorColor: AppColors.purple,
-                    onChanged: (_) => _syncMaterialAvailability(),
+                    onChanged: (_) {
+                      setState(() {});
+                      _syncMaterialAvailability();
+                    },
                     style: const TextStyle(
                       color: AppColors.textStrong,
                       fontSize: 14,
@@ -343,21 +361,40 @@ class MaterialPanelState extends State<MaterialPanel> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Row(
+                Row(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.content_paste_outlined,
                       size: 11,
                       color: Color(0xFFA78BFA),
                     ),
-                    SizedBox(width: 4),
-                    Expanded(
+                    const SizedBox(width: 4),
+                    const Expanded(
                       child: Text(
                         '支持 Ctrl+V 直接粘贴图片作为产品素材',
                         style: TextStyle(
                           color: Color(0xFFA78BFA),
                           fontSize: 11,
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_formatCharacterCount(sourceMaterialCharacters)}'
+                      ' / ${_formatCharacterCount(widget.inputCharacterLimit)} 字符',
+                      key: const Key('material-character-count'),
+                      style: TextStyle(
+                        color:
+                            sourceMaterialCharacters >
+                                widget.inputCharacterLimit
+                            ? AppColors.red
+                            : AppColors.textFaint,
+                        fontSize: 10,
+                        fontWeight:
+                            sourceMaterialCharacters >
+                                widget.inputCharacterLimit
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                       ),
                     ),
                   ],
@@ -369,6 +406,29 @@ class MaterialPanelState extends State<MaterialPanel> {
       ),
     );
   }
+}
+
+bool _isTextUpload(PickedUpload upload) {
+  final extension = upload.name.split('.').last.toLowerCase();
+  return const {
+    'txt',
+    'csv',
+    'json',
+    'html',
+    'htm',
+    'md',
+    'tsv',
+  }.contains(extension);
+}
+
+String _formatCharacterCount(int value) {
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var index = 0; index < digits.length; index++) {
+    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write(',');
+    buffer.write(digits[index]);
+  }
+  return buffer.toString();
 }
 
 class _MaterialActions extends StatelessWidget {

@@ -47,6 +47,55 @@ void main() {
     expect(product.detailImageUrls, isEmpty);
     expect(find.textContaining('SoundMax'), findsNothing);
     expect(find.textContaining('Bluetooth Earbuds'), findsNothing);
+    expect(find.text('输入：文本 · 图片'), findsOneWidget);
+    expect(find.byKey(const Key('material-character-count')), findsOneWidget);
+  });
+
+  testWidgets('shows the selected model input modalities', (tester) async {
+    _setView(tester);
+    final gateway = _gateway((_) async => _modelReply(_nailListing()));
+    addTearDown(gateway.close);
+    await tester.pumpWidget(_host(gateway));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('publisher-model-input-summary')),
+        matching: find.text('输入：文本 · 图片'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('blocks over-limit material characters before requesting AI', (
+    tester,
+  ) async {
+    _setView(tester);
+    var generationCalls = 0;
+    final gateway = _gateway((request) async {
+      generationCalls++;
+      return _deepSeekModelReply(_nailListing());
+    });
+    addTearDown(gateway.close);
+    await tester.pumpWidget(_host(gateway, model: 'deepseek-v4-pro'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('material-product-info-input')),
+      'a' * 180001,
+    );
+    await tester.pump();
+    expect(find.textContaining('/ 180,000 字符'), findsOneWidget);
+
+    await tester.tap(find.text('开始生成'));
+    await tester.pumpAndSettle();
+
+    expect(generationCalls, 0);
+    expect(find.byKey(const Key('deepseek-text-only-dialog')), findsNothing);
+    expect(
+      find.textContaining('超过 deepseek-v4-pro 的输入上限 180,000 字符'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('confirms DeepSeek text-only product generation', (tester) async {
@@ -61,6 +110,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('deepseek-v4-pro'), findsOneWidget);
+    expect(find.text('输入：文本'), findsOneWidget);
 
     await _startGeneration(tester);
     await tester.pumpAndSettle();
