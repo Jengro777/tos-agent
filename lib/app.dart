@@ -3,7 +3,7 @@ import 'package:country_search/country_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models/seller_account.dart';
-import 'pages/app_shell_page.dart';
+import 'pages/app_shell_page/app_shell_page.dart';
 import 'services/ai_gateway_service.dart';
 import 'services/client_download_service.dart';
 import 'services/merchant_api_service.dart';

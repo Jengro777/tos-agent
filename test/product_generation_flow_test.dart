@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:ai_product_publisher/models/merchant_product.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
-import 'package:ai_product_publisher/pages/product_publisher_page.dart';
+import 'package:ai_product_publisher/pages/product_publisher_page/product_publisher_page.dart';
 import 'package:ai_product_publisher/services/ai_gateway_service.dart';
 import 'package:ai_product_publisher/services/merchant_api_service.dart';
 import 'package:ai_product_publisher/services/product_material_validation.dart';
