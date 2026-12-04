@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/ai_optimization.dart';
+import '../l10n/app_localizations.dart';
 import '../services/media/file_upload.dart';
 import '../services/media/upload_types.dart';
 import '../theme/app_theme.dart';
@@ -265,9 +266,9 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                 color: AppColors.purple600,
               ),
               const SizedBox(width: 7),
-              const Text(
-                'AI 编辑范围',
-                style: TextStyle(
+              Text(
+                context.tr('ui.ai_edit_scope', 'AI 编辑范围'),
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -277,7 +278,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               Flexible(
                 child: PopupMenuButton<AiEditTarget>(
                   key: const Key('other-ai-target-menu'),
-                  tooltip: '选择 AI 编辑范围',
+                  tooltip: context.tr('ui.select_ai_edit_scope', '选择 AI 编辑范围'),
                   initialValue: target,
                   onSelected: (target) {
                     _selectAiTarget(target);
@@ -291,7 +292,11 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                         value: option,
                         child: Row(
                           children: [
-                            Expanded(child: Text(option.label)),
+                            Expanded(
+                              child: Text(
+                                context.localizeFallback(option.label),
+                              ),
+                            ),
                             if (option == target)
                               const Icon(
                                 Icons.check_rounded,
@@ -307,7 +312,7 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                     children: [
                       Flexible(
                         child: Text(
-                          target.label,
+                          context.localizeFallback(target.label),
                           key: const Key('selected-other-ai-target-label'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -437,19 +442,22 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               borderRadius: BorderRadius.circular(4),
               border: Border.all(color: AppColors.amber200),
             ),
-            child: const Row(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
+                const Icon(
                   Icons.info_outline_rounded,
                   size: 12,
                   color: AppColors.amber700,
                 ),
-                SizedBox(width: 4),
+                const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    '基准单位与上级单位中必须有一个单位和销售单位一致',
-                    style: TextStyle(
+                    context.tr(
+                      'ui.base_parent_unit_must',
+                      '基准单位与上级单位中必须有一个单位和销售单位一致',
+                    ),
+                    style: const TextStyle(
                       color: AppColors.amber700,
                       fontSize: 11,
                       height: 1.4,
@@ -481,9 +489,12 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
               onTap: () => _selectAiTarget(AiEditTarget.weightDimensions),
             ),
           ),
-          const Text(
-            '请填写商品重量（以销售单位）的重量和包装后尺寸，用于计算运费和仓储费用',
-            style: TextStyle(
+          Text(
+            context.tr(
+              'ui.enter_product_weight_packed',
+              '请填写商品重量（以销售单位）的重量和包装后尺寸，用于计算运费和仓储费用',
+            ),
+            style: const TextStyle(
               color: AppColors.textFaint,
               fontSize: 10,
               height: 1.4,
@@ -592,9 +603,12 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
             ),
             child: Row(
               children: [
-                const Text(
-                  '体积：',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                Text(
+                  context.tr('ui.volume', '体积：'),
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
                 ),
                 Text(
                   '${_volume > 0 ? _volume.toStringAsFixed(1) : '0'} $_dimensionUnit³',
@@ -927,10 +941,10 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                       color: AppColors.purple,
                     ),
                     const SizedBox(width: 6),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        '特殊商品合规',
-                        style: TextStyle(
+                        context.tr('ui.product_compliance', '特殊商品合规'),
+                        style: const TextStyle(
                           color: AppColors.gray700,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -1020,18 +1034,21 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                       onTap: _pickCertificates,
                       color: AppColors.gray300,
                       radius: 8,
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.cloud_upload_outlined,
                             size: 18,
                             color: AppColors.purple,
                           ),
-                          SizedBox(height: 3),
+                          const SizedBox(height: 3),
                           Text(
-                            '点击上传资质文件（JPG、PDF，最多5个）',
+                            context.tr(
+                              'ui.upload_qualification_3f2a39',
+                              '点击上传资质文件（JPG、PDF，最多5个）',
+                            ),
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 11,
                             ),
@@ -1097,11 +1114,11 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                       background: AppColors.amber50,
                       border: AppColors.amber200,
                       padding: const EdgeInsets.all(10),
-                      children: const [
+                      children: [
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Padding(
+                            const Padding(
                               padding: EdgeInsets.only(top: 1),
                               child: Icon(
                                 Icons.error_outline_rounded,
@@ -1109,11 +1126,14 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
                                 color: AppColors.amber,
                               ),
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '特殊商品需提供相关资质证明，请确保商品符合目标市场的法律法规。如涉及食品、化妆品、医疗器械等，请上传相关许可证。',
-                                style: TextStyle(
+                                context.tr(
+                                  'other.compliance_notice',
+                                  '特殊商品需提供相关资质证明，请确保商品符合目标市场的法律法规。如涉及食品、化妆品、医疗器械等，请上传相关许可证。',
+                                ),
+                                style: const TextStyle(
                                   color: AppColors.textMuted,
                                   fontSize: 11,
                                   height: 1.45,
@@ -1201,18 +1221,18 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Row(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.storage_outlined,
                       size: 14,
                       color: AppColors.purple,
                     ),
-                    SizedBox(width: 6),
+                    const SizedBox(width: 6),
                     Text(
-                      '来源',
-                      style: TextStyle(
+                      context.tr('ui.sources', '来源'),
+                      style: const TextStyle(
                         color: AppColors.gray700,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
@@ -1274,7 +1294,10 @@ class _OtherInfoTabState extends State<OtherInfoTab> {
           small: true,
           items: [
             for (final option in options)
-              DropdownMenuItem(value: option, child: Text(option)),
+              DropdownMenuItem(
+                value: option,
+                child: Text(context.localizeFallback(option)),
+              ),
           ],
           onChanged: (next) {
             if (next != null) onChanged(next);
@@ -1331,12 +1354,27 @@ class _UnitEditor extends StatelessWidget {
             value: row.name.isEmpty ? null : row.name,
             hint: '单位名称',
             small: true,
-            items: const [
-              DropdownMenuItem(value: '箱', child: Text('箱')),
-              DropdownMenuItem(value: '盒', child: Text('盒')),
-              DropdownMenuItem(value: '套', child: Text('套')),
-              DropdownMenuItem(value: '包', child: Text('包')),
-              DropdownMenuItem(value: '桶', child: Text('桶')),
+            items: [
+              DropdownMenuItem(
+                value: '箱',
+                child: Text(context.tr('ui.box', '箱')),
+              ),
+              DropdownMenuItem(
+                value: '盒',
+                child: Text(context.tr('ui.pack', '盒')),
+              ),
+              DropdownMenuItem(
+                value: '套',
+                child: Text(context.tr('ui.set', '套')),
+              ),
+              DropdownMenuItem(
+                value: '包',
+                child: Text(context.tr('ui.bag', '包')),
+              ),
+              DropdownMenuItem(
+                value: '桶',
+                child: Text(context.tr('ui.barrel', '桶')),
+              ),
             ],
             onChanged: (value) => row.name = value ?? '',
           ),
@@ -1364,7 +1402,7 @@ class _UnitEditor extends StatelessWidget {
           onPressed: onDelete,
           icon: const Icon(Icons.close_rounded, size: 15),
           color: AppColors.textFaint,
-          tooltip: '删除',
+          tooltip: context.tr('common.delete', '删除'),
           visualDensity: VisualDensity.compact,
         ),
       ],
@@ -1433,10 +1471,19 @@ class _DomesticTransportCard extends StatelessWidget {
                       AppSelect<String>(
                         value: shipping,
                         small: true,
-                        items: const [
-                          DropdownMenuItem(value: '快递', child: Text('快递')),
-                          DropdownMenuItem(value: '物流', child: Text('物流')),
-                          DropdownMenuItem(value: '自提', child: Text('自提')),
+                        items: [
+                          DropdownMenuItem(
+                            value: '快递',
+                            child: Text(context.tr('ui.courier', '快递')),
+                          ),
+                          DropdownMenuItem(
+                            value: '物流',
+                            child: Text(context.tr('ui.freight', '物流')),
+                          ),
+                          DropdownMenuItem(
+                            value: '自提',
+                            child: Text(context.tr('ui.pickup', '自提')),
+                          ),
                         ],
                         onChanged: (value) {
                           if (value != null) onShippingChanged(value);
@@ -1447,12 +1494,18 @@ class _DomesticTransportCard extends StatelessWidget {
                       AppSelect<String>(
                         value: freight,
                         small: true,
-                        items: const [
-                          DropdownMenuItem(value: '包邮', child: Text('包邮')),
-                          DropdownMenuItem(value: '按件计费', child: Text('按件计费')),
+                        items: [
+                          DropdownMenuItem(
+                            value: '包邮',
+                            child: Text(context.tr('ui.free_shipping', '包邮')),
+                          ),
+                          DropdownMenuItem(
+                            value: '按件计费',
+                            child: Text(context.tr('ui.per_item', '按件计费')),
+                          ),
                           DropdownMenuItem(
                             value: '按重量计费',
-                            child: Text('按重量计费'),
+                            child: Text(context.tr('ui.by_weight', '按重量计费')),
                           ),
                         ],
                         onChanged: (value) {
@@ -1636,7 +1689,7 @@ class _CrossLeg extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          title,
+          context.localizeFallback(title),
           style: const TextStyle(
             color: AppColors.textMuted,
             fontSize: 10,
@@ -1656,7 +1709,10 @@ class _CrossLeg extends StatelessWidget {
                     small: true,
                     items: [
                       for (final option in methods)
-                        DropdownMenuItem(value: option, child: Text(option)),
+                        DropdownMenuItem(
+                          value: option,
+                          child: Text(context.localizeFallback(option)),
+                        ),
                     ],
                     onChanged: (value) {
                       if (value != null) onMethodChanged(value);
@@ -1676,7 +1732,10 @@ class _CrossLeg extends StatelessWidget {
                     small: true,
                     items: [
                       for (final option in freights)
-                        DropdownMenuItem(value: option, child: Text(option)),
+                        DropdownMenuItem(
+                          value: option,
+                          child: Text(context.localizeFallback(option)),
+                        ),
                     ],
                     onChanged: (value) {
                       if (value != null) onFreightChanged(value);
@@ -1751,7 +1810,7 @@ class _ChoiceCircle<T> extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              label,
+              context.localizeFallback(label),
               style: TextStyle(
                 color: selected ? AppColors.purple600 : AppColors.textMuted,
                 fontSize: 12,
@@ -1807,7 +1866,7 @@ class _ChoiceSquare extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              label,
+              context.localizeFallback(label),
               style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
             ),
           ],
@@ -1855,7 +1914,7 @@ class _ComplianceOption extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              label,
+              context.localizeFallback(label),
               style: TextStyle(
                 color: selected ? AppColors.purple700 : AppColors.textMuted,
                 fontSize: 11,
@@ -1926,7 +1985,7 @@ class _SourceTable extends StatelessWidget {
                             vertical: 8,
                           ),
                           child: Text(
-                            labels[i],
+                            context.localizeFallback(labels[i]),
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 11,
@@ -1979,7 +2038,7 @@ class _SourceTable extends StatelessWidget {
                             size: 15,
                           ),
                           color: AppColors.textFaint,
-                          tooltip: '删除来源',
+                          tooltip: context.tr('ui.delete_source', '删除来源'),
                         ),
                       ),
                     ],
@@ -2010,7 +2069,7 @@ class _SourceCell extends StatelessWidget {
           controller: controller,
           style: const TextStyle(fontSize: 11),
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: hint == null ? null : context.localizeFallback(hint!),
             hintStyle: const TextStyle(
               color: AppColors.textFaint,
               fontSize: 10.5,
@@ -2063,9 +2122,9 @@ class _PriceTierEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Text(
-          '采购量 ≥',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+        Text(
+          context.tr('ui.quantity', '采购量 ≥'),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
         const SizedBox(width: 8),
         SizedBox(
@@ -2078,9 +2137,9 @@ class _PriceTierEditor extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        const Text(
-          '单价 ¥',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+        Text(
+          context.tr('ui.unit_price', '单价 ¥'),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
         const SizedBox(width: 8),
         SizedBox(
@@ -2097,7 +2156,7 @@ class _PriceTierEditor extends StatelessWidget {
           onPressed: onDelete,
           icon: const Icon(Icons.close_rounded, size: 14),
           color: AppColors.textFaint,
-          tooltip: '删除阶梯',
+          tooltip: context.tr('ui.delete_price_tier', '删除阶梯'),
           visualDensity: VisualDensity.compact,
         ),
       ],

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_version.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/merchant_product.dart';
 import '../../models/seller_account.dart';
 import '../../services/ai/ai_gateway_service.dart';
@@ -15,6 +16,7 @@ import '../../services/platform/page_refresh.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/client_download_dialog.dart';
 import '../../widgets/client_update_dialog.dart';
+import '../../widgets/language_menu.dart';
 import '../../widgets/prompt_editor_dialog.dart';
 import '../../widgets/seller_store_logo.dart';
 import '../../widgets/seller_store_switcher_dialog.dart';
@@ -41,6 +43,8 @@ class AppShellPage extends StatefulWidget {
     this.updatePlatform,
     this.checkForUpdates = true,
     this.refreshPage,
+    required this.language,
+    required this.onLanguageChanged,
   });
 
   final SellerAuthService? sellerAuthService;
@@ -52,6 +56,8 @@ class AppShellPage extends StatefulWidget {
   final String? updatePlatform;
   final bool checkForUpdates;
   final Future<void> Function()? refreshPage;
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
 
   @override
   State<AppShellPage> createState() => _AppShellPageState();
@@ -159,6 +165,8 @@ class _AppShellPageState extends State<AppShellPage> {
         authService: _sellerAuthService,
         clientDownloadService: _clientDownloadService,
         onLoggedIn: _addStore,
+        language: widget.language,
+        onLanguageChanged: widget.onLanguageChanged,
       );
     }
 
@@ -238,6 +246,8 @@ class _AppShellPageState extends State<AppShellPage> {
                   onOpenPrompt: () => _selectDestination(4),
                   onOpenModel: () => _selectDestination(3),
                   onDownloadClient: _openClientDownload,
+                  language: widget.language,
+                  onLanguageChanged: widget.onLanguageChanged,
                 ),
                 Expanded(child: pageStack),
               ],
@@ -252,6 +262,8 @@ class _AppShellPageState extends State<AppShellPage> {
                 destinations: _compactDestinations,
                 onSelected: _selectDestination,
                 onDownloadClient: _openClientDownload,
+                language: widget.language,
+                onLanguageChanged: widget.onLanguageChanged,
               ),
             ],
           );

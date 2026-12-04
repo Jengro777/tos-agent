@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/client_release.dart';
+import '../l10n/app_localizations.dart';
 import '../services/platform/client_download_service.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
@@ -124,22 +125,28 @@ class _ClientDownloadDialogState extends State<ClientDownloadDialog> {
                           ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '下载桌面客户端',
-                                style: TextStyle(
+                                context.tr(
+                                  'common.download_desktop',
+                                  '下载桌面客户端',
+                                ),
+                                style: const TextStyle(
                                   color: AppColors.textStrong,
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              SizedBox(height: 3),
+                              const SizedBox(height: 3),
                               Text(
-                                '选择当前设备对应的安装包',
-                                style: TextStyle(
+                                context.tr(
+                                  'ui.choose_installer_device',
+                                  '选择当前设备对应的安装包',
+                                ),
+                                style: const TextStyle(
                                   color: AppColors.textFaint,
                                   fontSize: 11,
                                 ),
@@ -148,7 +155,7 @@ class _ClientDownloadDialogState extends State<ClientDownloadDialog> {
                           ),
                         ),
                         IconButton(
-                          tooltip: '关闭',
+                          tooltip: context.tr('common.close', '关闭'),
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.close_rounded, size: 19),
                         ),
@@ -196,7 +203,9 @@ class _ClientDownloadDialogState extends State<ClientDownloadDialog> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '最新完整版本 ${release.tag}',
+                  context.l10n.isEnglish
+                      ? 'Latest complete release ${release.tag}'
+                      : '最新完整版本 ${release.tag}',
                   key: const Key('client-download-release'),
                   style: const TextStyle(
                     color: AppColors.green600,
@@ -209,9 +218,12 @@ class _ClientDownloadDialogState extends State<ClientDownloadDialog> {
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
-          '新版本打包期间会继续提供上一个完整版本，不会出现下载到半成品的情况。',
-          style: TextStyle(
+        Text(
+          context.tr(
+            'ui.previous_complete_74d991',
+            '新版本打包期间会继续提供上一个完整版本，不会出现下载到半成品的情况。',
+          ),
+          style: const TextStyle(
             color: AppColors.textMuted,
             fontSize: 10,
             height: 1.5,
@@ -233,7 +245,7 @@ class _ClientDownloadDialogState extends State<ClientDownloadDialog> {
         if (_actionMessage != null) ...[
           const SizedBox(height: 4),
           Text(
-            _actionMessage!,
+            context.localizeFallback(_actionMessage!),
             key: const Key('client-download-status'),
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -254,19 +266,19 @@ class _DownloadLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 38),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 38),
       child: Column(
         children: [
-          SizedBox(
+          const SizedBox(
             width: 22,
             height: 22,
             child: CircularProgressIndicator(strokeWidth: 2.2),
           ),
-          SizedBox(height: 14),
+          const SizedBox(height: 14),
           Text(
-            '正在获取最新完整版本...',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+            context.tr('ui.fetching_latest_9331c0', '正在获取最新完整版本...'),
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
           ),
         ],
       ),
@@ -294,7 +306,7 @@ class _DownloadError extends StatelessWidget {
           const Icon(Icons.cloud_off_rounded, color: AppColors.red, size: 24),
           const SizedBox(height: 9),
           Text(
-            message,
+            context.localizeFallback(message),
             key: const Key('client-download-error'),
             textAlign: TextAlign.center,
             style: const TextStyle(
@@ -306,7 +318,7 @@ class _DownloadError extends StatelessWidget {
           const SizedBox(height: 12),
           AppButton(
             key: const Key('client-download-retry'),
-            label: '重新获取',
+            label: context.tr('ui.try_again', '重新获取'),
             onPressed: onRetry,
             icon: Icons.refresh_rounded,
           ),
@@ -367,7 +379,7 @@ class _DownloadAssetTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${platform.detail} · ${_formatSize(asset.size)}',
+                  '${context.localizeFallback(platform.detail)} · ${_formatSize(asset.size)}',
                   style: const TextStyle(
                     color: AppColors.textFaint,
                     fontSize: 9,
@@ -381,7 +393,9 @@ class _DownloadAssetTile extends StatelessWidget {
             height: 34,
             child: AppButton(
               key: Key('client-download-${platform.key}'),
-              label: opening ? '正在打开' : '下载',
+              label: opening
+                  ? context.tr('ui.opening', '正在打开')
+                  : context.tr('common.download', '下载'),
               icon: opening ? null : Icons.download_rounded,
               onPressed: disabled ? null : onDownload,
             ),

@@ -78,7 +78,7 @@ class _ModelCard extends StatelessWidget {
                         Flexible(
                           child: PopupMenuButton<String>(
                             key: Key('model-selector-${config.id}'),
-                            tooltip: '切换模型',
+                            tooltip: context.tr('ui.switch_model', '切换模型'),
                             initialValue: config.modelName,
                             onSelected: onModelChanged,
                             color: Colors.white,
@@ -146,9 +146,9 @@ class _ModelCard extends StatelessWidget {
                               color: AppColors.purple50,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
-                              '默认',
-                              style: TextStyle(
+                            child: Text(
+                              context.tr('ui.default', '默认'),
+                              style: const TextStyle(
                                 color: AppColors.purple700,
                                 fontSize: 9,
                                 fontWeight: FontWeight.w600,
@@ -160,7 +160,8 @@ class _ModelCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${config.supplier.label} · ${config.credentialLabel}',
+                      '${context.localizeFallback(config.supplier.label)} · '
+                      '${context.localizeFallback(config.credentialLabel)}',
                       style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 11,
@@ -174,7 +175,7 @@ class _ModelCard extends StatelessWidget {
               if (!config.isDefault || !config.managed)
                 PopupMenuButton<String>(
                   key: const Key('model-card-actions'),
-                  tooltip: '模型操作',
+                  tooltip: context.tr('ui.model_actions', '模型操作'),
                   color: Colors.white,
                   surfaceTintColor: Colors.white,
                   icon: const Icon(
@@ -188,16 +189,16 @@ class _ModelCard extends StatelessWidget {
                   },
                   itemBuilder: (context) => [
                     if (!config.isDefault)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'default',
-                        child: Text('设为默认模型'),
+                        child: Text(context.tr('ui.set_default', '设为默认模型')),
                       ),
                     if (!config.managed)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'remove',
                         child: Text(
-                          '移除模型',
-                          style: TextStyle(color: AppColors.red),
+                          context.tr('ui.remove_model', '移除模型'),
+                          style: const TextStyle(color: AppColors.red),
                         ),
                       ),
                   ],
@@ -212,10 +213,15 @@ class _ModelCard extends StatelessWidget {
               final details = _ModelMetadata(
                 label: 'API Key',
                 value: config.managed
-                    ? '${config.supplier.label} 系统密钥 · 加密不可见'
+                    ? context.l10n.isEnglish
+                          ? '${context.localizeFallback(config.supplier.label)} system key · '
+                                'Encrypted, hidden'
+                          : '${config.supplier.label} 系统密钥 · 加密不可见'
                     : showApiKey
-                    ? '${config.credentialLabel} · ${config.apiKey}'
-                    : '${config.credentialLabel} · ${_maskedApiKey(config.apiKey)}',
+                    ? '${context.localizeFallback(config.credentialLabel)} · '
+                          '${config.apiKey}'
+                    : '${context.localizeFallback(config.credentialLabel)} · '
+                          '${_maskedApiKey(config.apiKey)}',
                 trailing: config.managed
                     ? const Icon(
                         Icons.lock_rounded,
@@ -225,7 +231,9 @@ class _ModelCard extends StatelessWidget {
                     : IconButton(
                         key: const Key('toggle-model-api-key'),
                         onPressed: onToggleApiKey,
-                        tooltip: showApiKey ? '隐藏 API Key' : '显示 API Key',
+                        tooltip: showApiKey
+                            ? context.tr('ui.hide_api_key', '隐藏 API Key')
+                            : context.tr('ui.show_api_key', '显示 API Key'),
                         visualDensity: VisualDensity.compact,
                         icon: Icon(
                           showApiKey
@@ -237,21 +245,21 @@ class _ModelCard extends StatelessWidget {
                       ),
               );
               final protocol = _ModelMetadata(
-                label: '接口协议',
+                label: context.tr('ui.api_protocol', '接口协议'),
                 value: config.supplier == _ModelSupplier.gemini
                     ? 'Gemini API'
                     : 'OpenAI Compatible',
               );
               final balance = _ModelMetadata(
-                label: '账户余额',
-                value: balanceValue,
+                label: context.tr('ui.account_balance', '账户余额'),
+                value: context.localizeFallback(balanceValue),
                 trailing: config.managed
                     ? IconButton(
                         key: Key('refresh-model-balance-${config.id}'),
                         onPressed: isRefreshingBalance
                             ? null
                             : onRefreshBalance,
-                        tooltip: '刷新余额',
+                        tooltip: context.tr('ui.refresh_balance', '刷新余额'),
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(
@@ -303,10 +311,10 @@ class _ModelCard extends StatelessWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '模型能力',
-                  style: TextStyle(
+                  context.tr('model.capabilities', '模型能力'),
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -314,7 +322,7 @@ class _ModelCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '能力以实际模型为准',
+                context.tr('ui.capabilities_depend_dc9395', '能力以实际模型为准'),
                 style: TextStyle(
                   color: AppColors.textFaint.withValues(alpha: 0.9),
                   fontSize: 10,
@@ -340,7 +348,7 @@ class _ModelCard extends StatelessWidget {
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    testMessage!.message,
+                    context.localizeFallback(testMessage!.message),
                     style: TextStyle(
                       color: testSucceeded ? AppColors.green600 : AppColors.red,
                       fontSize: 11,
@@ -355,11 +363,11 @@ class _ModelCard extends StatelessWidget {
                 key: Key('test-connected-model-${config.id}'),
                 label: isTesting
                     ? config.managed
-                          ? '检查中...'
-                          : '测试中...'
+                          ? context.tr('ui.checking', '检查中...')
+                          : context.tr('ui.testing', '测试中...')
                     : config.managed
-                    ? '测试系统模型'
-                    : '测试连接',
+                    ? context.tr('ui.test_system_model', '测试系统模型')
+                    : context.tr('ui.test_connection', '测试连接'),
                 icon: isTesting
                     ? null
                     : config.managed
@@ -433,7 +441,7 @@ class _ModelCapabilityChip extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            capability.label,
+            context.localizeFallback(capability.label),
             style: TextStyle(
               color: supported ? AppColors.textSecondary : AppColors.textMuted,
               fontSize: 11,
@@ -442,7 +450,7 @@ class _ModelCapabilityChip extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            capability.statusLabel,
+            context.localizeFallback(capability.statusLabel),
             style: TextStyle(
               color: foreground,
               fontSize: 9,
@@ -472,7 +480,7 @@ class _ModelMetadata extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
+          context.localizeFallback(label),
           style: const TextStyle(
             color: AppColors.textFaint,
             fontSize: 10,
@@ -484,7 +492,7 @@ class _ModelMetadata extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                value,
+                context.localizeFallback(value),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -526,7 +534,9 @@ class _ConnectedBadge extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            managed ? '系统托管' : '已连接',
+            managed
+                ? context.tr('ui.system_managed', '系统托管')
+                : context.tr('ui.connected', '已连接'),
             style: const TextStyle(
               color: AppColors.green600,
               fontSize: 10,

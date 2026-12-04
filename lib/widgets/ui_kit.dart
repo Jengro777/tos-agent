@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 BoxDecoration cardDecoration({
@@ -144,7 +145,9 @@ class AiEditTargetButton extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              selected ? 'AI 编辑中' : 'AI 编辑',
+              selected
+                  ? context.tr('ai.editing', 'AI 编辑中')
+                  : context.tr('ai.edit', 'AI 编辑'),
               style: TextStyle(
                 color: selected ? AppColors.purple700 : AppColors.textMuted,
                 fontSize: 9,
@@ -188,7 +191,7 @@ class SectionTitle extends StatelessWidget {
         ],
         Expanded(
           child: Text(
-            title,
+            context.localizeFallback(title),
             style: TextStyle(
               fontSize: small ? 13 : 14,
               fontWeight: small ? FontWeight.w500 : FontWeight.w600,
@@ -226,12 +229,12 @@ class FieldLabel extends StatelessWidget {
           Flexible(
             child: Text.rich(
               TextSpan(
-                text: text,
+                text: context.localizeFallback(text),
                 children: [
                   if (required)
-                    const TextSpan(
-                      text: ' 必填',
-                      style: TextStyle(
+                    TextSpan(
+                      text: ' ${context.tr('ui.required', '必填')}',
+                      style: const TextStyle(
                         color: AppColors.red,
                         fontWeight: FontWeight.w500,
                       ),
@@ -264,7 +267,7 @@ class HelpText extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Text(
-        text,
+        context.localizeFallback(text),
         style: TextStyle(
           color: AppColors.textFaint,
           fontSize: small ? 10 : 11,
@@ -335,7 +338,7 @@ class AppTextField extends StatelessWidget {
         color: readOnly ? AppColors.textFaint : AppColors.textStrong,
       ),
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: hint == null ? null : context.localizeFallback(hint!),
         hintStyle: TextStyle(
           fontSize: small ? 12 : 14,
           color: AppColors.textFaint,
@@ -408,7 +411,7 @@ class AppSelect<T> extends StatelessWidget {
           hint: hint == null
               ? null
               : Text(
-                  hint!,
+                  context.localizeFallback(hint!),
                   style: TextStyle(
                     color: AppColors.textFaint,
                     fontSize: small ? 12 : 14,
@@ -516,7 +519,7 @@ class AppButton extends StatelessWidget {
           ],
           Flexible(
             child: Text(
-              label,
+              context.localizeFallback(label),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -711,7 +714,7 @@ class PillLabel extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        label,
+        context.localizeFallback(label),
         style: TextStyle(
           color: foreground,
           fontSize: fontSize,
@@ -789,7 +792,7 @@ class InfoLine extends StatelessWidget {
         ],
         Flexible(
           child: Text(
-            text,
+            context.localizeFallback(text),
             style: TextStyle(color: color, fontSize: fontSize, height: 1.35),
           ),
         ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/platform/client_download_service.dart';
 import '../services/platform/client_update_service.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 class ClientUpdateDialog extends StatefulWidget {
@@ -106,9 +107,9 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '发现新版本',
-                          style: TextStyle(
+                        Text(
+                          context.tr('ui.update_available', '发现新版本'),
+                          style: const TextStyle(
                             color: AppColors.textStrong,
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -117,7 +118,11 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                         const SizedBox(height: 4),
                         Text(
                           isWeb
-                              ? 'Tospino Agent ${release.tag} 已可更新'
+                              ? context.l10n.isEnglish
+                                    ? 'Tospino Agent ${release.tag} is ready'
+                                    : 'Tospino Agent ${release.tag} 已可更新'
+                              : context.l10n.isEnglish
+                              ? 'Tospino Agent ${release.tag} is available'
                               : 'Tospino Agent ${release.tag} 已可下载',
                           key: const Key('client-update-version'),
                           style: const TextStyle(
@@ -129,7 +134,7 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: '稍后更新',
+                    tooltip: context.tr('ui.update_later', '稍后更新'),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 19),
                   ),
@@ -149,7 +154,7 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                 child: Row(
                   children: [
                     _VersionLabel(
-                      label: '当前版本',
+                      label: context.tr('ui.version', '当前版本'),
                       value: 'v${update.currentVersion}',
                       strikeThrough: true,
                     ),
@@ -161,7 +166,10 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                         color: AppColors.textFaint,
                       ),
                     ),
-                    _VersionLabel(label: '最新版本', value: release.tag),
+                    _VersionLabel(
+                      label: context.tr('ui.latest_version', '最新版本'),
+                      value: release.tag,
+                    ),
                   ],
                 ),
               ),
@@ -169,11 +177,23 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
               Text(
                 _actionCompleted
                     ? isWeb
-                          ? '页面已请求刷新。若浏览器没有自动刷新，请手动重新加载当前页面。'
-                          : '下载页面已打开，完成安装后重新启动应用即可使用新版本。'
+                          ? context.tr(
+                              'ui.page_refresh_was_requested',
+                              '页面已请求刷新。若浏览器没有自动刷新，请手动重新加载当前页面。',
+                            )
+                          : context.tr(
+                              'ui.download_page_open_restart',
+                              '下载页面已打开，完成安装后重新启动应用即可使用新版本。',
+                            )
                     : isWeb
-                    ? '刷新后会加载最新网页版本，当前页面中尚未保存的内容可能会丢失。'
-                    : '为你准备的是当前设备对应的完整安装包，安装前不会影响正在使用的版本。',
+                    ? context.tr(
+                        'ui.latest_web_version_will',
+                        '刷新后会加载最新网页版本，当前页面中尚未保存的内容可能会丢失。',
+                      )
+                    : context.tr(
+                        'ui.complete_installer_eec004',
+                        '为你准备的是当前设备对应的完整安装包，安装前不会影响正在使用的版本。',
+                      ),
                 style: const TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 10,
@@ -197,7 +217,11 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                     onPressed: _actionInProgress
                         ? null
                         : () => Navigator.of(context).pop(),
-                    child: Text(_actionCompleted ? '关闭' : '稍后提醒'),
+                    child: Text(
+                      _actionCompleted
+                          ? context.tr('common.close', '关闭')
+                          : context.tr('ui.remind_me_later', '稍后提醒'),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
@@ -224,11 +248,11 @@ class _ClientUpdateDialogState extends State<ClientUpdateDialog> {
                     label: Text(
                       _actionCompleted
                           ? isWeb
-                                ? '页面已刷新'
-                                : '已打开下载'
+                                ? context.tr('ui.page_refreshed', '页面已刷新')
+                                : context.tr('ui.download_opened', '已打开下载')
                           : isWeb
-                          ? '刷新页面'
-                          : '立即更新',
+                          ? context.tr('ui.refresh_page', '刷新页面')
+                          : context.tr('ui.update_now', '立即更新'),
                     ),
                   ),
                 ],
@@ -259,7 +283,7 @@ class _VersionLabel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label,
+            context.localizeFallback(label),
             style: const TextStyle(color: AppColors.textFaint, fontSize: 9),
           ),
           const SizedBox(height: 3),

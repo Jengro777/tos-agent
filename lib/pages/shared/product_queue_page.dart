@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/merchant_product.dart';
+import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui_kit.dart';
 
@@ -115,7 +116,7 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(context.localizeFallback(message)),
           behavior: SnackBarBehavior.floating,
           width: 300,
           duration: const Duration(seconds: 2),
@@ -224,7 +225,7 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          config.title,
+          context.localizeFallback(config.title),
           style: const TextStyle(
             color: AppColors.textStrong,
             fontSize: 26,
@@ -235,14 +236,14 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
         ),
         const SizedBox(height: 7),
         Text(
-          config.description,
+          context.localizeFallback(config.description),
           style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
     );
     final action = AppButton(
       key: Key(config.primaryActionKey),
-      label: config.primaryAction,
+      label: context.localizeFallback(config.primaryAction),
       icon: config.primaryActionIcon,
       onPressed: widget.kind == ProductQueueKind.review
           ? _loadItems
@@ -291,7 +292,7 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              config.summary,
+              context.localizeFallback(config.summary),
               style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
@@ -301,7 +302,9 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
           ),
           const SizedBox(width: 12),
           Text(
-            '${_items.length} 件商品',
+            context.l10n.isEnglish
+                ? '${_items.length} products'
+                : '${_items.length} 件商品',
             style: const TextStyle(
               color: AppColors.textMuted,
               fontSize: 11,
@@ -318,7 +321,7 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          config.listTitle,
+          context.localizeFallback(config.listTitle),
           style: const TextStyle(
             color: AppColors.textStrong,
             fontSize: 14,
@@ -341,7 +344,7 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
         onChanged: (value) => setState(() => _query = value),
         style: const TextStyle(fontSize: 12, color: AppColors.text),
         decoration: InputDecoration(
-          hintText: '搜索商品名称或编码',
+          hintText: context.tr('ui.search_product_name_code', '搜索商品名称或编码'),
           prefixIcon: const Icon(
             Icons.search_rounded,
             size: 17,
@@ -355,7 +358,7 @@ class _ProductQueuePageState extends State<ProductQueuePage> {
                     _searchController.clear();
                     setState(() => _query = '');
                   },
-                  tooltip: '清空搜索',
+                  tooltip: context.tr('ui.clear_search', '清空搜索'),
                   icon: const Icon(Icons.close_rounded, size: 15),
                 ),
         ),

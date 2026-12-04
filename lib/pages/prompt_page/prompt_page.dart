@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/ai_response_schemas.dart';
+import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/prompt_document_view.dart';
 import '../../widgets/prompt_editor_dialog.dart';
@@ -128,7 +129,7 @@ class _PromptPageState extends State<PromptPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(context.localizeFallback(message)),
           behavior: SnackBarBehavior.floating,
           width: 320,
           duration: const Duration(seconds: 2),
@@ -187,9 +188,9 @@ class _PromptPageState extends State<PromptPage> {
       children: [
         Row(
           children: [
-            const Text(
-              '系统 Prompt',
-              style: TextStyle(
+            Text(
+              context.tr('prompt.system', '系统 Prompt'),
+              style: const TextStyle(
                 color: AppColors.textStrong,
                 fontSize: 26,
                 height: 1.2,
@@ -208,7 +209,9 @@ class _PromptPageState extends State<PromptPage> {
                 ),
               ),
               child: Text(
-                _dirty ? '有未保存修改' : '已同步',
+                _dirty
+                    ? context.tr('ui.unsaved_changes', '有未保存修改')
+                    : context.tr('ui.synced', '已同步'),
                 style: TextStyle(
                   color: _dirty ? AppColors.amber700 : AppColors.green600,
                   fontSize: 10,
@@ -221,8 +224,14 @@ class _PromptPageState extends State<PromptPage> {
         const SizedBox(height: 7),
         Text(
           _activeKind == _SystemPromptKind.publishProduct
-              ? '维护发布商品时使用的系统规则；与用户 Prompt 和 AI 优化助手 Prompt 相互独立。'
-              : '维护 AI 优化助手的行为边界，确保只修改用户选中的具体范围。',
+              ? context.tr(
+                  'ui.maintain_system_b9727a',
+                  '维护发布商品时使用的系统规则；与用户 Prompt 和 AI 优化助手 Prompt 相互独立。',
+                )
+              : context.tr(
+                  'ui.maintain_behavior_1494a7',
+                  '维护 AI 优化助手的行为边界，确保只修改用户选中的具体范围。',
+                ),
           style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
         const SizedBox(height: 14),
@@ -241,13 +250,13 @@ class _PromptPageState extends State<PromptPage> {
           children: [
             AppButton(
               key: const Key('prompt-page-reset'),
-              label: '恢复默认',
+              label: context.tr('common.restore_defaults', '恢复默认'),
               onPressed: _restoreDefault,
             ),
             const SizedBox(width: 10),
             AppButton(
               key: const Key('prompt-page-save'),
-              label: '保存 Prompt',
+              label: context.tr('prompt.save', '保存 Prompt'),
               icon: Icons.check_rounded,
               variant: AppButtonVariant.primary,
               onPressed: _save,
@@ -314,7 +323,7 @@ class _PromptPageState extends State<PromptPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _promptName,
+                          context.localizeFallback(_promptName),
                           style: const TextStyle(
                             color: AppColors.textStrong,
                             fontSize: 14,
@@ -323,7 +332,7 @@ class _PromptPageState extends State<PromptPage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _promptSubtitle,
+                          context.localizeFallback(_promptSubtitle),
                           style: const TextStyle(
                             color: AppColors.textFaint,
                             fontSize: 9,
@@ -343,9 +352,12 @@ class _PromptPageState extends State<PromptPage> {
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.gray100),
                       ),
-                      child: const Text(
-                        'UTF-8 · 支持中文',
-                        style: TextStyle(
+                      child: Text(
+                        context.tr(
+                          'ui.utf_8_chinese_supported',
+                          'UTF-8 · 支持中文',
+                        ),
+                        style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 9,
                           fontWeight: FontWeight.w500,
@@ -390,7 +402,7 @@ class _PromptPageState extends State<PromptPage> {
                     valueListenable: _controller,
                     builder: (context, value, _) {
                       return Text(
-                        '${value.text.length} 字符',
+                        '${value.text.length} ${context.tr('ui.characters', '字符')}',
                         style: const TextStyle(
                           color: AppColors.textFaint,
                           fontSize: 10,
@@ -437,7 +449,10 @@ class _PromptPageState extends State<PromptPage> {
                       contentPadding: const EdgeInsets.all(20),
                       filled: true,
                       fillColor: const Color(0xFFFCFCFD),
-                      hintText: '输入或调整系统级规则...',
+                      hintText: context.tr(
+                        'ui.enter_adjust_system_level',
+                        '输入或调整系统级规则...',
+                      ),
                       hintStyle: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 14,

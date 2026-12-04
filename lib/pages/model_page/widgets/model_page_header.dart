@@ -12,20 +12,24 @@ class _ModelPageHeader extends StatelessWidget {
         border: Border(bottom: BorderSide(color: AppColors.gray200)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 28),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.tune_rounded, size: 18, color: AppColors.textSecondary),
-          SizedBox(width: 9),
+          const Icon(
+            Icons.tune_rounded,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: 9),
           Text(
-            '模型设置',
-            style: TextStyle(
+            context.tr('model.settings', '模型设置'),
+            style: const TextStyle(
               color: AppColors.textStrong,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),
-          Spacer(),
-          _HeaderEnvironment(),
+          const Spacer(),
+          const _HeaderEnvironment(),
         ],
       ),
     );
@@ -88,10 +92,13 @@ class _CompatibilityNotice extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 11),
-          const Expanded(
+          Expanded(
             child: Text(
-              '系统凭据只在服务端管理，可按服务商选择官方直连或 Cloudflare AI Gateway BYOK；密钥不会下发到浏览器。',
-              style: TextStyle(
+              context.tr(
+                'model.system_credentials_notice',
+                '系统凭据只在服务端管理，可按服务商选择官方直连或 Cloudflare AI Gateway BYOK；密钥不会下发到浏览器。',
+              ),
+              style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
                 height: 1.45,
@@ -109,12 +116,12 @@ class _CompatibilityNotice extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('查看文档'),
-                SizedBox(width: 3),
-                Icon(Icons.north_east_rounded, size: 13),
+                Text(context.tr('ui.view_docs', '查看文档')),
+                const SizedBox(width: 3),
+                const Icon(Icons.north_east_rounded, size: 13),
               ],
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/merchant_product.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
@@ -93,7 +94,10 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: '搜索分类名称或完整路径',
+                  hintText: context.tr(
+                    'ui.search_category_name_full',
+                    '搜索分类名称或完整路径',
+                  ),
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     size: 19,
@@ -102,7 +106,7 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
                   suffixIcon: _searchController.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: '清空搜索',
+                          tooltip: context.tr('ui.clear_search', '清空搜索'),
                           onPressed: () {
                             _searchController.clear();
                             setState(() {});
@@ -139,10 +143,10 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
       padding: const EdgeInsets.fromLTRB(20, 16, 12, 13),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
-              '选择商品分类',
-              style: TextStyle(
+              context.tr('ui.select_category', '选择商品分类'),
+              style: const TextStyle(
                 color: AppColors.textStrong,
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
@@ -151,7 +155,7 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
           ),
           IconButton(
             key: const Key('category-picker-close'),
-            tooltip: '关闭',
+            tooltip: context.tr('common.close', '关闭'),
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close_rounded, size: 20),
           ),
@@ -170,10 +174,10 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
       visibleNodes.add(children);
     }
     if (visibleNodes.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          '暂无可用商品分类',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+          context.tr('ui.no_product_d01381', '暂无可用商品分类'),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       );
     }
@@ -268,10 +272,10 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
             .toList()
           ..sort((a, b) => a.path.compareTo(b.path));
     if (results.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          '没有匹配的分类，请尝试其他关键词',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+          context.tr('ui.no_matching_categories_try', '没有匹配的分类，请尝试其他关键词'),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       );
     }
@@ -344,9 +348,9 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
   Widget _buildSelectionSummary() {
     final selected = _selected;
     final vatLabel = switch (widget.tradeForm) {
-      1 => '本土增值税',
-      2 => '跨境增值税',
-      _ => '增值税',
+      1 => context.tr('ui.domestic_vat', '本土增值税'),
+      2 => context.tr('ui.cross_border_vat', '跨境增值税'),
+      _ => context.tr('ui.vat', '增值税'),
     };
     final vatValue = switch (widget.tradeForm) {
       1 => _rate?.localTradeVat,
@@ -355,7 +359,9 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
     };
     final values = <String>[
       '$vatLabel ${_formatPercent(vatValue)}',
-      '抽佣比例 ${_formatPercent(_rate?.commissionPercentage)}',
+      context.l10n.isEnglish
+          ? 'Commission ${_formatPercent(_rate?.commissionPercentage)}'
+          : '抽佣比例 ${_formatPercent(_rate?.commissionPercentage)}',
     ];
     return Container(
       key: const Key('category-picker-summary'),
@@ -371,11 +377,15 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
           final path = Text.rich(
             TextSpan(
               children: [
-                const TextSpan(
-                  text: '已选：',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                TextSpan(
+                  text: context.tr('ui.selected', '已选：'),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                TextSpan(text: selected?.path ?? '请选择分类'),
+                TextSpan(
+                  text:
+                      selected?.path ??
+                      context.tr('ui.select_category_575c', '请选择分类'),
+                ),
               ],
             ),
             maxLines: 2,
@@ -441,7 +451,9 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
           ),
         if (_isLoadingRate) const SizedBox(width: 5),
         Text(
-          _isLoadingRate ? '正在获取费率...' : '费率获取失败',
+          _isLoadingRate
+              ? context.tr('ui.loading_rates', '正在获取费率...')
+              : context.tr('ui.failed_load_rates', '费率获取失败'),
           style: TextStyle(
             color: _isLoadingRate ? _accent : AppColors.red,
             fontSize: 11,
@@ -460,11 +472,14 @@ class _CategoryPickerDialogState extends State<CategoryPickerDialog> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          AppButton(label: '取消', onPressed: () => Navigator.of(context).pop()),
+          AppButton(
+            label: context.tr('common.cancel', '取消'),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
           const SizedBox(width: 8),
           AppButton(
             key: const Key('category-picker-confirm'),
-            label: '确认选择',
+            label: context.tr('ui.select', '确认选择'),
             onPressed: _selected == null || _isLoadingRate
                 ? null
                 : () => Navigator.of(context).pop(

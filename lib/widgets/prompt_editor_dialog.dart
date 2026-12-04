@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../l10n/app_localizations.dart';
 import 'ui_kit.dart';
 
 const defaultUserPrompt = '''
@@ -784,22 +785,25 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '用户 Prompt',
-                          style: TextStyle(
+                          context.tr('ui.user_prompt', '用户 Prompt'),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                             color: AppColors.text,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          '可在默认文案基础上补充本次分析要求，不会修改左下角的系统 Prompt',
-                          style: TextStyle(
+                          context.tr(
+                            'ui.add_analysis_3278fc',
+                            '可在默认文案基础上补充本次分析要求，不会修改左下角的系统 Prompt',
+                          ),
+                          style: const TextStyle(
                             fontSize: 12,
                             color: AppColors.textMuted,
                           ),
@@ -845,7 +849,10 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
                   ),
                   decoration: InputDecoration(
                     contentPadding: const EdgeInsets.all(14),
-                    hintText: '可输入用户级补充要求，例如目标市场、卖点侧重点或输出偏好...',
+                    hintText: context.tr(
+                      'ui.add_user_level_instructions',
+                      '可输入用户级补充要求，例如目标市场、卖点侧重点或输出偏好...',
+                    ),
                     hintStyle: const TextStyle(
                       color: AppColors.textFaint,
                       fontSize: 13,
@@ -874,7 +881,7 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   AppButton(
-                    label: '恢复默认',
+                    label: context.tr('common.restore_defaults', '恢复默认'),
                     onPressed: () {
                       _controller.text = defaultUserPrompt;
                       _controller.selection = TextSelection.collapsed(
@@ -884,7 +891,7 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
                   ),
                   const SizedBox(width: 10),
                   AppButton(
-                    label: '保存',
+                    label: context.tr('common.save', '保存'),
                     icon: Icons.check_rounded,
                     variant: AppButtonVariant.primary,
                     onPressed: () {
@@ -892,7 +899,9 @@ class _PromptEditorDialogState extends State<PromptEditorDialog> {
                       Navigator.of(context).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: const Text('用户 Prompt 已保存'),
+                          content: Text(
+                            context.tr('ui.user_prompt_saved', '用户 Prompt 已保存'),
+                          ),
                           behavior: SnackBarBehavior.floating,
                           width: 280,
                           shape: RoundedRectangleBorder(

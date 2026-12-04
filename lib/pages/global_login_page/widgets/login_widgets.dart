@@ -61,16 +61,16 @@ class _CompactBrandHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    return Row(
       children: [
-        _BrandIcon(size: 42),
-        SizedBox(width: 12),
+        const _BrandIcon(size: 42),
+        const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Text(
+                const Text(
                   'Tospino Agent',
                   style: TextStyle(
                     color: AppColors.textStrong,
@@ -79,14 +79,14 @@ class _CompactBrandHeader extends StatelessWidget {
                     letterSpacing: -0.3,
                   ),
                 ),
-                SizedBox(width: 8),
-                _LoginVersionBadge(),
+                const SizedBox(width: 8),
+                const _LoginVersionBadge(),
               ],
             ),
-            SizedBox(height: 2),
+            const SizedBox(height: 2),
             Text(
-              'tospino智能工作台',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+              context.tr('app.brand', 'tospino智能工作台'),
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
             ),
           ],
         ),
@@ -106,16 +106,16 @@ class _LoginBrandPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Row(
+        Row(
           children: [
-            _BrandIcon(size: 48),
-            SizedBox(width: 14),
+            const _BrandIcon(size: 48),
+            const SizedBox(width: 14),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Text(
+                    const Text(
                       'Tospino Agent',
                       style: TextStyle(
                         color: AppColors.textStrong,
@@ -124,14 +124,14 @@ class _LoginBrandPanel extends StatelessWidget {
                         letterSpacing: -0.4,
                       ),
                     ),
-                    SizedBox(width: 9),
-                    _LoginVersionBadge(),
+                    const SizedBox(width: 9),
+                    const _LoginVersionBadge(),
                   ],
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'tospino智能工作台',
-                  style: TextStyle(
+                  context.tr('app.brand', 'tospino智能工作台'),
+                  style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 12,
                     letterSpacing: 0.2,
@@ -142,9 +142,9 @@ class _LoginBrandPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 58),
-        const Text(
-          '让商品发布\n更专注、更高效',
-          style: TextStyle(
+        Text(
+          context.tr('ui.publish_products_171d6f', '让商品发布\n更专注、更高效'),
+          style: const TextStyle(
             color: AppColors.textStrong,
             fontSize: 42,
             height: 1.16,
@@ -155,9 +155,12 @@ class _LoginBrandPanel extends StatelessWidget {
         const SizedBox(height: 20),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 470),
-          child: const Text(
-            '登录店铺账号后进入工作台，统一使用当前店铺的发布权限和商品数据。',
-            style: TextStyle(
+          child: Text(
+            context.tr(
+              'ui.sign_store_account_access',
+              '登录店铺账号后进入工作台，统一使用当前店铺的发布权限和商品数据。',
+            ),
+            style: const TextStyle(
               color: AppColors.textMuted,
               fontSize: 15,
               height: 1.7,
@@ -169,9 +172,18 @@ class _LoginBrandPanel extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            _FeaturePill(icon: Icons.verified_user_outlined, label: '店铺级权限'),
-            _FeaturePill(icon: Icons.auto_awesome_outlined, label: 'AI 商品优化'),
-            _FeaturePill(icon: Icons.cloud_done_outlined, label: '安全会话'),
+            _FeaturePill(
+              icon: Icons.verified_user_outlined,
+              label: context.tr('ui.store_level_access', '店铺级权限'),
+            ),
+            _FeaturePill(
+              icon: Icons.auto_awesome_outlined,
+              label: context.tr('ui.ai_product_optimization', 'AI 商品优化'),
+            ),
+            _FeaturePill(
+              icon: Icons.cloud_done_outlined,
+              label: context.tr('ui.secure_session', '安全会话'),
+            ),
           ],
         ),
         const SizedBox(height: 24),
@@ -200,9 +212,9 @@ class _LoginDownloadAction extends StatelessWidget {
         shape: const StadiumBorder(),
       ),
       icon: const Icon(Icons.download_rounded, size: 15),
-      label: const Text(
-        '下载客户端',
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+      label: Text(
+        context.tr('common.download_app', '下载客户端'),
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
       ),
     );
   }
@@ -277,11 +289,15 @@ class _LoginCard extends StatelessWidget {
     required this.authService,
     required this.onLoggedIn,
     required this.onDownloadClient,
+    required this.language,
+    required this.onLanguageChanged,
   });
 
   final SellerAuthService authService;
   final ValueChanged<SellerSession> onLoggedIn;
   final VoidCallback onDownloadClient;
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -330,23 +346,26 @@ class _LoginCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 11),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '店铺登录',
-                            style: TextStyle(
+                            context.tr('ui.store_sign', '店铺登录'),
+                            style: const TextStyle(
                               color: AppColors.textStrong,
                               fontSize: 21,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.3,
                             ),
                           ),
-                          SizedBox(height: 3),
+                          const SizedBox(height: 3),
                           Text(
-                            '登录后进入tospino智能工作台',
-                            style: TextStyle(
+                            context.tr(
+                              'ui.sign_tospino_ai_workspace',
+                              '登录后进入tospino智能工作台',
+                            ),
+                            style: const TextStyle(
                               color: AppColors.textFaint,
                               fontSize: 11,
                             ),
@@ -354,34 +373,43 @@ class _LoginCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 48),
+                    const SizedBox(width: 92),
                   ],
                 ),
                 const SizedBox(height: 22),
                 SellerLoginForm(
                   authService: authService,
                   keyPrefix: 'global-login',
-                  passwordSubmitLabel: '登录并进入工作台',
-                  idleMessage: '请使用有商品发布权限的店铺账号登录',
+                  passwordSubmitLabel: context.tr(
+                    'ui.sign_workspace',
+                    '登录并进入工作台',
+                  ),
+                  idleMessage: context.tr(
+                    'ui.use_store_account_product',
+                    '请使用有商品发布权限的店铺账号登录',
+                  ),
                   onLoggedIn: onLoggedIn,
                 ),
                 const SizedBox(height: 12),
                 _EnvironmentPill(environment: environment),
                 const SizedBox(height: 10),
-                const Row(
+                Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.lock_outline_rounded,
                       size: 12,
                       color: AppColors.textFaint,
                     ),
-                    SizedBox(width: 5),
+                    const SizedBox(width: 5),
                     Flexible(
                       child: Text(
-                        '登录信息仅用于建立当前店铺安全会话',
+                        context.tr(
+                          'ui.sign_details_used_only',
+                          '登录信息仅用于建立当前店铺安全会话',
+                        ),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: AppColors.textFaint,
                           fontSize: 10,
                           height: 1.4,
@@ -399,9 +427,23 @@ class _LoginCard extends StatelessWidget {
           right: 0,
           child: _QrLoginEntry(
             onPressed: () {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('扫码登录即将开放')));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    context.tr('ui.qr_sign_coming_soon', '扫码登录即将开放'),
+                  ),
+                ),
+              );
             },
+          ),
+        ),
+        Positioned(
+          top: 10,
+          right: 53,
+          child: LanguageMenuButton(
+            language: language,
+            onChanged: onLanguageChanged,
+            compact: true,
           ),
         ),
       ],
@@ -415,7 +457,7 @@ class _LoginVersionBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: '版本号 ${AppVersion.value}',
+      message: '${context.tr('common.version', '版本号')} ${AppVersion.value}',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
@@ -448,9 +490,9 @@ class _QrLoginEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '扫码登录',
+      label: context.tr('ui.scan_sign', '扫码登录'),
       child: Tooltip(
-        message: '扫码登录',
+        message: context.tr('ui.scan_sign', '扫码登录'),
         child: Material(
           key: const Key('global-login-qr-entry'),
           color: Colors.transparent,
@@ -549,7 +591,10 @@ class _EnvironmentPill extends StatelessWidget {
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              test ? '测试环境 · 开发和联调专用' : '正式环境 · 商家账号登录',
+              test
+                  ? context.tr('ui.test_environment_b74e7b', '测试环境 · 开发和联调专用')
+                  : context.tr('ui.production_merchant_sign', '正式环境 · 商家账号登录'),
+              key: const Key('login-environment-label'),
               style: TextStyle(
                 color: test ? AppColors.amber700 : AppColors.green600,
                 fontSize: 10,

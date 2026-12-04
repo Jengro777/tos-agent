@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../controllers/ai_chat_controller.dart';
+import '../l10n/app_localizations.dart';
 import '../models/ai_optimization.dart';
 import '../services/media/file_upload.dart';
 import '../services/media/folder_upload.dart';
@@ -142,7 +143,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
       ..showSnackBar(
         SnackBar(
           key: const Key('ai-chat-context-warning'),
-          content: Text(message),
+          content: Text(context.localizeFallback(message)),
           behavior: SnackBarBehavior.floating,
           width: 340,
           duration: const Duration(seconds: 3),
@@ -180,13 +181,17 @@ class _AiChatPanelState extends State<AiChatPanel> {
     final assetLabels = widget.controller.context == AiChatContext.product
         ? widget.selectedAssetLabels
         : widget.selectedOtherAssetLabels;
-    if (assetLabels.isEmpty) return target.label;
+    final targetLabel = context.localizeFallback(target.label);
+    if (assetLabels.isEmpty) return targetLabel;
     if (assetLabels.length == 1) {
-      return '${target.label} · ${assetLabels.first}';
+      return '$targetLabel · ${assetLabels.first}';
     }
     final orderedLabels = assetLabels.toList()..sort();
-    return '${target.label} · 已选择 ${assetLabels.length} 张：'
-        '${orderedLabels.join('、')}';
+    return context.l10n.isEnglish
+        ? '$targetLabel · ${assetLabels.length} selected: '
+              '${orderedLabels.join(', ')}'
+        : '$targetLabel · 已选择 ${assetLabels.length} 张：'
+              '${orderedLabels.join('、')}';
   }
 
   void _selectContext(AiChatContext context) {
@@ -264,26 +269,29 @@ class _AiChatPanelState extends State<AiChatPanel> {
             ),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'AI 优化助手',
-                  style: TextStyle(
+                  context.tr('ui.ai_optimization_assistant', 'AI 优化助手'),
+                  style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Row(
                   children: [
-                    _OnlineDot(),
-                    SizedBox(width: 5),
+                    const _OnlineDot(),
+                    const SizedBox(width: 5),
                     Text(
-                      '可继续优化当前商品信息',
-                      style: TextStyle(
+                      context.tr(
+                        'ui.you_can_continue_optimizing',
+                        '可继续优化当前商品信息',
+                      ),
+                      style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 10,
                       ),
@@ -297,7 +305,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
             onPressed: _clearConversation,
             icon: const Icon(Icons.refresh_rounded, size: 17),
             color: AppColors.textFaint,
-            tooltip: '清空对话',
+            tooltip: context.tr('ui.clear_conversation', '清空对话'),
             visualDensity: VisualDensity.compact,
           ),
           if (widget.onClose != null)
@@ -306,7 +314,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
               onPressed: widget.onClose,
               icon: const Icon(Icons.close_rounded, size: 18),
               color: AppColors.textFaint,
-              tooltip: '关闭',
+              tooltip: context.tr('common.close', '关闭'),
               visualDensity: VisualDensity.compact,
             ),
         ],
@@ -322,7 +330,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
           Expanded(
             child: _ContextButton(
               key: const Key('ai-chat-context-product'),
-              label: '产品信息',
+              label: context.tr('product.details', '产品信息'),
               icon: Icons.inventory_2_outlined,
               selected: widget.controller.context == AiChatContext.product,
               onTap: () => _selectContext(AiChatContext.product),
@@ -332,7 +340,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
           Expanded(
             child: _ContextButton(
               key: const Key('ai-chat-context-other'),
-              label: '其它信息',
+              label: context.tr('product.other_details', '其它信息'),
               icon: Icons.tune_rounded,
               selected: widget.controller.context == AiChatContext.other,
               onTap: () => _selectContext(AiChatContext.other),
@@ -400,7 +408,10 @@ class _AiChatPanelState extends State<AiChatPanel> {
                     onPressed: widget.controller.isSending
                         ? null
                         : _pickAttachments,
-                    tooltip: '添加文件、图片或视频',
+                    tooltip: context.tr(
+                      'ui.add_files_images_videos',
+                      '添加文件、图片或视频',
+                    ),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(
                       Icons.add_rounded,
@@ -413,7 +424,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
                     onPressed: widget.controller.isSending
                         ? null
                         : () => _pickAttachments(folder: true),
-                    tooltip: '添加文件夹',
+                    tooltip: context.tr('ui.add_folder', '添加文件夹'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(
                       Icons.create_new_folder_outlined,
@@ -436,7 +447,10 @@ class _AiChatPanelState extends State<AiChatPanel> {
                           height: 1.4,
                         ),
                         decoration: InputDecoration(
-                          hintText: '告诉 AI 还需要优化什么...',
+                          hintText: context.tr(
+                            'ui.tell_ai_what_else',
+                            '告诉 AI 还需要优化什么...',
+                          ),
                           hintStyle: const TextStyle(
                             color: AppColors.textFaint,
                             fontSize: 12,
@@ -491,7 +505,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
                               ),
                             )
                           : const Icon(Icons.arrow_upward_rounded, size: 18),
-                      tooltip: '发送',
+                      tooltip: context.tr('ui.send', '发送'),
                     ),
                   ),
                 ],
@@ -521,9 +535,9 @@ class _AiChatPanelState extends State<AiChatPanel> {
               color: AppColors.purple600,
             ),
             const SizedBox(width: 7),
-            const Text(
-              '当前优化目标',
-              style: TextStyle(
+            Text(
+              context.tr('ui.optimization_target', '当前优化目标'),
+              style: const TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 10,
                 fontWeight: FontWeight.w500,
@@ -623,11 +637,14 @@ class _ChatBubble extends StatelessWidget {
                 : CrossAxisAlignment.start,
             children: [
               if (!isUser)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(left: 2, bottom: 4),
                   child: Text(
-                    'AI 助手',
-                    style: TextStyle(color: AppColors.textFaint, fontSize: 9),
+                    context.tr('ui.ai_assistant', 'AI 助手'),
+                    style: const TextStyle(
+                      color: AppColors.textFaint,
+                      fontSize: 9,
+                    ),
                   ),
                 ),
               if (message.targetLabel != null)
@@ -642,7 +659,9 @@ class _ChatBubble extends StatelessWidget {
                     borderRadius: BorderRadius.circular(5),
                   ),
                   child: Text(
-                    '目标：${message.targetLabel}',
+                    context.l10n.isEnglish
+                        ? 'Target: ${message.targetLabel}'
+                        : '目标：${message.targetLabel}',
                     style: const TextStyle(
                       color: AppColors.purple700,
                       fontSize: 9,
@@ -1033,8 +1052,11 @@ class _TypingBubble extends StatelessWidget {
               ),
               SizedBox(width: 7),
               Text(
-                '正在优化...',
-                style: TextStyle(color: AppColors.textFaint, fontSize: 10),
+                context.tr('ai.optimizing', '正在优化...'),
+                style: const TextStyle(
+                  color: AppColors.textFaint,
+                  fontSize: 10,
+                ),
               ),
             ],
           ),

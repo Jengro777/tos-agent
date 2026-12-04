@@ -45,10 +45,10 @@ class _ProductListRail extends StatelessWidget {
                 color: AppColors.purple,
               ),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '商品列表',
-                  style: TextStyle(
+                  context.tr('ui.product_list', '商品列表'),
+                  style: const TextStyle(
                     color: AppColors.textStrong,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -73,9 +73,9 @@ class _ProductListRail extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
-            '分别维护每个商品的素材',
-            style: TextStyle(
+          Text(
+            context.tr('ui.manage_materials_5a5cbb', '分别维护每个商品的素材'),
+            style: const TextStyle(
               color: AppColors.textFaint,
               fontSize: 9,
               height: 1.35,
@@ -181,8 +181,13 @@ class _ProductListRail extends StatelessWidget {
                                       )
                                     : null,
                                 tooltip: products.length > 1
-                                    ? '移除 ${product.label}'
-                                    : '至少保留一个商品',
+                                    ? context.localizeFallback(
+                                        '移除 ${product.label}',
+                                      )
+                                    : context.tr(
+                                        'ui.keep_at_least_one',
+                                        '至少保留一个商品',
+                                      ),
                                 visualDensity: VisualDensity.compact,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
@@ -211,7 +216,7 @@ class _ProductListRail extends StatelessWidget {
           const SizedBox(height: 10),
           AppButton(
             key: const Key('publisher-product-add'),
-            label: '新增商品',
+            label: context.tr('ui.add_product', '新增商品'),
             icon: Icons.add_rounded,
             onPressed: enabled ? onAdd : null,
             variant: AppButtonVariant.outline,
@@ -232,7 +237,7 @@ class _ProductGenerationBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, color, background) = switch (status) {
+    final (sourceLabel, color, background) = switch (status) {
       MaterialProductGenerationStatus.generating => (
         'AI 生成中',
         AppColors.purple700,
@@ -254,6 +259,7 @@ class _ProductGenerationBadge extends StatelessWidget {
         active ? Colors.white : AppColors.gray100,
       ),
     };
+    final label = context.localizeFallback(sourceLabel);
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
@@ -287,13 +293,17 @@ class _ProductGenerationBadge extends StatelessWidget {
                 color: color,
               ),
             const SizedBox(width: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 8,
-                height: 1.1,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 8,
+                  height: 1.1,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -346,7 +356,7 @@ class _RemoveProductDialog extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '确认移除 ${product.label}？',
+                          context.localizeFallback('确认移除 ${product.label}？'),
                           style: const TextStyle(
                             color: AppColors.textStrong,
                             fontSize: 16,
@@ -356,8 +366,14 @@ class _RemoveProductDialog extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           product.active
-                              ? '该商品正在编辑，移除后将自动切换到其他商品。已添加的素材和未保存内容将无法恢复。'
-                              : '移除后，该商品已添加的素材和未保存内容将无法恢复。',
+                              ? context.tr(
+                                  'ui.product_being_bd9ae6',
+                                  '该商品正在编辑，移除后将自动切换到其他商品。已添加的素材和未保存内容将无法恢复。',
+                                )
+                              : context.tr(
+                                  'ui.removing_product_84eeb7',
+                                  '移除后，该商品已添加的素材和未保存内容将无法恢复。',
+                                ),
                           style: const TextStyle(
                             color: AppColors.textMuted,
                             fontSize: 11,
@@ -375,13 +391,13 @@ class _RemoveProductDialog extends StatelessWidget {
                 children: [
                   AppButton(
                     key: const Key('remove-product-cancel'),
-                    label: '取消',
+                    label: context.tr('common.cancel', '取消'),
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                   const SizedBox(width: 10),
                   AppButton(
                     key: const Key('remove-product-confirm'),
-                    label: '确认移除',
+                    label: context.tr('ui.remove', '确认移除'),
                     icon: Icons.delete_outline_rounded,
                     onPressed: () => Navigator.of(context).pop(true),
                     variant: AppButtonVariant.dangerSoft,

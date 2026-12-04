@@ -36,7 +36,7 @@ class _ModelCatalogState extends StatelessWidget {
             ),
           const SizedBox(height: 12),
           Text(
-            message,
+            context.localizeFallback(message),
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.textSecondary,
@@ -47,7 +47,7 @@ class _ModelCatalogState extends StatelessWidget {
           if (onRetry != null) ...[
             const SizedBox(height: 14),
             AppButton(
-              label: '重新获取',
+              label: context.tr('ui.try_again', '重新获取'),
               onPressed: onRetry,
               variant: AppButtonVariant.secondary,
               small: true,
@@ -120,7 +120,9 @@ class _UnavailableProviderCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '$providerLabel 模型目录不可用',
+                        context.l10n.isEnglish
+                            ? '$providerLabel model catalog unavailable'
+                            : '$providerLabel 模型目录不可用',
                         style: const TextStyle(
                           color: AppColors.textStrong,
                           fontSize: 13,
@@ -133,9 +135,11 @@ class _UnavailableProviderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  state.message?.trim().isNotEmpty == true
-                      ? state.message!.trim()
-                      : '供应商没有返回可用于文本生成的模型',
+                  context.localizeFallback(
+                    state.message?.trim().isNotEmpty == true
+                        ? state.message!.trim()
+                        : '供应商没有返回可用于文本生成的模型',
+                  ),
                   style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 11,
@@ -145,7 +149,7 @@ class _UnavailableProviderCard extends StatelessWidget {
                 if (state.source.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    '查询路径：${state.source}',
+                    '${context.tr('ui.endpoint', '查询路径')}${state.source}',
                     style: const TextStyle(
                       color: AppColors.textFaint,
                       fontSize: 10,
@@ -158,7 +162,9 @@ class _UnavailableProviderCard extends StatelessWidget {
           const SizedBox(width: 16),
           AppButton(
             key: Key('refresh-unavailable-model-provider-$provider'),
-            label: isRefreshing ? '获取中...' : '重新获取',
+            label: isRefreshing
+                ? context.tr('ui.fetching', '获取中...')
+                : context.tr('ui.try_again', '重新获取'),
             icon: isRefreshing ? null : Icons.refresh_rounded,
             onPressed: isRefreshing ? null : onRefresh,
             variant: AppButtonVariant.secondary,
@@ -210,23 +216,26 @@ class _EmptyModelState extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
-            '还没有连接模型',
-            style: TextStyle(
+          Text(
+            context.tr('ui.no_models_connected', '还没有连接模型'),
+            style: const TextStyle(
               color: AppColors.textStrong,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 5),
-          const Text(
-            '添加一个兼容 OpenAI 协议的模型即可开始使用。',
+          Text(
+            context.tr(
+              'ui.add_openai_compatible_model',
+              '添加一个兼容 OpenAI 协议的模型即可开始使用。',
+            ),
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 18),
           AppButton(
-            label: '添加模型',
+            label: context.tr('ui.add_model', '添加模型'),
             icon: Icons.add_rounded,
             onPressed: onAddModel,
             variant: AppButtonVariant.primary,

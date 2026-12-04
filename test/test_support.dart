@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ai_product_publisher/app.dart';
+import 'package:ai_product_publisher/l10n/app_localizations.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
 import 'package:ai_product_publisher/services/ai/ai_gateway_service.dart';
 import 'package:ai_product_publisher/services/platform/client_download_service.dart';
@@ -33,6 +34,9 @@ AiProductPublisherApp testPublisherApp({
   AiGatewayService? aiGatewayService,
   ClientDownloadService? clientDownloadService,
   MerchantApiService Function(SellerSession session)? merchantApiFactory,
+  AppLanguage language = AppLanguage.chinese,
+  List<SellerSession> initialStores = const [authenticatedTestStore],
+  bool checkForUpdates = true,
 }) {
   return AiProductPublisherApp(
     sellerAuthService: sellerAuthService,
@@ -85,7 +89,9 @@ AiProductPublisherApp testPublisherApp({
             );
           }),
         ),
-    initialStores: const [authenticatedTestStore],
+    initialStores: initialStores,
+    initialLanguage: language,
+    checkForUpdates: checkForUpdates,
   );
 }
 

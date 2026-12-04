@@ -32,10 +32,11 @@ extension _ProductPublisherMessaging on _ProductPublisherPageState {
         ? const Color(0xFFBBF7D0)
         : const Color(0xFFDDD6FE);
     final title = isWarning
-        ? '需要处理'
+        ? context.tr('ui.action_needed', '需要处理')
         : isSuccess
-        ? '操作成功'
-        : '操作提示';
+        ? context.tr('common.success_42a8', '操作成功')
+        : context.tr('common.notice', '操作提示');
+    final localizedMessage = context.localizeFallback(message);
     final icon = isWarning
         ? Icons.warning_amber_rounded
         : isSuccess
@@ -98,7 +99,7 @@ extension _ProductPublisherMessaging on _ProductPublisherPageState {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    message,
+                                    localizedMessage,
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 13,
@@ -120,7 +121,7 @@ extension _ProductPublisherMessaging on _ProductPublisherPageState {
                     child: IconButton(
                       key: const Key('publisher-message-close'),
                       onPressed: _dismissMessage,
-                      tooltip: '关闭',
+                      tooltip: context.tr('common.close', '关闭'),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -157,7 +158,7 @@ extension _ProductPublisherMessaging on _ProductPublisherPageState {
 
   void _showGenerationError(Object error) {
     _showBlockingMessage(
-      title: '商品生成失败',
+      title: context.tr('ui.product_generation_failed', '商品生成失败'),
       message: error.toString(),
       dialogKey: const Key('product-generation-error-dialog'),
       closeKey: const Key('product-generation-error-close'),
@@ -182,13 +183,15 @@ extension _ProductPublisherMessaging on _ProductPublisherPageState {
             title: Text(title),
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: SingleChildScrollView(child: SelectableText(message)),
+              child: SingleChildScrollView(
+                child: SelectableText(dialogContext.localizeFallback(message)),
+              ),
             ),
             actions: [
               TextButton(
                 key: closeKey,
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('关闭'),
+                child: Text(dialogContext.tr('common.close', '关闭')),
               ),
             ],
           ),

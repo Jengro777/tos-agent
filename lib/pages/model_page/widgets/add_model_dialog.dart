@@ -168,10 +168,10 @@ class _AddModelDialogState extends State<_AddModelDialog> {
               padding: const EdgeInsets.fromLTRB(26, 20, 18, 10),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '添加模型',
-                      style: TextStyle(
+                      context.tr('ui.add_model', '添加模型'),
+                      style: const TextStyle(
                         color: AppColors.textStrong,
                         fontSize: 19,
                         fontWeight: FontWeight.w700,
@@ -181,7 +181,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                   IconButton(
                     key: const Key('close-add-model-dialog'),
                     onPressed: () => Navigator.of(context).pop(),
-                    tooltip: '关闭',
+                    tooltip: context.tr('common.close', '关闭'),
                     icon: const Icon(
                       Icons.close_rounded,
                       size: 20,
@@ -200,10 +200,13 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            '供应商（仅支持 OpenAI 兼容协议 API）',
-                            style: TextStyle(
+                            context.tr(
+                              'ui.provider_openai_943dc3',
+                              '供应商（仅支持 OpenAI 兼容协议 API）',
+                            ),
+                            style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
@@ -220,12 +223,15 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                               vertical: 4,
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('查看文档', style: TextStyle(fontSize: 11)),
-                              SizedBox(width: 3),
-                              Icon(Icons.north_east_rounded, size: 12),
+                              Text(
+                                context.tr('ui.view_docs', '查看文档'),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(Icons.north_east_rounded, size: 12),
                             ],
                           ),
                         ),
@@ -248,7 +254,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                                   color: AppColors.textStrong,
                                 ),
                                 const SizedBox(width: 9),
-                                Text(supplier.label),
+                                Text(context.localizeFallback(supplier.label)),
                               ],
                             ),
                           ),
@@ -256,9 +262,9 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                       onChanged: _changeSupplier,
                     ),
                     const SizedBox(height: 20),
-                    const Text(
-                      '凭据名称',
-                      style: TextStyle(
+                    Text(
+                      context.tr('model.credential_name', '凭据名称'),
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -275,18 +281,21 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                         fontSize: 13,
                       ),
                       decoration: InputDecoration(
-                        hintText: '例如：工作账号、备用密钥',
+                        hintText: context.tr(
+                          'ui.example_work_account_backup',
+                          '例如：工作账号、备用密钥',
+                        ),
                         errorText:
                             _hasTriedSave &&
                                 _credentialLabelController.text.trim().isEmpty
-                            ? '请输入凭据名称'
+                            ? context.tr('ui.enter_credential_name', '请输入凭据名称')
                             : null,
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'API Key',
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -316,8 +325,16 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                               fontSize: 13,
                             ),
                             decoration: InputDecoration(
-                              hintText: '输入你的 API Key',
-                              errorText: _hasTriedSave ? '请输入 API Key' : null,
+                              hintText: context.tr(
+                                'ui.enter_api_key',
+                                '输入你的 API Key',
+                              ),
+                              errorText: _hasTriedSave
+                                  ? context.tr(
+                                      'ui.enter_api_key_e679',
+                                      '请输入 API Key',
+                                    )
+                                  : null,
                               suffixIcon: IconButton(
                                 onPressed: () {
                                   setState(() {
@@ -325,8 +342,14 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                                   });
                                 },
                                 tooltip: _obscureApiKey
-                                    ? '显示 API Key'
-                                    : '隐藏 API Key',
+                                    ? context.tr(
+                                        'ui.show_api_key',
+                                        '显示 API Key',
+                                      )
+                                    : context.tr(
+                                        'ui.hide_api_key',
+                                        '隐藏 API Key',
+                                      ),
                                 icon: Icon(
                                   _obscureApiKey
                                       ? Icons.visibility_off_outlined
@@ -343,7 +366,9 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                           height: 42,
                           child: AppButton(
                             key: const Key('test-model-connection'),
-                            label: _isTesting ? '测试中...' : '测试连接',
+                            label: _isTesting
+                                ? context.tr('ui.testing', '测试中...')
+                                : context.tr('ui.test_connection', '测试连接'),
                             onPressed: _isTesting ? null : _testConnection,
                             variant: AppButtonVariant.secondary,
                           ),
@@ -366,7 +391,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                           const SizedBox(width: 5),
                           Expanded(
                             child: Text(
-                              _testMessage!,
+                              context.localizeFallback(_testMessage!),
                               style: TextStyle(
                                 color: _testSucceeded
                                     ? AppColors.green600
@@ -380,9 +405,9 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    const Text(
-                      '模型名称',
-                      style: TextStyle(
+                    Text(
+                      context.tr('model.name', '模型名称'),
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -393,7 +418,7 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                       key: const Key('model-name-select'),
                       value: _modelName,
                       enabled: !_isTesting && _modelsFor(_supplier).isNotEmpty,
-                      hint: '请先获取模型列表',
+                      hint: context.tr('ui.fetch_model_list_first', '请先获取模型列表'),
                       items: [
                         for (
                           var index = 0;
@@ -415,7 +440,13 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                         _modelsFor(_supplier).isEmpty) ...[
                       const SizedBox(height: 7),
                       Text(
-                        _isTesting
+                        context.l10n.isEnglish
+                            ? _isTesting
+                                  ? 'Fetching models from '
+                                        '${context.localizeFallback(_supplier.modelSourceLabel)}...'
+                                  : 'Enter an API Key and select "Test connection" '
+                                        'to fetch models.'
+                            : _isTesting
                             ? '正在从 ${_supplier.modelSourceLabel} 获取模型列表...'
                             : '输入 API Key 后点击“测试连接”获取模型列表。',
                         style: const TextStyle(
@@ -425,18 +456,21 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    const Row(
+                    Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.swap_horiz_rounded,
                           size: 15,
                           color: AppColors.textMuted,
                         ),
-                        SizedBox(width: 7),
+                        const SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            '保存后可在“已连接模型”区域切换默认模型。',
-                            style: TextStyle(
+                            context.tr(
+                              'ui.after_saving_switch_default',
+                              '保存后可在“已连接模型”区域切换默认模型。',
+                            ),
+                            style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 11,
                             ),
@@ -447,12 +481,12 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                     const SizedBox(height: 22),
                     const AppDivider(color: AppColors.gray100),
                     const SizedBox(height: 16),
-                    const Row(
+                    Row(
                       children: [
                         Expanded(
                           child: Text(
-                            '模型能力',
-                            style: TextStyle(
+                            context.tr('model.capabilities', '模型能力'),
+                            style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -460,8 +494,11 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                           ),
                         ),
                         Text(
-                          '能力以实际模型为准',
-                          style: TextStyle(
+                          context.tr(
+                            'ui.capabilities_depend_dc9395',
+                            '能力以实际模型为准',
+                          ),
+                          style: const TextStyle(
                             color: AppColors.textFaint,
                             fontSize: 10,
                           ),
@@ -483,13 +520,13 @@ class _AddModelDialogState extends State<_AddModelDialog> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   AppButton(
-                    label: '取消',
+                    label: context.tr('common.cancel', '取消'),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 10),
                   AppButton(
                     key: const Key('save-model-button'),
-                    label: '保存',
+                    label: context.tr('common.save', '保存'),
                     onPressed: _isTesting ? null : _save,
                     variant: AppButtonVariant.primary,
                   ),

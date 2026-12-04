@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/ai_chat_controller.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/ai_optimization.dart';
 import '../../models/merchant_catalog.dart';
 import '../../models/merchant_product.dart';

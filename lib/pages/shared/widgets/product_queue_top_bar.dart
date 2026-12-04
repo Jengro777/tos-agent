@@ -19,7 +19,7 @@ class _QueueTopBar extends StatelessWidget {
           Icon(config.icon, size: 18, color: AppColors.textSecondary),
           const SizedBox(width: 9),
           Text(
-            config.title,
+            context.localizeFallback(config.title),
             style: const TextStyle(
               color: AppColors.textStrong,
               fontSize: 14,
@@ -39,14 +39,14 @@ class _QueueEnvironment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.sync_rounded, size: 14, color: AppColors.textFaint),
-        SizedBox(width: 6),
+        const Icon(Icons.sync_rounded, size: 14, color: AppColors.textFaint),
+        const SizedBox(width: 6),
         Text(
-          '数据已同步',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+          context.tr('ui.data_synced', '数据已同步'),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
       ],
     );

@@ -85,9 +85,15 @@ class _QueueItemCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   _QueueMeta(label: item.timeLabel, value: item.time),
-                  _QueueMeta(label: '商品价格', value: item.value),
+                  _QueueMeta(
+                    label: context.tr('ui.product_price', '商品价格'),
+                    value: item.value,
+                  ),
                   if (item.reviewStage != null)
-                    _QueueMeta(label: '当前环节', value: item.reviewStage!),
+                    _QueueMeta(
+                      label: context.tr('ui.stage', '当前环节'),
+                      value: item.reviewStage!,
+                    ),
                 ],
               );
               final progress = SizedBox(
@@ -95,7 +101,7 @@ class _QueueItemCard extends StatelessWidget {
                 child: Row(
                   children: [
                     Text(
-                      config.progressLabel,
+                      context.localizeFallback(config.progressLabel),
                       style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 10,
@@ -143,7 +149,7 @@ class _QueueItemCard extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: AppButton(
-              label: config.itemAction,
+              label: context.localizeFallback(config.itemAction),
               icon: config.itemActionIcon,
               onPressed: onAction,
               variant: AppButtonVariant.outline,
@@ -168,12 +174,12 @@ class _QueueMeta extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          label,
+          context.localizeFallback(label),
           style: const TextStyle(color: AppColors.textFaint, fontSize: 10),
         ),
         const SizedBox(width: 6),
         Text(
-          value,
+          context.localizeFallback(value),
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
         ),
       ],
@@ -196,7 +202,7 @@ class _QueueStatusBadge extends StatelessWidget {
         border: Border.all(color: config.statusBorder),
       ),
       child: Text(
-        config.statusLabel,
+        context.localizeFallback(config.statusLabel),
         style: TextStyle(
           color: config.statusColor,
           fontSize: 10,
@@ -233,7 +239,7 @@ class _QueueErrorBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              message,
+              context.localizeFallback(message),
               style: const TextStyle(
                 color: AppColors.red,
                 fontSize: 11,
@@ -241,7 +247,10 @@ class _QueueErrorBanner extends StatelessWidget {
               ),
             ),
           ),
-          TextButton(onPressed: onRetry, child: const Text('重试')),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(context.tr('common.retry', '重试')),
+          ),
         ],
       ),
     );
@@ -272,7 +281,9 @@ class _QueueEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            hasSearch ? '没有找到匹配的商品' : '暂无商品',
+            hasSearch
+                ? context.tr('ui.no_matching_products', '没有找到匹配的商品')
+                : context.tr('ui.no_products', '暂无商品'),
             style: const TextStyle(
               color: AppColors.textStrong,
               fontSize: 13,
@@ -281,7 +292,9 @@ class _QueueEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            hasSearch ? '请尝试其他商品名称或编码' : config.emptyDescription,
+            hasSearch
+                ? context.tr('ui.try_another_product_name', '请尝试其他商品名称或编码')
+                : context.localizeFallback(config.emptyDescription),
             textAlign: TextAlign.center,
             style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
           ),

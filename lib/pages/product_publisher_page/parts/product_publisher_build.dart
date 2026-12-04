@@ -19,8 +19,12 @@ extension _ProductPublisherBuild on _ProductPublisherPageState {
       body: Column(
         children: [
           _TopNavigation(
-            title: widget.draftName == null ? '发布商品' : '编辑草稿',
-            subtitle: widget.draftName ?? 'AI 智能商品生成',
+            title: widget.draftName == null
+                ? context.tr('workspace.publish', '发布商品')
+                : context.tr('workspace.edit_draft', '编辑草稿'),
+            subtitle:
+                widget.draftName ??
+                context.tr('workspace.ai_publishing', 'AI 智能商品生成'),
             modelOptions: _modelOptions,
             modelsLoading: _isLoadingModels,
             modelsError: _modelsError,
@@ -33,8 +37,12 @@ extension _ProductPublisherBuild on _ProductPublisherPageState {
                 (item) => item.model == model,
               );
               _showMessage(
-                '默认模型已切换为 ${option.model}'
-                '（${option.provider} · ${option.credential}）',
+                context.l10n.isEnglish
+                    ? 'Default model changed to ${option.model} '
+                          '(${context.localizeFallback(option.provider)} · '
+                          '${context.localizeFallback(option.credential)})'
+                    : '默认模型已切换为 ${option.model}'
+                          '（${option.provider} · ${option.credential}）',
               );
             },
             onBack: widget.onBack,
@@ -103,7 +111,12 @@ extension _ProductPublisherBuild on _ProductPublisherPageState {
                               desktop: false,
                               initialProductName: widget.draftName,
                               initialProductDetail: _draftDetail,
-                              publishLabel: isDraft ? '提交审核' : '发布商品',
+                              publishLabel: isDraft
+                                  ? context.tr(
+                                      'workspace.submit_review',
+                                      '提交审核',
+                                    )
+                                  : context.tr('workspace.publish', '发布商品'),
                               selectedAiTarget: _selectedAiTarget,
                               selectedAiAssetLabels: _selectedAiAssetLabels,
                               onAiTargetSelected: _selectProductAiTarget,
@@ -170,7 +183,9 @@ extension _ProductPublisherBuild on _ProductPublisherPageState {
                   desktop: true,
                   initialProductName: widget.draftName,
                   initialProductDetail: _draftDetail,
-                  publishLabel: isDraft ? '提交审核' : '发布商品',
+                  publishLabel: isDraft
+                      ? context.tr('workspace.submit_review', '提交审核')
+                      : context.tr('workspace.publish', '发布商品'),
                   selectedAiTarget: _selectedAiTarget,
                   selectedAiAssetLabels: _selectedAiAssetLabels,
                   onAiTargetSelected: _selectProductAiTarget,

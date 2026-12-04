@@ -10,6 +10,8 @@ class _WorkspaceSidebar extends StatelessWidget {
     required this.onOpenPrompt,
     required this.onOpenModel,
     required this.onDownloadClient,
+    required this.language,
+    required this.onLanguageChanged,
   });
 
   final int selectedIndex;
@@ -20,6 +22,8 @@ class _WorkspaceSidebar extends StatelessWidget {
   final VoidCallback onOpenPrompt;
   final VoidCallback onOpenModel;
   final VoidCallback onDownloadClient;
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -37,11 +41,11 @@ class _WorkspaceSidebar extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(20, 22, 20, 24),
               child: _BrandMark(),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 22),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
               child: Text(
-                '工作台',
-                style: TextStyle(
+                context.tr('workspace.title', '工作台'),
+                style: const TextStyle(
                   color: AppColors.textFaint,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -68,18 +72,20 @@ class _WorkspaceSidebar extends StatelessWidget {
                     onManageStores: onManageStores,
                     onOpenPrompt: onOpenPrompt,
                     onOpenModel: onOpenModel,
+                    language: language,
+                    onLanguageChanged: onLanguageChanged,
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Padding(
-                          padding: EdgeInsets.only(left: 6),
+                          padding: const EdgeInsets.only(left: 6),
                           child: Text(
-                            '版本号 ${AppVersion.value}',
-                            key: Key('app-version-label'),
+                            '${context.tr('common.version', '版本号')} ${AppVersion.value}',
+                            key: const Key('app-version-label'),
                             textAlign: TextAlign.left,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.textFaint,
                               fontSize: 10,
                               height: 1.2,
@@ -97,9 +103,9 @@ class _WorkspaceSidebar extends StatelessWidget {
                           foregroundColor: AppColors.purple700,
                         ),
                         icon: const Icon(Icons.download_rounded, size: 13),
-                        label: const Text(
-                          '下载客户端',
-                          style: TextStyle(fontSize: 9),
+                        label: Text(
+                          context.tr('common.download_app', '下载客户端'),
+                          style: const TextStyle(fontSize: 9),
                         ),
                       ),
                     ],
@@ -135,11 +141,11 @@ class _BrandMark extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 11),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'Tospino Agent',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -150,12 +156,15 @@ class _BrandMark extends StatelessWidget {
                   letterSpacing: -0.2,
                 ),
               ),
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
-                'tospino智能工作台',
+                context.tr('app.brand', 'tospino智能工作台'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.textFaint, fontSize: 10),
+                style: const TextStyle(
+                  color: AppColors.textFaint,
+                  fontSize: 10,
+                ),
               ),
             ],
           ),
@@ -200,7 +209,7 @@ class _SidebarItem extends StatelessWidget {
                 const SizedBox(width: 11),
                 Expanded(
                   child: Text(
-                    destination.label,
+                    context.localizeFallback(destination.label),
                     style: TextStyle(
                       color: selected
                           ? AppColors.textStrong

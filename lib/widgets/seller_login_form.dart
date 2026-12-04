@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/seller_account.dart';
+import '../l10n/app_localizations.dart';
 import '../services/merchant/seller_auth_service.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
@@ -289,14 +290,16 @@ class _SellerLoginFormState extends State<SellerLoginForm> {
             color: AppColors.textStrong,
           ),
           decoration: InputDecoration(
-            hintText: '请输入密码',
+            hintText: context.tr('ui.enter_password', '请输入密码'),
             hintStyle: const TextStyle(
               fontSize: 14,
               color: AppColors.textFaint,
               fontWeight: FontWeight.w400,
             ),
             suffixIcon: IconButton(
-              tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+              tooltip: _obscurePassword
+                  ? context.tr('ui.show_password', '显示密码')
+                  : context.tr('ui.hide_password', '隐藏密码'),
               onPressed: _loggingIn
                   ? null
                   : () => setState(() => _obscurePassword = !_obscurePassword),
@@ -422,10 +425,10 @@ class _SellerLoginFormState extends State<SellerLoginForm> {
           child: AppButton(
             key: Key(sendKey),
             label: _sendingCode
-                ? '发送中...'
+                ? context.tr('ui.sending', '发送中...')
                 : _cooldown > 0
-                ? '${_cooldown}s'
-                : '获取验证码',
+                ? context.localizeFallback('${_cooldown}s')
+                : context.tr('ui.get_code', '获取验证码'),
             onPressed: _loggingIn || _sendingCode || _cooldown > 0
                 ? null
                 : _sendCode,
@@ -483,10 +486,12 @@ class _SellerLoginFormState extends State<SellerLoginForm> {
           Expanded(
             child: Text(
               _loggingIn
-                  ? '正在验证店铺账号，请稍候...'
+                  ? context.tr('ui.verifying_store_account', '正在验证店铺账号，请稍候...')
                   : _sendingCode
-                  ? '正在发送验证码，请稍候...'
-                  : _error ?? _notice ?? widget.idleMessage,
+                  ? context.tr('ui.sending_code_wait', '正在发送验证码，请稍候...')
+                  : context.localizeFallback(
+                      _error ?? _notice ?? widget.idleMessage,
+                    ),
               style: TextStyle(color: foreground, fontSize: 10, height: 1.45),
             ),
           ),
@@ -543,11 +548,11 @@ class _LoginModeTabs extends StatelessWidget {
                         : null,
                   ),
                   child: Text(
-                    switch (item) {
+                    context.localizeFallback(switch (item) {
                       _SellerLoginMode.password => '账号密码',
                       _SellerLoginMode.email => '邮箱验证码',
                       _SellerLoginMode.mobile => '手机验证码',
-                    },
+                    }),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: mode == item
@@ -586,7 +591,9 @@ class _CountryCodeSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '选择国家区号，当前为 ${country.phoneCode}',
+      label: context.l10n.isEnglish
+          ? 'Select country code. Current code: ${country.phoneCode}'
+          : '选择国家区号，当前为 ${country.phoneCode}',
       child: Material(
         color: enabled ? Colors.white : AppColors.gray50,
         borderRadius: BorderRadius.circular(8),
@@ -705,10 +712,10 @@ class _CountrySelectionDialogState extends State<_CountrySelectionDialog> {
               padding: const EdgeInsets.fromLTRB(18, 16, 10, 10),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '选择国家/地区',
-                      style: TextStyle(
+                      context.tr('ui.select_country_region', '选择国家/地区'),
+                      style: const TextStyle(
                         color: AppColors.textStrong,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -718,7 +725,7 @@ class _CountrySelectionDialogState extends State<_CountrySelectionDialog> {
                   IconButton(
                     key: Key('${widget.keyPrefix}-country-close'),
                     onPressed: () => Navigator.of(context).pop(),
-                    tooltip: '关闭',
+                    tooltip: context.tr('common.close', '关闭'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(
                       Icons.close_rounded,
@@ -742,7 +749,10 @@ class _CountrySelectionDialogState extends State<_CountrySelectionDialog> {
                   fontSize: 13,
                 ),
                 decoration: InputDecoration(
-                  hintText: '搜索国家、代码或区号',
+                  hintText: context.tr(
+                    'ui.search_country_code_dialing',
+                    '搜索国家、代码或区号',
+                  ),
                   hintStyle: const TextStyle(
                     color: AppColors.textFaint,
                     fontSize: 12,
@@ -775,10 +785,13 @@ class _CountrySelectionDialogState extends State<_CountrySelectionDialog> {
             const Divider(height: 1, color: AppColors.gray100),
             Expanded(
               child: countries.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        '未找到匹配的国家或地区',
-                        style: TextStyle(
+                        context.tr(
+                          'ui.no_matching_country_region',
+                          '未找到匹配的国家或地区',
+                        ),
+                        style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12,
                         ),

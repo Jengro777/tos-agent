@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
 import '../models/product_media_image.dart';
+import '../l10n/app_localizations.dart';
 import '../models/sku_spec_image.dart';
 import '../services/media/file_upload.dart';
 import '../services/media/upload_types.dart';
@@ -814,7 +815,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('AI 视频理解'),
+          title: Text(context.tr('ui.ai_video_analysis', 'AI 视频理解')),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560, maxHeight: 440),
             child: SingleChildScrollView(child: SelectableText(analysis)),
@@ -822,7 +823,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
+              child: Text(context.tr('common.close', '关闭')),
             ),
           ],
         ),
@@ -1142,9 +1143,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 color: AppColors.purple600,
               ),
               const SizedBox(width: 7),
-              const Text(
-                'AI 编辑范围',
-                style: TextStyle(
+              Text(
+                context.tr('ui.ai_edit_scope', 'AI 编辑范围'),
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -1154,7 +1155,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               Flexible(
                 child: PopupMenuButton<AiEditTarget>(
                   key: const Key('ai-target-menu'),
-                  tooltip: '选择 AI 编辑范围',
+                  tooltip: context.tr('ui.select_ai_edit_scope', '选择 AI 编辑范围'),
                   initialValue: target,
                   onSelected: _selectAiTarget,
                   color: Colors.white,
@@ -1168,7 +1169,11 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                           value: option,
                           child: Row(
                             children: [
-                              Expanded(child: Text(option.label)),
+                              Expanded(
+                                child: Text(
+                                  context.localizeFallback(option.label),
+                                ),
+                              ),
                               if (option == target)
                                 const Icon(
                                   Icons.check_rounded,
@@ -1184,7 +1189,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                     children: [
                       Flexible(
                         child: Text(
-                          target.label,
+                          context.localizeFallback(target.label),
                           key: const Key('selected-ai-target-label'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1212,7 +1217,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             runSpacing: 6,
             children: [
               _TargetShortcut(
-                label: '所有图片',
+                label: context.tr('ui.all_images', '所有图片'),
                 selected: target == AiEditTarget.allImages,
                 onTap: () => _selectAiTarget(AiEditTarget.allImages),
               ),
@@ -1279,22 +1284,25 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             color: AppColors.purple,
           ),
           const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '配送模式',
-                  style: TextStyle(
+                  context.tr('ui.fulfillment', '配送模式'),
+                  style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  '选择该商品的履约方式，默认使用 FBT',
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 10),
+                  context.tr('ui.choose_how_3a44b2', '选择该商品的履约方式，默认使用 FBT'),
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 10,
+                  ),
                 ),
               ],
             ),
@@ -1449,7 +1457,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   hint: '请选择品牌',
                   items: [
                     for (final brand in _availableBrandOptions)
-                      DropdownMenuItem(value: brand, child: Text(brand)),
+                      DropdownMenuItem(
+                        value: brand,
+                        child: Text(context.localizeFallback(brand)),
+                      ),
                   ],
                   onChanged: (value) => setState(() => _brand = value),
                 ),
@@ -1460,10 +1471,19 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 AppSelect<String>(
                   value: _origin,
                   hint: '请选择',
-                  items: const [
-                    DropdownMenuItem(value: '中国', child: Text('中国')),
-                    DropdownMenuItem(value: '美国', child: Text('美国')),
-                    DropdownMenuItem(value: '日本', child: Text('日本')),
+                  items: [
+                    DropdownMenuItem(
+                      value: '中国',
+                      child: Text(context.tr('ui.china', '中国')),
+                    ),
+                    DropdownMenuItem(
+                      value: '美国',
+                      child: Text(context.tr('ui.united_states', '美国')),
+                    ),
+                    DropdownMenuItem(
+                      value: '日本',
+                      child: Text(context.tr('ui.japan', '日本')),
+                    ),
                   ],
                   onChanged: (value) => setState(() => _origin = value),
                 ),
@@ -1526,9 +1546,12 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  '(可选)',
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                Text(
+                  context.tr('ui.optional_c539', '(可选)'),
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 AiEditTargetButton(
@@ -1605,9 +1628,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               ),
               Row(
                 children: [
-                  const Text(
-                    '规格模式：',
-                    style: TextStyle(
+                  Text(
+                    context.tr('ui.variant_mode', '规格模式：'),
+                    style: const TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -1615,13 +1638,13 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   ),
                   const SizedBox(width: 12),
                   _SpecModeButton(
-                    label: '单规格',
+                    label: context.tr('ui.single_variant', '单规格'),
                     selected: _specMode == 1,
                     onTap: () => setState(() => _specMode = 1),
                   ),
                   const SizedBox(width: 8),
                   _SpecModeButton(
-                    label: '双规格',
+                    label: context.tr('ui.two_variants', '双规格'),
                     selected: _specMode == 2,
                     onTap: () => setState(() => _specMode = 2),
                   ),
@@ -1664,9 +1687,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text(
-                      '批量操作',
-                      style: TextStyle(
+                    Text(
+                      context.tr('ui.bulk_actions', '批量操作'),
+                      style: const TextStyle(
                         color: AppColors.textMuted,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -1727,7 +1750,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   const Spacer(),
                   Text.rich(
                     TextSpan(
-                      text: '共 ',
+                      text: context.tr('ui.total', '共 '),
                       children: [
                         TextSpan(
                           text: '${_activeSkuRows.length}',
@@ -1738,16 +1761,18 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                         ),
                         if (_skuRows.length > _activeSkuRows.length)
                           TextSpan(
-                            text:
-                                ' 个 SKU  ·  已删除 '
-                                '${_skuRows.length - _activeSkuRows.length} 个',
+                            text: context.l10n.isEnglish
+                                ? ' SKUs · Deleted '
+                                      '${_skuRows.length - _activeSkuRows.length}'
+                                : ' 个 SKU  ·  已删除 '
+                                      '${_skuRows.length - _activeSkuRows.length} 个',
                             style: const TextStyle(
                               color: AppColors.red,
                               fontSize: 11,
                             ),
                           ),
                         if (_skuRows.length == _activeSkuRows.length)
-                          const TextSpan(text: ' 个 SKU'),
+                          TextSpan(text: context.tr('ui.skus', ' 个 SKU')),
                       ],
                     ),
                     style: const TextStyle(
@@ -1769,9 +1794,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               color: AppColors.purple50,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Text(
-              '核心功能',
-              style: TextStyle(
+            child: Text(
+              context.tr('ui.core', '核心功能'),
+              style: const TextStyle(
                 color: AppColors.purple600,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -1826,7 +1851,7 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              text,
+              context.localizeFallback(text),
               style: TextStyle(
                 color: color,
                 fontSize: 11,
@@ -1851,18 +1876,18 @@ class ProductInfoTabState extends State<ProductInfoTab> {
           key: _RequiredProductField.specName.marker(index),
           required: true,
           trailing: bound
-              ? const Row(
+              ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.lock_outline_rounded,
                       size: 12,
                       color: AppColors.purple600,
                     ),
-                    SizedBox(width: 3),
+                    const SizedBox(width: 3),
                     Text(
-                      '分类绑定',
-                      style: TextStyle(
+                      context.tr('ui.category_mapping', '分类绑定'),
+                      style: const TextStyle(
                         color: AppColors.purple600,
                         fontSize: 10,
                       ),
@@ -1898,9 +1923,12 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  '(可选)',
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                Text(
+                  context.tr('ui.optional_c539', '(可选)'),
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 AiEditTargetButton(
@@ -1920,14 +1948,21 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             color: const Color(0xFFC4B5FD),
             onTap: _addAttribute,
             padding: const EdgeInsets.symmetric(vertical: 9),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.add_rounded, size: 16, color: AppColors.purple600),
-                SizedBox(width: 4),
+                const Icon(
+                  Icons.add_rounded,
+                  size: 16,
+                  color: AppColors.purple600,
+                ),
+                const SizedBox(width: 4),
                 Text(
-                  '添加其他属性',
-                  style: TextStyle(color: AppColors.purple600, fontSize: 13),
+                  context.tr('ui.add_attribute', '添加其他属性'),
+                  style: const TextStyle(
+                    color: AppColors.purple600,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
@@ -2021,11 +2056,17 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             ),
           ),
           if (!videoTargetSelected)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
               child: InlineHint(
                 children: [
-                  Text('选择视频旁的“AI 编辑”后，才能生成新的商品视频。', style: _helpStyle),
+                  Text(
+                    context.tr(
+                      'ui.select_ai_edit_next',
+                      '选择视频旁的“AI 编辑”后，才能生成新的商品视频。',
+                    ),
+                    style: _helpStyle,
+                  ),
                 ],
               ),
             ),
@@ -2038,7 +2079,10 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                 border: AppColors.amber200,
                 children: [
                   Text(
-                    '请先完善必填项：${missingVideoFields.join('、')}',
+                    context.l10n.isEnglish
+                        ? 'Complete required fields: '
+                              '${missingVideoFields.map(context.localizeFallback).join(', ')}'
+                        : '请先完善必填项：${missingVideoFields.join('、')}',
                     style: _helpStyle,
                   ),
                 ],
@@ -2085,9 +2129,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   children: [
                     Row(
                       children: [
-                        const Text(
-                          '或输入视频链接',
-                          style: TextStyle(
+                        Text(
+                          context.tr('ui.enter_video_url', '或输入视频链接'),
+                          style: const TextStyle(
                             color: AppColors.textMuted,
                             fontSize: 12,
                           ),
@@ -2102,12 +2146,33 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const InlineHint(
+                    InlineHint(
                       children: [
-                        Text('1. 尺寸：可上传 1:1 或 16:9 比例视频', style: _helpStyle),
-                        Text('2. 时长：≤60s，建议30s以内', style: _helpStyle),
-                        Text('3. 大小：建议10MB以内', style: _helpStyle),
-                        Text('4. 格式：RMVB、AVI、MP4', style: _helpStyle),
+                        Text(
+                          context.tr(
+                            'ui.1_dimensions_upload_1',
+                            '1. 尺寸：可上传 1:1 或 16:9 比例视频',
+                          ),
+                          style: _helpStyle,
+                        ),
+                        Text(
+                          context.tr(
+                            'ui.2_duration_up_60',
+                            '2. 时长：≤60s，建议30s以内',
+                          ),
+                          style: _helpStyle,
+                        ),
+                        Text(
+                          context.tr('ui.3_size_10_mb', '3. 大小：建议10MB以内'),
+                          style: _helpStyle,
+                        ),
+                        Text(
+                          context.tr(
+                            'ui.4_formats_rmvb_avi',
+                            '4. 格式：RMVB、AVI、MP4',
+                          ),
+                          style: _helpStyle,
+                        ),
                       ],
                     ),
                   ],
@@ -2223,17 +2288,29 @@ class ProductInfoTabState extends State<ProductInfoTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                const InlineHint(
+                InlineHint(
                   children: [
                     Text(
-                      '1. 单张大小不超过10MB，支持 jpg、png、gif、webp',
+                      context.tr(
+                        'ui.1_max_10_mb',
+                        '1. 单张大小不超过10MB，支持 jpg、png、gif、webp',
+                      ),
                       style: _helpStyle,
                     ),
                     Text(
-                      '2. 图片尺寸：最小800x800px，最大1300x1300px，分辨率最好达到720dpi，不超过20张',
+                      context.tr(
+                        'product.image_size_20',
+                        '2. 图片尺寸：最小800x800px，最大1300x1300px，分辨率最好达到720dpi，不超过20张',
+                      ),
                       style: _helpStyle,
                     ),
-                    Text('3. 图片要求：无边框、无文字、无水印', style: _helpStyle),
+                    Text(
+                      context.tr(
+                        'ui.3_requirements_no_border',
+                        '3. 图片要求：无边框、无文字、无水印',
+                      ),
+                      style: _helpStyle,
+                    ),
                   ],
                 ),
               ],
@@ -2257,9 +2334,12 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  '(拖拽缩略图可排序)',
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                Text(
+                  context.tr('ui.drag_thumbnails_reorder', '(拖拽缩略图可排序)'),
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 AiEditTargetButton(
@@ -2370,7 +2450,9 @@ class ProductInfoTabState extends State<ProductInfoTab> {
               const SizedBox(height: 5),
               Center(
                 child: Text(
-                  '— 第 ${i + 1} 张 —',
+                  context.l10n.isEnglish
+                      ? '— Image ${i + 1} —'
+                      : '— 第 ${i + 1} 张 —',
                   style: const TextStyle(
                     color: AppColors.textFaint,
                     fontSize: 10,
@@ -2380,14 +2462,29 @@ class ProductInfoTabState extends State<ProductInfoTab> {
             ],
           ],
           const SizedBox(height: 10),
-          const InlineHint(
+          InlineHint(
             children: [
-              Text('1. 单张大小不超过10MB，支持 jpg、png、gif、webp', style: _helpStyle),
               Text(
-                '2. 图片尺寸：最小800x800px，最大1300x1300px，分辨率最好达到720dpi，不超过50张',
+                context.tr(
+                  'ui.1_max_10_mb',
+                  '1. 单张大小不超过10MB，支持 jpg、png、gif、webp',
+                ),
                 style: _helpStyle,
               ),
-              Text('3. 图片要求：无边框、无文字、无水印', style: _helpStyle),
+              Text(
+                context.tr(
+                  'product.image_size_50',
+                  '2. 图片尺寸：最小800x800px，最大1300x1300px，分辨率最好达到720dpi，不超过50张',
+                ),
+                style: _helpStyle,
+              ),
+              Text(
+                context.tr(
+                  'ui.3_requirements_no_border',
+                  '3. 图片要求：无边框、无文字、无水印',
+                ),
+                style: _helpStyle,
+              ),
             ],
           ),
         ],
@@ -2649,7 +2746,8 @@ class _CategorySelectionField extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    category?.path ?? '请选择商品分类',
+                    category?.path ??
+                        context.tr('ui.select_product_category', '请选择商品分类'),
                     style: TextStyle(
                       color: category == null
                           ? AppColors.textFaint
@@ -2670,7 +2768,15 @@ class _CategorySelectionField extends StatelessWidget {
                   ] else if (isLoadingRate || rateFailed) ...[
                     const SizedBox(height: 4),
                     Text(
-                      isLoadingRate ? '正在获取增值税与抽佣比例...' : '费率获取失败，重新选择可重试',
+                      isLoadingRate
+                          ? context.tr(
+                              'ui.loading_vat_b1dbff',
+                              '正在获取增值税与抽佣比例...',
+                            )
+                          : context.tr(
+                              'ui.failed_load_rates_select',
+                              '费率获取失败，重新选择可重试',
+                            ),
                       style: TextStyle(
                         color: isLoadingRate
                             ? AppColors.textFaint
@@ -2896,7 +3002,7 @@ class _BatchSkuValueDialogState extends State<_BatchSkuValueDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.title),
+      title: Text(context.localizeFallback(widget.title)),
       content: SizedBox(
         width: 320,
         child: Column(
@@ -3061,11 +3167,14 @@ class _SkuTable extends StatelessWidget {
                   height: 48,
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Center(
                           child: Text(
-                            '输入规格后生成 SKU',
-                            style: TextStyle(
+                            context.tr(
+                              'ui.enter_variants_81bc91',
+                              '输入规格后生成 SKU',
+                            ),
+                            style: const TextStyle(
                               color: AppColors.textFaint,
                               fontSize: 11,
                             ),
@@ -3142,7 +3251,9 @@ class _SkuTable extends StatelessWidget {
                           hoverColor: rows[index].isDeleted
                               ? AppColors.green50
                               : const Color(0xFFFEE2E2),
-                          tooltip: rows[index].isDeleted ? '恢复' : '标记删除',
+                          tooltip: rows[index].isDeleted
+                              ? context.tr('ui.restore', '恢复')
+                              : context.tr('ui.mark_deleted', '标记删除'),
                         ),
                       ),
                     ],
@@ -3260,7 +3371,10 @@ class _SkuImageCell extends StatelessWidget {
                         onPressed: enabled ? onGenerate : null,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
-                        tooltip: 'AI 生成规格图',
+                        tooltip: context.tr(
+                          'ui.generate_variant_image_ai',
+                          'AI 生成规格图',
+                        ),
                         icon: const Icon(
                           Icons.auto_awesome_rounded,
                           size: 15,
@@ -3373,7 +3487,7 @@ class _SkuValueField extends StatelessWidget {
       decoration: InputDecoration(
         filled: readOnly,
         fillColor: readOnly ? AppColors.gray50 : null,
-        hintText: hint,
+        hintText: context.localizeFallback(hint),
         hintStyle: const TextStyle(color: AppColors.textFaint, fontSize: 10.5),
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -3558,18 +3672,21 @@ class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'AI 生成商品视频',
-                style: TextStyle(
+              Text(
+                context.tr('ui.generate_product_video_ai', 'AI 生成商品视频'),
+                style: const TextStyle(
                   color: AppColors.textStrong,
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                '根据当前模型服务商使用 OpenAI Sora、千问万相、智谱 CogVideoX 或 Gemini Veo 异步生成。若已有商品图，会自动作为首帧参考。',
-                style: TextStyle(
+              Text(
+                context.tr(
+                  'product.video_generation_notice',
+                  '根据当前模型服务商使用 OpenAI Sora、千问万相、智谱 CogVideoX 或 Gemini Veo 异步生成。若已有商品图，会自动作为首帧参考。',
+                ),
+                style: const TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 12,
                   height: 1.45,
@@ -3582,8 +3699,8 @@ class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
                 maxLength: 512,
                 minLines: 4,
                 maxLines: 7,
-                decoration: const InputDecoration(
-                  labelText: '视频提示词',
+                decoration: InputDecoration(
+                  labelText: context.tr('ui.video_prompt', '视频提示词'),
                   alignLabelWithHint: true,
                   border: OutlineInputBorder(),
                 ),
@@ -3594,7 +3711,7 @@ class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
+                    child: Text(context.tr('common.cancel', '取消')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
@@ -3604,7 +3721,7 @@ class _VideoGenerationDialogState extends State<_VideoGenerationDialog> {
                       if (prompt.isNotEmpty) Navigator.of(context).pop(prompt);
                     },
                     icon: const Icon(Icons.movie_creation_outlined, size: 16),
-                    label: const Text('开始生成'),
+                    label: Text(context.tr('ui.start_generating', '开始生成')),
                   ),
                 ],
               ),
@@ -3973,7 +4090,7 @@ class _DetailThumbnail extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    '第$index张',
+                    context.l10n.isEnglish ? 'Image $index' : '第$index张',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 9,
@@ -4042,18 +4159,18 @@ class _DetailPreview extends StatelessWidget {
                       color: AppColors.purple600,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.auto_awesome_rounded,
                           size: 11,
                           color: Colors.white,
                         ),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
-                          'AI 已选中',
-                          style: TextStyle(
+                          context.tr('ui.selected_by_ai', 'AI 已选中'),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9,
                             fontWeight: FontWeight.w600,

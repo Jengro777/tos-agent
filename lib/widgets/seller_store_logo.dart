@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 class SellerStoreLogo extends StatelessWidget {
@@ -39,7 +40,7 @@ class SellerStoreLogo extends StatelessWidget {
               normalizedUrl,
               key: const Key('store-logo-image'),
               fit: BoxFit.cover,
-              semanticLabel: '店铺 Logo',
+              semanticLabel: context.tr('ui.store_logo', '店铺 Logo'),
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
               loadingBuilder: (context, child, progress) {
                 return progress == null ? child : const SizedBox.shrink();

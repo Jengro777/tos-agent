@@ -141,9 +141,9 @@ class _PublisherModelPickerPopoverState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '选择默认模型',
-                          style: TextStyle(
+                        Text(
+                          context.tr('ui.select_default_model', '选择默认模型'),
+                          style: const TextStyle(
                             color: AppColors.gray800,
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
@@ -152,11 +152,16 @@ class _PublisherModelPickerPopoverState
                         const SizedBox(height: 3),
                         Text(
                           _isRefreshing
-                              ? '正在从服务商同步最新模型...'
-                              : _refreshError ??
-                                    (hasRecommendations
-                                        ? '优先展示最新通用模型，可切换查看全部'
-                                        : '按服务商切换，选择用于商品生成的模型'),
+                              ? context.tr(
+                                  'ui.syncing_latest_models',
+                                  '正在从服务商同步最新模型...',
+                                )
+                              : context.localizeFallback(
+                                  _refreshError ??
+                                      (hasRecommendations
+                                          ? '优先展示最新通用模型，可切换查看全部'
+                                          : '按服务商切换，选择用于商品生成的模型'),
+                                ),
                           style: TextStyle(
                             color: _refreshError == null
                                 ? AppColors.textFaint
@@ -170,7 +175,7 @@ class _PublisherModelPickerPopoverState
                   IconButton(
                     key: const Key('publisher-model-refresh'),
                     onPressed: _isRefreshing ? null : _refreshModels,
-                    tooltip: '同步模型列表',
+                    tooltip: context.tr('ui.sync_model_list', '同步模型列表'),
                     visualDensity: VisualDensity.compact,
                     icon: _isRefreshing
                         ? const SizedBox(
@@ -193,12 +198,16 @@ class _PublisherModelPickerPopoverState
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         textStyle: const TextStyle(fontSize: 11),
                       ),
-                      child: Text(_showAll ? '只看推荐' : '查看全部'),
+                      child: Text(
+                        _showAll
+                            ? context.tr('ui.recommended_only', '只看推荐')
+                            : context.tr('ui.view_all', '查看全部'),
+                      ),
                     ),
                   IconButton(
                     key: const Key('publisher-model-picker-close'),
                     onPressed: () => Navigator.of(context).pop(),
-                    tooltip: '关闭',
+                    tooltip: context.tr('common.close', '关闭'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(
                       Icons.close_rounded,

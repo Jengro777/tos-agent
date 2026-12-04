@@ -6,12 +6,16 @@ class _CompactNavigation extends StatelessWidget {
     required this.destinations,
     required this.onSelected,
     required this.onDownloadClient,
+    required this.language,
+    required this.onLanguageChanged,
   });
 
   final int selectedIndex;
   final List<_NavigationDestination> destinations;
   final ValueChanged<int> onSelected;
   final VoidCallback onDownloadClient;
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +48,15 @@ class _CompactNavigation extends StatelessWidget {
                 ),
                 selected: false,
                 onTap: onDownloadClient,
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: LanguageMenuButton(
+                  language: language,
+                  onChanged: onLanguageChanged,
+                  compact: true,
+                ),
               ),
             ),
           ],
@@ -83,7 +96,7 @@ class _CompactNavigationItem extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(
-              destination.label,
+              context.localizeFallback(destination.label),
               style: TextStyle(
                 color: color,
                 fontSize: 11,

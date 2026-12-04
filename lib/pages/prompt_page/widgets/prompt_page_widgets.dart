@@ -24,15 +24,15 @@ class _ResponseJsonView extends StatelessWidget {
               color: Color(0xFFF1F5F9),
               border: Border(bottom: BorderSide(color: AppColors.gray200)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(
+                const Icon(
                   Icons.data_object_rounded,
                   size: 15,
                   color: AppColors.purple600,
                 ),
-                SizedBox(width: 7),
-                Text(
+                const SizedBox(width: 7),
+                const Text(
                   'Response JSON Schema',
                   style: TextStyle(
                     color: AppColors.textStrong,
@@ -40,10 +40,16 @@ class _ResponseJsonView extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                Spacer(),
+                const Spacer(),
                 Text(
-                  '请求时将强制锁定此 JSON 格式',
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 9),
+                  context.tr(
+                    'ui.requests_locked_json_format',
+                    '请求时将强制锁定此 JSON 格式',
+                  ),
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontSize: 9,
+                  ),
                 ),
               ],
             ),
@@ -102,7 +108,7 @@ class _SystemPromptTabs extends StatelessWidget {
               child: _SystemPromptTab(
                 key: const Key('prompt-kind-publish'),
                 icon: Icons.inventory_2_outlined,
-                label: '发布商品',
+                label: context.tr('workspace.publish', '发布商品'),
                 dirty: publishDirty,
                 selected: activeKind == _SystemPromptKind.publishProduct,
                 onTap: () => onSelected(_SystemPromptKind.publishProduct),
@@ -113,7 +119,7 @@ class _SystemPromptTabs extends StatelessWidget {
               child: _SystemPromptTab(
                 key: const Key('prompt-kind-assistant'),
                 icon: Icons.auto_awesome_outlined,
-                label: 'AI 优化助手',
+                label: context.tr('ui.ai_optimization_assistant', 'AI 优化助手'),
                 dirty: assistantDirty,
                 selected: activeKind == _SystemPromptKind.assistant,
                 onTap: () => onSelected(_SystemPromptKind.assistant),
@@ -218,7 +224,9 @@ class _PromptViewSwitch extends StatelessWidget {
     if (compact) {
       return IconButton(
         key: const Key('prompt-page-mode-toggle'),
-        tooltip: preview ? '编辑 Prompt' : '预览 Prompt',
+        tooltip: preview
+            ? context.tr('prompt.edit', '编辑 Prompt')
+            : context.tr('prompt.preview', '预览 Prompt'),
         onPressed: () => onChanged(!preview),
         visualDensity: VisualDensity.compact,
         icon: Icon(
@@ -241,14 +249,14 @@ class _PromptViewSwitch extends StatelessWidget {
           _PromptViewOption(
             key: const Key('prompt-page-preview-tab'),
             icon: Icons.visibility_outlined,
-            label: '预览',
+            label: context.tr('common.preview', '预览'),
             selected: preview,
             onTap: () => onChanged(true),
           ),
           _PromptViewOption(
             key: const Key('prompt-page-edit-tab'),
             icon: Icons.edit_outlined,
-            label: '编辑',
+            label: context.tr('common.edit', '编辑'),
             selected: !preview,
             onTap: () => onChanged(false),
           ),
@@ -329,26 +337,26 @@ class _PromptPageTopBar extends StatelessWidget {
         color: Colors.white,
         border: Border(bottom: BorderSide(color: AppColors.gray200)),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(
+          const Icon(
             Icons.auto_awesome_rounded,
             size: 17,
             color: AppColors.purple600,
           ),
-          SizedBox(width: 9),
+          const SizedBox(width: 9),
           Text(
-            '系统 Prompt',
-            style: TextStyle(
+            context.tr('prompt.system', '系统 Prompt'),
+            style: const TextStyle(
               color: AppColors.textStrong,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
           ),
-          Spacer(),
+          const Spacer(),
           Text(
-            '当前会话配置',
-            style: TextStyle(color: AppColors.textFaint, fontSize: 10),
+            context.tr('prompt.current_session', '当前会话配置'),
+            style: const TextStyle(color: AppColors.textFaint, fontSize: 10),
           ),
         ],
       ),

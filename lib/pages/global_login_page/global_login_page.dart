@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_version.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/seller_account.dart';
 import '../../services/merchant/seller_auth_service.dart';
 import '../../services/platform/client_download_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/client_download_dialog.dart';
+import '../../widgets/language_menu.dart';
 import '../../widgets/seller_login_form.dart';
 
 part 'widgets/login_widgets.dart';
@@ -16,11 +18,15 @@ class GlobalLoginPage extends StatefulWidget {
     required this.authService,
     required this.clientDownloadService,
     required this.onLoggedIn,
+    required this.language,
+    required this.onLanguageChanged,
   });
 
   final SellerAuthService authService;
   final ClientDownloadService clientDownloadService;
   final ValueChanged<SellerSession> onLoggedIn;
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
 
   @override
   State<GlobalLoginPage> createState() => _GlobalLoginPageState();
@@ -67,6 +73,8 @@ class _GlobalLoginPageState extends State<GlobalLoginPage> {
                                     authService: widget.authService,
                                     onLoggedIn: widget.onLoggedIn,
                                     onDownloadClient: _openClientDownload,
+                                    language: widget.language,
+                                    onLanguageChanged: widget.onLanguageChanged,
                                   ),
                                 ),
                               ],
@@ -89,6 +97,8 @@ class _GlobalLoginPageState extends State<GlobalLoginPage> {
                                     authService: widget.authService,
                                     onLoggedIn: widget.onLoggedIn,
                                     onDownloadClient: _openClientDownload,
+                                    language: widget.language,
+                                    onLanguageChanged: widget.onLanguageChanged,
                                   ),
                                 ],
                               ),

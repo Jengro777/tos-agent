@@ -69,7 +69,7 @@ class _TopNavigation extends StatelessWidget {
               IconButton(
                 key: const Key('draft-editor-back'),
                 onPressed: onBack,
-                tooltip: '返回草稿箱',
+                tooltip: context.tr('workspace.back_to_drafts', '返回草稿箱'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(
                   Icons.arrow_back_rounded,
@@ -130,7 +130,9 @@ class _TopNavigation extends StatelessWidget {
                 key: const Key('compact-store-switcher'),
                 onPressed: onOpenStoreSwitcher,
                 tooltip: activeStore == null
-                    ? '登录店铺'
+                    ? context.tr('ui.sign_store_7325', '登录店铺')
+                    : context.l10n.isEnglish
+                    ? 'Current store: ${activeStore!.displayName}'
                     : '当前店铺：${activeStore!.displayName}',
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
@@ -148,7 +150,9 @@ class _TopNavigation extends StatelessWidget {
             if (onOpenChat != null) ...[
               AppButton(
                 key: const Key('ai-chat-open'),
-                label: width < 520 ? 'AI' : 'AI 对话',
+                label: width < 520
+                    ? 'AI'
+                    : context.tr('workspace.ai_chat', 'AI 对话'),
                 icon: Icons.forum_outlined,
                 onPressed: onOpenChat,
                 small: compact,
@@ -159,7 +163,9 @@ class _TopNavigation extends StatelessWidget {
               const SizedBox(width: 12),
               AppButton(
                 key: const Key('publisher-publish'),
-                label: canPublish ? '提交审核' : '加载草稿中',
+                label: canPublish
+                    ? context.tr('workspace.submit_review', '提交审核')
+                    : context.tr('workspace.loading_draft', '加载草稿中'),
                 icon: canPublish
                     ? Icons.check_circle_outline
                     : Icons.lock_outline,
@@ -202,12 +208,19 @@ class _DefaultModelSelector extends StatelessWidget {
           : error == null
           ? '暂无可用模型'
           : '模型加载失败';
-      final label = loading ? statusLabel : '$statusLabel，点击重试';
+      final localizedStatus = context.localizeFallback(statusLabel);
+      final label = loading
+          ? localizedStatus
+          : context.l10n.isEnglish
+          ? '$localizedStatus. Click to retry.'
+          : '$statusLabel，点击重试';
       final retry = loading ? null : () => unawaited(onRefresh());
       if (width < 760) {
         return Semantics(
           button: retry != null,
-          label: retry == null ? statusLabel : '重新加载模型',
+          label: retry == null
+              ? localizedStatus
+              : context.tr('ui.reload_models', '重新加载模型'),
           child: Tooltip(
             message: error ?? label,
             child: InkWell(
@@ -237,7 +250,9 @@ class _DefaultModelSelector extends StatelessWidget {
       }
       return Semantics(
         button: retry != null,
-        label: retry == null ? statusLabel : '重新加载模型',
+        label: retry == null
+            ? localizedStatus
+            : context.tr('ui.reload_models', '重新加载模型'),
         child: Tooltip(
           message: error ?? label,
           child: InkWell(
@@ -280,9 +295,9 @@ class _DefaultModelSelector extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            '默认模型',
-            style: TextStyle(
+          Text(
+            context.tr('ui.default_model', '默认模型'),
+            style: const TextStyle(
               color: AppColors.textMuted,
               fontSize: 11,
               fontWeight: FontWeight.w500,
@@ -315,7 +330,7 @@ class _DefaultModelSelector extends StatelessWidget {
     return Builder(
       builder: (buttonContext) => IconButton(
         key: const Key('publisher-default-model-select'),
-        tooltip: '选择默认模型',
+        tooltip: context.tr('ui.select_default_model', '选择默认模型'),
         onPressed: () => _openPublisherModelPicker(
           buttonContext,
           options: options,
@@ -353,7 +368,9 @@ class _ModelPickerTrigger extends StatelessWidget {
       orElse: () => options.first,
     );
     return Tooltip(
-      message: '${selected.provider} · ${selected.credential}',
+      message:
+          '${context.localizeFallback(selected.provider)} · '
+          '${context.localizeFallback(selected.credential)}',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -440,7 +457,7 @@ Future<void> _openPublisherModelPicker(
   final selected = await showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: '关闭模型选择',
+    barrierLabel: context.tr('ui.close_model_picker', '关闭模型选择'),
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 140),
     transitionBuilder: (context, animation, secondaryAnimation, child) {

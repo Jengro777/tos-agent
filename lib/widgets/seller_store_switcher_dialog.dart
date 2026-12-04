@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/seller_account.dart';
+import '../l10n/app_localizations.dart';
 import '../services/merchant/seller_auth_service.dart';
 import '../theme/app_theme.dart';
 import 'seller_login_form.dart';
@@ -77,8 +78,10 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
       children: [
         _DialogHeader(
           icon: Icons.storefront_outlined,
-          title: '店铺切换',
-          subtitle: active == null ? '请先登录店铺账号' : '当前操作仅作用于选中的店铺',
+          title: context.tr('store.switch', '店铺切换'),
+          subtitle: active == null
+              ? context.tr('ui.sign_store_first', '请先登录店铺账号')
+              : context.tr('ui.actions_apply_only_selected', '当前操作仅作用于选中的店铺'),
           onClose: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: 14),
@@ -94,18 +97,18 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppColors.gray100),
                   ),
-                  child: const Column(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.add_business_outlined,
                         size: 24,
                         color: AppColors.textFaint,
                       ),
-                      SizedBox(height: 7),
+                      const SizedBox(height: 7),
                       Text(
-                        '暂无已登录店铺',
-                        style: TextStyle(
+                        context.tr('ui.no_stores_signed', '暂无已登录店铺'),
+                        style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12,
                         ),
@@ -141,7 +144,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
         const SizedBox(height: 14),
         AppButton(
           key: const Key('store-login-open'),
-          label: '添加新店铺',
+          label: context.tr('ui.add_store_a0df', '添加新店铺'),
           icon: Icons.add_business_rounded,
           onPressed: () {
             setState(() {
@@ -158,7 +161,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
               Navigator.of(context).pop();
             },
             icon: const Icon(Icons.logout_rounded, size: 16),
-            label: Text('退出 ${active.username}'),
+            label: Text(context.localizeFallback('退出 ${active.username}')),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.red,
               padding: const EdgeInsets.symmetric(vertical: 11),
@@ -178,18 +181,24 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
         children: [
           _DialogHeader(
             icon: Icons.login_rounded,
-            title: '添加新店铺',
-            subtitle: '登录后可随时切换，发布操作只使用当前店铺 Token',
+            title: context.tr('ui.add_store_a0df', '添加新店铺'),
+            subtitle: context.tr(
+              'ui.switch_stores_at_any',
+              '登录后可随时切换，发布操作只使用当前店铺 Token',
+            ),
             onClose: () => Navigator.of(context).pop(),
           ),
           const SizedBox(height: 16),
           SellerLoginForm(
             authService: widget.authService,
             keyPrefix: 'store-login',
-            passwordSubmitLabel: '登录店铺',
+            passwordSubmitLabel: context.tr('ui.sign_store_7325', '登录店铺'),
             idleMessage: environment.isTest
-                ? '开发模式使用测试店铺，可直接使用当前测试账号'
-                : '正式环境账号仅保存在当前会话',
+                ? context.tr(
+                    'ui.development_mode_uses_test',
+                    '开发模式使用测试店铺，可直接使用当前测试账号',
+                  )
+                : context.tr('ui.production_account_5ef7ff', '正式环境账号仅保存在当前会话'),
             onLoggedIn: (session) {
               widget.onLoggedIn(session);
               Navigator.of(context).pop();
@@ -205,7 +214,7 @@ class _SellerStoreSwitcherDialogState extends State<SellerStoreSwitcherDialog> {
                 _showLogin = false;
               });
             },
-            child: const Text('返回店铺列表'),
+            child: Text(context.tr('ui.back_store_list', '返回店铺列表')),
           ),
         ],
       ),
@@ -253,7 +262,7 @@ class _DialogHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title,
+                context.localizeFallback(title),
                 style: const TextStyle(
                   color: AppColors.textStrong,
                   fontSize: 16,
@@ -262,7 +271,7 @@ class _DialogHeader extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                subtitle,
+                context.localizeFallback(subtitle),
                 style: const TextStyle(
                   color: AppColors.textFaint,
                   fontSize: 10,
@@ -275,7 +284,7 @@ class _DialogHeader extends StatelessWidget {
         IconButton(
           key: const Key('store-dialog-close'),
           onPressed: onClose,
-          tooltip: '关闭',
+          tooltip: context.tr('common.close', '关闭'),
           visualDensity: VisualDensity.compact,
           icon: const Icon(
             Icons.close_rounded,
@@ -319,7 +328,12 @@ class _EnvironmentBanner extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              environment.isTest ? '测试环境 · 开发和联调专用' : '正式环境 · Release 构建使用',
+              environment.isTest
+                  ? context.tr('ui.test_environment_b74e7b', '测试环境 · 开发和联调专用')
+                  : context.tr(
+                      'ui.production_release_build',
+                      '正式环境 · Release 构建使用',
+                    ),
               style: TextStyle(
                 color: environment.isTest
                     ? AppColors.amber700
@@ -390,7 +404,9 @@ class _StoreOption extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '登录账号：${store.displayLoginAccount}',
+                      context.localizeFallback(
+                        '登录账号：${store.displayLoginAccount}',
+                      ),
                       style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 9,
@@ -402,9 +418,13 @@ class _StoreOption extends StatelessWidget {
                       Text(
                         [
                           if (store.displayStoreCode != null)
-                            '店铺编码：${store.displayStoreCode}',
+                            context.localizeFallback(
+                              '店铺编码：${store.displayStoreCode}',
+                            ),
                           if (store.displayStoreId != null)
-                            '店铺 ID：${store.displayStoreId}',
+                            context.localizeFallback(
+                              '店铺 ID：${store.displayStoreId}',
+                            ),
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -427,7 +447,7 @@ class _StoreOption extends StatelessWidget {
               ),
               if (selected)
                 Text(
-                  '当前店铺',
+                  context.tr('ui.store', '当前店铺'),
                   key: Key('store-current-${store.key}'),
                   style: const TextStyle(
                     color: AppColors.purple600,
@@ -449,9 +469,12 @@ class _StoreOption extends StatelessWidget {
                     ),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text(
-                    '退出',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
+                  child: Text(
+                    context.tr('ui.sign_out', '退出'),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],

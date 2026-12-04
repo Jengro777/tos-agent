@@ -4,6 +4,7 @@ import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
 import '../models/product_media_image.dart';
 import '../models/sku_spec_image.dart';
+import '../l10n/app_localizations.dart';
 import '../services/media/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'other_info_tab.dart';
@@ -232,40 +233,42 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'AI智能 生成产品信息',
-              style: TextStyle(
-                color: AppColors.text,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.tr('ui.ai_product_information', 'AI智能 生成产品信息'),
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: 5),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _StatusDot(
-                  isAnalyzing: widget.isAnalyzing,
-                  isComplete: widget.isAnalysisComplete,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  widget.isAnalyzing
-                      ? '正在分析素材...'
-                      : widget.isAnalysisComplete
-                      ? '分析完成！'
-                      : '等待开始生成',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 12,
+              const SizedBox(height: 5),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _StatusDot(
+                    isAnalyzing: widget.isAnalyzing,
+                    isComplete: widget.isAnalysisComplete,
                   ),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 6),
+                  Text(
+                    widget.isAnalyzing
+                        ? context.tr('ui.analyzing_materials', '正在分析素材...')
+                        : widget.isAnalysisComplete
+                        ? context.tr('ui.analysis_complete', '分析完成！')
+                        : context.tr('ui.ready_generate', '等待开始生成'),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -278,14 +281,14 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
       children: [
         AppButton(
           key: const Key('generated-info-clear'),
-          label: '清除',
+          label: context.tr('ui.clear', '清除'),
           icon: Icons.delete_sweep_outlined,
           onPressed: widget.isAnalyzing ? null : _confirmClear,
           small: true,
         ),
         AppButton(
           key: const Key('publisher-save-draft'),
-          label: '存草稿',
+          label: context.tr('ui.save_draft', '存草稿'),
           icon: Icons.save_outlined,
           onPressed: widget.canSaveDraft ? widget.onSaveDraft : null,
           variant: widget.showPublishAction
@@ -329,9 +332,9 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.amber200),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            SizedBox(
+            const SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
@@ -339,23 +342,29 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
                 color: AppColors.amber,
               ),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'AI 正在识别商品信息',
-                    style: TextStyle(
+                    context.tr('ui.ai_reading_7bd605', 'AI 正在识别商品信息'),
+                    style: const TextStyle(
                       color: AppColors.amber700,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
-                    '正在生成并校验英文商品信息',
-                    style: TextStyle(color: AppColors.amber700, fontSize: 11),
+                    context.tr(
+                      'ui.generating_validating_46f948',
+                      '正在生成并校验英文商品信息',
+                    ),
+                    style: const TextStyle(
+                      color: AppColors.amber700,
+                      fontSize: 11,
+                    ),
                   ),
                 ],
               ),
@@ -376,30 +385,33 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(
+                const Icon(
                   Icons.check_circle_rounded,
                   size: 30,
                   color: AppColors.green,
                 ),
-                SizedBox(width: 12),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AI 分析已完成',
-                        style: TextStyle(
+                        context.tr('ui.ai_analysis_complete', 'AI 分析已完成'),
+                        style: const TextStyle(
                           color: AppColors.green600,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
-                        '识别结果已自动填充到下方表单中，请检查确认',
-                        style: TextStyle(
+                        context.tr(
+                          'ui.result_has_been_filled',
+                          '识别结果已自动填充到下方表单中，请检查确认',
+                        ),
+                        style: const TextStyle(
                           color: AppColors.green600,
                           fontSize: 11,
                         ),
@@ -447,20 +459,24 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
         color: AppColors.gray50,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(Icons.cloud_upload_outlined, size: 31, color: AppColors.gray300),
-          SizedBox(height: 7),
-          Text(
-            '请上传素材后点击"开始生成"',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+          const Icon(
+            Icons.cloud_upload_outlined,
+            size: 31,
+            color: AppColors.gray300,
           ),
-          SizedBox(height: 3),
+          const SizedBox(height: 7),
           Text(
-            'AI 将自动识别文案内容并分类图片',
+            context.tr('ui.upload_materials_fb060e', '请上传素材后点击"开始生成"'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textFaint, fontSize: 11),
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            context.tr('ui.ai_will_identify_content', 'AI 将自动识别文案内容并分类图片'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textFaint, fontSize: 11),
           ),
         ],
       ),
@@ -476,13 +492,13 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
         children: [
           _WorkspaceTab(
             key: const Key('editor-tab-product'),
-            label: '产品信息',
+            label: context.tr('product.details', '产品信息'),
             selected: widget.activeTab == 0,
             onTap: () => widget.onTabChanged(0),
           ),
           _WorkspaceTab(
             key: const Key('editor-tab-other'),
-            label: '其它信息',
+            label: context.tr('product.other_details', '其它信息'),
             selected: widget.activeTab == 1,
             onTap: () => widget.onTabChanged(1),
           ),
@@ -492,20 +508,20 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
   }
 
   Widget _buildBottomActions() {
-    final status = const Row(
+    final status = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '状态：',
-          style: TextStyle(
+          context.tr('ui.status', '状态：'),
+          style: const TextStyle(
             color: AppColors.gray700,
             fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
         ),
         Text(
-          'AI 识别完成 · 请核对商品信息',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+          context.tr('ui.ai_analysis_complete_review', 'AI 识别完成 · 请核对商品信息'),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
     );
@@ -514,7 +530,10 @@ class _AiWorkspacePanelState extends State<AiWorkspacePanel> {
       runSpacing: 8,
       alignment: WrapAlignment.end,
       children: [
-        AppButton(label: '取消', onPressed: _confirmClear),
+        AppButton(
+          label: context.tr('common.cancel', '取消'),
+          onPressed: _confirmClear,
+        ),
         if (widget.showPublishAction)
           AppButton(
             label: widget.publishLabel,
@@ -588,22 +607,28 @@ class _ClearGeneratedInfoDialog extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 11),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '确认清除生成的产品信息？',
-                          style: TextStyle(
+                          context.tr(
+                            'ui.clear_generated_77cb6e',
+                            '确认清除生成的产品信息？',
+                          ),
+                          style: const TextStyle(
                             color: AppColors.textStrong,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
-                          '产品信息与其它信息中的生成内容将被清空，此操作不会删除已上传的产品素材。',
-                          style: TextStyle(
+                          context.tr(
+                            'ui.generated_product_08a093',
+                            '产品信息与其它信息中的生成内容将被清空，此操作不会删除已上传的产品素材。',
+                          ),
+                          style: const TextStyle(
                             color: AppColors.textMuted,
                             fontSize: 11,
                             height: 1.55,
@@ -620,13 +645,13 @@ class _ClearGeneratedInfoDialog extends StatelessWidget {
                 children: [
                   AppButton(
                     key: const Key('generated-info-clear-cancel'),
-                    label: '取消',
+                    label: context.tr('common.cancel', '取消'),
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                   const SizedBox(width: 10),
                   AppButton(
                     key: const Key('generated-info-clear-confirm'),
-                    label: '确认清除',
+                    label: context.tr('ui.clear_719e', '确认清除'),
                     icon: Icons.delete_sweep_outlined,
                     onPressed: () => Navigator.of(context).pop(true),
                     variant: AppButtonVariant.primary,

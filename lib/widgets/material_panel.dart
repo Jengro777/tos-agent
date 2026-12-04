@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/media/file_upload.dart';
 import '../services/media/material_ingest.dart';
 import '../services/media/product_material_validation.dart';
@@ -302,19 +303,22 @@ class MaterialPanelState extends State<MaterialPanel> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SectionTitle(
-                      '产品素材',
+                      context.tr('ui.product_materials', '产品素材'),
                       icon: Icons.description_outlined,
                       margin: EdgeInsets.zero,
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      '支持图片、视频、CSV 和文字素材',
-                      style: TextStyle(
+                      context.tr(
+                        'ui.supports_images_video_csv',
+                        '支持图片、视频、CSV 和文字素材',
+                      ),
+                      style: const TextStyle(
                         color: AppColors.textFaint,
                         fontSize: 10,
                         height: 1.3,
@@ -327,7 +331,9 @@ class MaterialPanelState extends State<MaterialPanel> {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '${_uploads.length} 个素材',
+                  context.l10n.isEnglish
+                      ? '${_uploads.length} materials'
+                      : '${_uploads.length} 个素材',
                   style: const TextStyle(
                     color: AppColors.textFaint,
                     fontSize: 12,
@@ -346,10 +352,10 @@ class MaterialPanelState extends State<MaterialPanel> {
                   color: AppColors.purple,
                 ),
                 const SizedBox(width: 4),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    '商品列表',
-                    style: TextStyle(
+                    context.tr('ui.product_list', '商品列表'),
+                    style: const TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -357,7 +363,9 @@ class MaterialPanelState extends State<MaterialPanel> {
                   ),
                 ),
                 Text(
-                  '${_products.length} 个商品',
+                  context.l10n.isEnglish
+                      ? '${_products.length} products'
+                      : '${_products.length} 个商品',
                   style: const TextStyle(
                     color: AppColors.textFaint,
                     fontSize: 10,
@@ -373,7 +381,7 @@ class MaterialPanelState extends State<MaterialPanel> {
                 for (var index = 0; index < _products.length; index++)
                   _ProductMaterialTab(
                     key: Key('material-product-tab-${_products[index].id}'),
-                    label: _products[index].label,
+                    label: context.localizeFallback(_products[index].label),
                     materialCount: _products[index].materialCount,
                     selected: index == _activeProductIndex,
                     enabled: !widget.isAnalyzing,
@@ -404,9 +412,11 @@ class MaterialPanelState extends State<MaterialPanel> {
               border: Border(bottom: BorderSide(color: AppColors.softBorder)),
             ),
             child: Column(
+              key: const Key('material-product-info-section'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
+                  key: const Key('material-product-info-header'),
                   children: [
                     const Icon(
                       Icons.drive_folder_upload_outlined,
@@ -414,9 +424,9 @@ class MaterialPanelState extends State<MaterialPanel> {
                       color: AppColors.purple,
                     ),
                     const SizedBox(width: 4),
-                    const Text(
-                      '上传文件',
-                      style: TextStyle(
+                    Text(
+                      context.tr('ui.upload_files', '上传文件'),
+                      style: const TextStyle(
                         color: AppColors.textMuted,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -462,18 +472,21 @@ class MaterialPanelState extends State<MaterialPanel> {
                           color: AppColors.purple,
                         ),
                       const SizedBox(height: 4),
-                      const Text(
-                        '拖拽上传或点击选择',
-                        style: TextStyle(
+                      Text(
+                        context.tr('ui.drag_files_here_click', '拖拽上传或点击选择'),
+                        style: const TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12,
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        '支持图片、视频和表格素材，AI 自动识别处理',
+                      Text(
+                        context.tr(
+                          'ui.supports_images_f1f8ed',
+                          '支持图片、视频和表格素材，AI 自动识别处理',
+                        ),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: AppColors.textFaint,
                           fontSize: 10,
                           height: 1.35,
@@ -504,122 +517,149 @@ class MaterialPanelState extends State<MaterialPanel> {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.edit_outlined,
-                      size: 13,
-                      color: AppColors.purple,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '商品信息',
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final editorHeight = (constraints.maxHeight - 82).clamp(
+                  100.0,
+                  420.0,
+                );
+                return SingleChildScrollView(
+                  child: Column(
+                    key: const Key('material-product-info-section'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        key: const Key('material-product-info-header'),
+                        children: [
+                          const Icon(
+                            Icons.edit_outlined,
+                            size: 13,
+                            color: AppColors.purple,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            context.tr('ui.product_information', '商品信息'),
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Expanded(
-                  child: TextField(
-                    key: const Key('material-product-info-input'),
-                    controller: _productInfoController,
-                    expands: true,
-                    minLines: null,
-                    maxLines: null,
-                    textAlignVertical: TextAlignVertical.top,
-                    cursorColor: AppColors.purple,
-                    onChanged: (_) {
-                      setState(_markActiveProductDirty);
-                      _syncMaterialAvailability();
-                      _notifyProducts();
-                    },
-                    style: const TextStyle(
-                      color: AppColors.textStrong,
-                      fontSize: 14,
-                      height: 1.5,
-                    ),
-                    decoration: InputDecoration(
-                      hintText:
-                          '请输入商品信息，建议包含以下内容：\n'
-                          '1. 商品名称/标题\n'
-                          '2. 核心卖点（3-5个）\n'
-                          '3. 材质/规格/尺寸\n'
-                          '4. 颜色/款式\n'
-                          '5. 使用场景/适用人群\n'
-                          '6. 价格区间\n'
-                          '7. 品牌（如有）\n'
-                          '——信息越详细，生成结果越精准——',
-                      hintStyle: const TextStyle(
-                        color: AppColors.textFaint,
-                        fontSize: 13.5,
-                        height: 1.55,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppColors.purple),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.content_paste_outlined,
-                      size: 11,
-                      color: Color(0xFFA78BFA),
-                    ),
-                    const SizedBox(width: 4),
-                    const Expanded(
-                      child: Text(
-                        '支持 Ctrl+V 直接粘贴图片作为产品素材',
-                        style: TextStyle(
-                          color: Color(0xFFA78BFA),
-                          fontSize: 11,
+                      const SizedBox(height: 5),
+                      SizedBox(
+                        height: editorHeight,
+                        child: TextField(
+                          key: const Key('material-product-info-input'),
+                          controller: _productInfoController,
+                          expands: true,
+                          minLines: null,
+                          maxLines: null,
+                          textAlignVertical: TextAlignVertical.top,
+                          cursorColor: AppColors.purple,
+                          onChanged: (_) {
+                            setState(_markActiveProductDirty);
+                            _syncMaterialAvailability();
+                            _notifyProducts();
+                          },
+                          style: const TextStyle(
+                            color: AppColors.textStrong,
+                            fontSize: 14,
+                            height: 1.5,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: context.l10n.isEnglish
+                                ? 'Enter product name, selling points, material, '
+                                      'variants, dimensions, color/style, use cases '
+                                      'and brand.'
+                                : '请输入商品信息，建议包含以下内容：\n'
+                                      '1. 商品名称/标题\n'
+                                      '2. 核心卖点（3-5个）\n'
+                                      '3. 材质/规格/尺寸\n'
+                                      '4. 颜色/款式\n'
+                                      '5. 使用场景/适用人群\n'
+                                      '6. 价格区间\n'
+                                      '7. 品牌（如有）\n'
+                                      '——信息越详细，生成结果越精准——',
+                            hintStyle: const TextStyle(
+                              color: AppColors.textFaint,
+                              fontSize: 13.5,
+                              height: 1.55,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: AppColors.border,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: AppColors.border,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: AppColors.purple,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${_formatCharacterCount(sourceMaterialCharacters)}'
-                      ' / ${_formatCharacterCount(widget.inputCharacterLimit)} 字符',
-                      key: const Key('material-character-count'),
-                      style: TextStyle(
-                        color:
-                            sourceMaterialCharacters >
-                                widget.inputCharacterLimit
-                            ? AppColors.red
-                            : AppColors.textFaint,
-                        fontSize: 10,
-                        fontWeight:
-                            sourceMaterialCharacters >
-                                widget.inputCharacterLimit
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                      const SizedBox(height: 5),
+                      Row(
+                        key: const Key('material-product-info-helper'),
+                        children: [
+                          const Icon(
+                            Icons.content_paste_outlined,
+                            size: 11,
+                            color: Color(0xFFA78BFA),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              context.tr(
+                                'ui.press_ctrl_v_paste',
+                                '支持 Ctrl+V 直接粘贴图片作为产品素材',
+                              ),
+                              style: const TextStyle(
+                                color: Color(0xFFA78BFA),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${_formatCharacterCount(sourceMaterialCharacters)}'
+                            ' / ${_formatCharacterCount(widget.inputCharacterLimit)} '
+                            '${context.tr('ui.characters', '字符')}',
+                            key: const Key('material-character-count'),
+                            style: TextStyle(
+                              color:
+                                  sourceMaterialCharacters >
+                                      widget.inputCharacterLimit
+                                  ? AppColors.red
+                                  : AppColors.textFaint,
+                              fontSize: 10,
+                              fontWeight:
+                                  sourceMaterialCharacters >
+                                      widget.inputCharacterLimit
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -676,10 +716,10 @@ class _MaterialActions extends StatelessWidget {
       children: [
         AppButton(
           label: isAnalyzing
-              ? '分析中...'
+              ? context.tr('ui.analyzing', '分析中...')
               : isAnalysisComplete
-              ? '重新分析'
-              : '开始生成',
+              ? context.tr('ui.analyze_again', '重新分析')
+              : context.tr('ui.start_generating', '开始生成'),
           icon: isAnalyzing
               ? null
               : isAnalysisComplete
@@ -709,7 +749,7 @@ class _MaterialActions extends StatelessWidget {
         ),
         AppButton(
           key: const Key('material-reset'),
-          label: '重置',
+          label: context.tr('ui.reset', '重置'),
           icon: Icons.undo_rounded,
           onPressed: onReset,
         ),
@@ -781,7 +821,7 @@ class _ProductMaterialTab extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                label,
+                context.localizeFallback(label),
                 style: TextStyle(
                   color: selected
                       ? AppColors.purple700
@@ -856,7 +896,7 @@ class _AddProductTab extends StatelessWidget {
               ),
               const SizedBox(width: 3),
               Text(
-                '新增商品',
+                context.tr('ui.add_product', '新增商品'),
                 style: TextStyle(
                   color: enabled ? AppColors.purple600 : AppColors.textFaint,
                   fontSize: 11,

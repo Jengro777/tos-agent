@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/model_capabilities.dart';
 import '../../models/seller_account.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/ai/ai_gateway_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui_kit.dart';
@@ -382,7 +383,7 @@ class _ModelPageState extends State<ModelPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(context.localizeFallback(message)),
           behavior: SnackBarBehavior.floating,
           width: 280,
           duration: const Duration(seconds: 2),
@@ -534,12 +535,12 @@ class _ModelPageState extends State<ModelPage> {
   }
 
   Widget _buildPageHeading() {
-    final title = const Column(
+    final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '模型',
-          style: TextStyle(
+          context.tr('workspace.models', '模型'),
+          style: const TextStyle(
             color: AppColors.textStrong,
             fontSize: 26,
             height: 1.2,
@@ -547,16 +548,19 @@ class _ModelPageState extends State<ModelPage> {
             letterSpacing: -0.4,
           ),
         ),
-        SizedBox(height: 7),
+        const SizedBox(height: 7),
         Text(
-          '连接 OpenAI、Gemini 等服务商模型，为商品生成和优化提供能力。',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+          context.tr(
+            'ui.connect_openai_gemini_other',
+            '连接 OpenAI、Gemini 等服务商模型，为商品生成和优化提供能力。',
+          ),
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
       ],
     );
     final action = AppButton(
       key: const Key('add-model-button'),
-      label: '添加模型',
+      label: context.tr('ui.add_model', '添加模型'),
       icon: Icons.add_rounded,
       onPressed: _addModel,
       variant: AppButtonVariant.primary,
@@ -586,10 +590,10 @@ class _ModelPageState extends State<ModelPage> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                '已连接模型',
-                style: TextStyle(
+                context.tr('ui.connected_models', '已连接模型'),
+                style: const TextStyle(
                   color: AppColors.textStrong,
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -597,13 +601,17 @@ class _ModelPageState extends State<ModelPage> {
               ),
             ),
             Text(
-              '${_models.length} 个模型',
+              context.l10n.isEnglish
+                  ? '${_models.length} models'
+                  : '${_models.length} 个模型',
               style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
             ),
             const SizedBox(width: 10),
             AppButton(
               key: const Key('sync-model-catalog'),
-              label: _isLoadingModels ? '同步中...' : '同步模型',
+              label: _isLoadingModels
+                  ? context.tr('ui.syncing', '同步中...')
+                  : context.tr('ui.sync_models', '同步模型'),
               icon: Icons.sync_rounded,
               onPressed: _isLoadingModels ? null : _syncModelCatalog,
               variant: AppButtonVariant.outline,
@@ -656,7 +664,7 @@ class _ModelPageState extends State<ModelPage> {
     final supplier = await showDialog<_ModelSupplier>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('模型服务文档'),
+        title: Text(context.tr('ui.model_service_docs', '模型服务文档')),
         children: [
           for (final item in _selectableSuppliers)
             SimpleDialogOption(
@@ -665,7 +673,13 @@ class _ModelPageState extends State<ModelPage> {
                 children: [
                   Icon(item.icon, size: 17, color: AppColors.textSecondary),
                   const SizedBox(width: 10),
-                  Expanded(child: Text('${item.label} 模型列表')),
+                  Expanded(
+                    child: Text(
+                      context.l10n.isEnglish
+                          ? '${context.localizeFallback(item.label)} model list'
+                          : '${item.label} 模型列表',
+                    ),
+                  ),
                 ],
               ),
             ),

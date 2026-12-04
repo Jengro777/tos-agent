@@ -6,12 +6,16 @@ class _WorkspaceAccountMenu extends StatelessWidget {
     required this.onManageStores,
     required this.onOpenPrompt,
     required this.onOpenModel,
+    required this.language,
+    required this.onLanguageChanged,
   });
 
   final SellerSession? activeStore;
   final VoidCallback onManageStores;
   final VoidCallback onOpenPrompt;
   final VoidCallback onOpenModel;
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -48,33 +52,48 @@ class _WorkspaceAccountMenu extends StatelessWidget {
         _WorkspaceMenuActionButton(
           itemKey: const Key('workspace-menu-stores'),
           onPressed: onManageStores,
-          child: const _WorkspaceMenuItem(
+          child: _WorkspaceMenuItem(
             icon: Icons.storefront_rounded,
-            label: '店铺切换',
-            iconKey: Key('workspace-menu-store-icon'),
+            label: context.tr('store.switch', '店铺切换'),
+            iconKey: const Key('workspace-menu-store-icon'),
           ),
         ),
         _WorkspaceMenuActionButton(
           itemKey: const Key('workspace-menu-prompt'),
           onPressed: onOpenPrompt,
-          child: const _WorkspaceMenuItem(
+          child: _WorkspaceMenuItem(
             icon: Icons.terminal_rounded,
-            label: '系统 Prompt',
+            label: context.tr('prompt.system', '系统 Prompt'),
           ),
         ),
         _WorkspaceMenuActionButton(
           itemKey: const Key('workspace-menu-model'),
           onPressed: onOpenModel,
-          child: const _WorkspaceMenuItem(
+          child: _WorkspaceMenuItem(
             icon: Icons.memory_rounded,
-            label: '模型设置',
+            label: context.tr('model.settings', '模型设置'),
           ),
         ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Divider(height: 1, color: AppColors.gray200),
+        ),
+        for (final option in AppLanguage.values)
+          _WorkspaceMenuActionButton(
+            itemKey: Key('workspace-language-${option.code}'),
+            onPressed: () => onLanguageChanged(option),
+            child: _WorkspaceMenuItem(
+              icon: option == language
+                  ? Icons.language_rounded
+                  : Icons.translate_rounded,
+              label: option.label,
+            ),
+          ),
       ],
       builder: (context, controller, child) {
         return Semantics(
           button: true,
-          label: '打开店铺与工作台菜单',
+          label: context.tr('ui.open_store_workspace_menu', '打开店铺与工作台菜单'),
           child: InkWell(
             onTap: () {
               if (controller.isOpen) {
@@ -154,7 +173,8 @@ class _WorkspaceMenuHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    store?.displayStoreName ?? '本地工作区',
+                    store?.displayStoreName ??
+                        context.tr('ui.local_workspace', '本地工作区'),
                     key: const Key('workspace-store-name'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -166,7 +186,9 @@ class _WorkspaceMenuHeader extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    store == null ? '尚未登录店铺' : '当前店铺 · ${store.tradeTypeLabel}',
+                    store == null
+                        ? context.tr('ui.no_store_signed', '尚未登录店铺')
+                        : '${context.tr('ui.store', '当前店铺')} · ${store.tradeTypeLabel}',
                     style: const TextStyle(
                       color: AppColors.textFaint,
                       fontSize: 9,
@@ -194,20 +216,20 @@ class _WorkspaceMenuHeader extends StatelessWidget {
             child: Column(
               children: [
                 _WorkspaceStoreMetaLine(
-                  label: '登录账号',
+                  label: context.tr('ui.account', '登录账号'),
                   value: store.displayLoginAccount,
                 ),
                 if (store.displayStoreCode != null) ...[
                   const SizedBox(height: 4),
                   _WorkspaceStoreMetaLine(
-                    label: '店铺编码',
+                    label: context.tr('ui.store_code', '店铺编码'),
                     value: store.displayStoreCode!,
                   ),
                 ],
                 if (store.displayStoreId != null) ...[
                   const SizedBox(height: 4),
                   _WorkspaceStoreMetaLine(
-                    label: '店铺 ID',
+                    label: context.tr('ui.store_id', '店铺 ID'),
                     value: store.displayStoreId!,
                   ),
                 ],
@@ -320,7 +342,8 @@ class _StoreSwitcherCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  store?.displayStoreName ?? '本地工作区',
+                  store?.displayStoreName ??
+                      context.tr('ui.local_workspace', '本地工作区'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -332,7 +355,7 @@ class _StoreSwitcherCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   store == null
-                      ? '点击登录店铺'
+                      ? context.tr('ui.sign_store', '点击登录店铺')
                       : '${store.tradeTypeLabel} · ${store.displayLoginAccount}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
