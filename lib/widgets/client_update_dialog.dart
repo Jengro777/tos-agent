@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/client_download_service.dart';
-import '../services/client_update_service.dart';
+import '../services/platform/client_download_service.dart';
+import '../services/platform/client_update_service.dart';
 import '../theme/app_theme.dart';
 
 class ClientUpdateDialog extends StatefulWidget {

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../models/ai_response_schemas.dart';
+import '../../models/ai_response_schemas.dart';
 
 enum StructuredModelProvider { openAi, qwen, deepSeek, zhipu, gemini }
 

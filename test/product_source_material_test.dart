@@ -1,4 +1,4 @@
-import 'package:ai_product_publisher/services/product_source_material.dart';
+import 'package:ai_product_publisher/services/media/product_source_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

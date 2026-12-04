@@ -1,5 +1,5 @@
 import 'package:ai_product_publisher/models/ai_response_schemas.dart';
-import 'package:ai_product_publisher/services/structured_model_request.dart';
+import 'package:ai_product_publisher/services/ai/structured_model_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

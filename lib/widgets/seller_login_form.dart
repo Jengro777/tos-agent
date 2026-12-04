@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/seller_account.dart';
-import '../services/seller_auth_service.dart';
+import '../services/merchant/seller_auth_service.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 

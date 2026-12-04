@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controllers/ai_chat_controller.dart';
 import '../models/ai_optimization.dart';
-import '../services/file_upload.dart';
-import '../services/folder_upload.dart';
-import '../services/upload_types.dart';
+import '../services/media/file_upload.dart';
+import '../services/media/folder_upload.dart';
+import '../services/media/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 

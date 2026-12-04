@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models/seller_account.dart';
 import 'pages/app_shell_page/app_shell_page.dart';
-import 'services/ai_gateway_service.dart';
-import 'services/client_download_service.dart';
-import 'services/merchant_api_service.dart';
-import 'services/seller_auth_service.dart';
+import 'services/ai/ai_gateway_service.dart';
+import 'services/merchant/merchant_api_service.dart';
+import 'services/merchant/seller_auth_service.dart';
+import 'services/platform/client_download_service.dart';
 import 'theme/app_theme.dart';
 
 class AiProductPublisherApp extends StatelessWidget {

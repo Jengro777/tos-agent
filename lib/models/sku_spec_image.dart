@@ -1,4 +1,4 @@
-import '../services/upload_types.dart';
+import '../services/media/upload_types.dart';
 
 class SkuSpecImageRequest {
   const SkuSpecImageRequest({

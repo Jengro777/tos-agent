@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../models/merchant_product.dart';
-import '../models/seller_account.dart';
-import 'upload_types.dart';
+import '../../models/merchant_product.dart';
+import '../../models/seller_account.dart';
+import '../media/upload_types.dart';
 
 class MerchantApiException implements Exception {
   const MerchantApiException(this.message);

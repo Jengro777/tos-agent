@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/seller_account.dart';
-import '../services/seller_auth_service.dart';
+import '../services/merchant/seller_auth_service.dart';
 import '../theme/app_theme.dart';
 import 'seller_login_form.dart';
 import 'seller_store_logo.dart';

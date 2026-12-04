@@ -4,7 +4,7 @@ import '../models/ai_optimization.dart';
 import '../models/merchant_product.dart';
 import '../models/product_media_image.dart';
 import '../models/sku_spec_image.dart';
-import '../services/upload_types.dart';
+import '../services/media/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'other_info_tab.dart';
 import 'product_info_tab.dart';

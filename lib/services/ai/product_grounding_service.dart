@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../models/seller_account.dart';
+import '../../models/seller_account.dart';
 import 'ai_gateway_service.dart';
 import 'gemini_response.dart';
 import 'structured_image_inputs.dart';

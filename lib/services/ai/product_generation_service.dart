@@ -1,23 +1,23 @@
 import 'dart:convert';
 
-import '../models/generated_product.dart';
-import '../models/merchant_product.dart';
-import '../models/model_availability.dart';
-import '../models/model_capabilities.dart';
-import '../models/product_output_policy.dart';
-import '../models/seller_account.dart';
-import '../widgets/prompt_editor_dialog.dart';
+import '../../models/generated_product.dart';
+import '../../models/merchant_product.dart';
+import '../../models/model_availability.dart';
+import '../../models/model_capabilities.dart';
+import '../../models/product_output_policy.dart';
+import '../../models/seller_account.dart';
+import '../../widgets/prompt_editor_dialog.dart';
 import 'ai_gateway_service.dart';
 import 'gemini_response.dart';
 import 'model_image_input_selector.dart';
 import 'product_copy_language_service.dart';
 import 'product_grounding_service.dart';
 import 'product_image_language_service.dart';
-import 'product_material_validation.dart';
-import 'product_source_material.dart';
+import '../media/product_material_validation.dart';
+import '../media/product_source_material.dart';
 import 'structured_image_inputs.dart';
 import 'structured_model_request.dart';
-import 'upload_types.dart';
+import '../media/upload_types.dart';
 
 class ProductGenerationService {
   const ProductGenerationService({required this.gateway});

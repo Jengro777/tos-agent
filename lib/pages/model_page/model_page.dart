@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/model_capabilities.dart';
 import '../../models/seller_account.dart';
-import '../../services/ai_gateway_service.dart';
+import '../../services/ai/ai_gateway_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui_kit.dart';
 

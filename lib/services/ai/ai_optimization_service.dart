@@ -1,14 +1,14 @@
 import 'dart:convert';
 
-import '../models/ai_optimization.dart';
-import '../models/merchant_product.dart';
-import '../models/model_capabilities.dart';
-import '../models/seller_account.dart';
+import '../../models/ai_optimization.dart';
+import '../../models/merchant_product.dart';
+import '../../models/model_capabilities.dart';
+import '../../models/seller_account.dart';
 import 'ai_gateway_service.dart';
 import 'gemini_response.dart';
 import 'structured_image_inputs.dart';
 import 'structured_model_request.dart';
-import 'upload_types.dart';
+import '../media/upload_types.dart';
 
 class AiOptimizationService {
   const AiOptimizationService({required this.gateway});

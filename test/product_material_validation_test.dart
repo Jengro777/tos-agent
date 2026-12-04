@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:ai_product_publisher/services/product_material_validation.dart';
-import 'package:ai_product_publisher/services/upload_types.dart';
+import 'package:ai_product_publisher/services/media/product_material_validation.dart';
+import 'package:ai_product_publisher/services/media/upload_types.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

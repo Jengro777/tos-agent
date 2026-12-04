@@ -1,4 +1,4 @@
-import 'package:ai_product_publisher/services/gemini_response.dart';
+import 'package:ai_product_publisher/services/ai/gemini_response.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

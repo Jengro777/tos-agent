@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_version.dart';
 import '../../models/seller_account.dart';
-import '../../services/client_download_service.dart';
-import '../../services/seller_auth_service.dart';
+import '../../services/merchant/seller_auth_service.dart';
+import '../../services/platform/client_download_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/client_download_dialog.dart';
 import '../../widgets/seller_login_form.dart';

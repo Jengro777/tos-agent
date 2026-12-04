@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/client_release.dart';
-import '../services/client_download_service.dart';
+import '../services/platform/client_download_service.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../services/upload_types.dart';
+import '../services/media/upload_types.dart';
 import 'merchant_product.dart';
 
 /// A model response checked before it reaches the product form.

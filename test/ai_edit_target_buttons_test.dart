@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:ai_product_publisher/models/ai_optimization.dart';
-import 'package:ai_product_publisher/services/ai_gateway_service.dart';
+import 'package:ai_product_publisher/services/ai/ai_gateway_service.dart';
 import 'package:ai_product_publisher/theme/app_theme.dart';
 import 'package:ai_product_publisher/widgets/product_info_tab.dart';
 import 'package:ai_product_publisher/widgets/ui_kit.dart';

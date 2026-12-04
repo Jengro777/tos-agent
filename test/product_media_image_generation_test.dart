@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:ai_product_publisher/models/ai_optimization.dart';
 import 'package:ai_product_publisher/models/merchant_product.dart';
 import 'package:ai_product_publisher/models/product_media_image.dart';
-import 'package:ai_product_publisher/services/upload_types.dart';
+import 'package:ai_product_publisher/services/media/upload_types.dart';
 import 'package:ai_product_publisher/theme/app_theme.dart';
 import 'package:ai_product_publisher/widgets/product_info_tab.dart';
 import 'package:flutter_test/flutter_test.dart';

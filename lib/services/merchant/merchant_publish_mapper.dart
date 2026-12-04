@@ -1,4 +1,4 @@
-import '../models/merchant_product.dart';
+import '../../models/merchant_product.dart';
 
 class MerchantPublishMapper {
   const MerchantPublishMapper._();

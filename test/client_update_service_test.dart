@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:ai_product_publisher/services/client_download_service.dart';
-import 'package:ai_product_publisher/services/client_update_service.dart';
+import 'package:ai_product_publisher/services/platform/client_download_service.dart';
+import 'package:ai_product_publisher/services/platform/client_update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

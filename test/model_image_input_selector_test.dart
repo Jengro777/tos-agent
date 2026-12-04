@@ -1,4 +1,4 @@
-import 'package:ai_product_publisher/services/model_image_input_selector.dart';
+import 'package:ai_product_publisher/services/ai/model_image_input_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

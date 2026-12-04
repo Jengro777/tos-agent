@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-import '../models/client_release.dart';
+import '../../models/client_release.dart';
 
 class ClientDownloadException implements Exception {
   const ClientDownloadException(this.message);

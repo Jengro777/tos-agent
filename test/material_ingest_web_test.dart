@@ -3,7 +3,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ai_product_publisher/services/material_ingest.dart';
+import 'package:ai_product_publisher/services/media/material_ingest.dart';
 
 void main() {
   test('loads the browser material ingestion implementation', () async {

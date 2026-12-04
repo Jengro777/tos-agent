@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:ai_product_publisher/models/ai_optimization.dart';
 import 'package:ai_product_publisher/models/merchant_product.dart';
-import 'package:ai_product_publisher/services/ai_gateway_service.dart';
-import 'package:ai_product_publisher/services/ai_optimization_service.dart';
+import 'package:ai_product_publisher/services/ai/ai_gateway_service.dart';
+import 'package:ai_product_publisher/services/ai/ai_optimization_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

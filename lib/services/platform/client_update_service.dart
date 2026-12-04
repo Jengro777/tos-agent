@@ -1,5 +1,5 @@
-import '../app_version.dart';
-import '../models/client_release.dart';
+import '../../app_version.dart';
+import '../../models/client_release.dart';
 import 'client_download_service.dart';
 import 'client_platform.dart';
 

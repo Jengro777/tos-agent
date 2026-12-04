@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:ai_product_publisher/models/merchant_product.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
-import 'package:ai_product_publisher/services/merchant_api_service.dart';
-import 'package:ai_product_publisher/services/merchant_publish_mapper.dart';
-import 'package:ai_product_publisher/services/upload_types.dart';
+import 'package:ai_product_publisher/services/merchant/merchant_api_service.dart';
+import 'package:ai_product_publisher/services/merchant/merchant_publish_mapper.dart';
+import 'package:ai_product_publisher/services/media/upload_types.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

@@ -1,6 +1,6 @@
 import 'package:ai_product_publisher/app.dart';
 import 'package:ai_product_publisher/models/seller_account.dart';
-import 'package:ai_product_publisher/services/seller_auth_service.dart';
+import 'package:ai_product_publisher/services/merchant/seller_auth_service.dart';
 import 'package:country_search/country_search.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

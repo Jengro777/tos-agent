@@ -3,10 +3,10 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../services/file_upload.dart';
-import '../services/material_ingest.dart';
-import '../services/product_material_validation.dart';
-import '../services/upload_types.dart';
+import '../services/media/file_upload.dart';
+import '../services/media/material_ingest.dart';
+import '../services/media/product_material_validation.dart';
+import '../services/media/upload_types.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 

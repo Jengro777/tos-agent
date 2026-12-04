@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../models/seller_account.dart';
+import '../../models/seller_account.dart';
 
 class AiGatewayException implements Exception {
   const AiGatewayException(
